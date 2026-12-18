@@ -143,7 +143,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
             online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", p.isOp() || p.hasPermission("jianghu.admin")));
         List<Long> sending = new ArrayList<>(acks);
         acks.clear();
-        api.post("/api/server/sync", Map.of("online", online, "acks", sending)).whenComplete((r, err) -> {
+        List<String> ops = new ArrayList<>();
+        for (org.bukkit.OfflinePlayer o : Bukkit.getOperators()) ops.add(o.getUniqueId().toString());
+        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops)).whenComplete((r, err) -> {
             syncing.set(false);
             if (err != null || r == null || r.has("error")) {
                 Bukkit.getScheduler().runTask(this, () -> acks.addAll(sending));

@@ -261,6 +261,15 @@ export class Hub extends DurableObject {
           this.ensurePlayer(o.uuid, o.name);
           if (o.op !== undefined) this.run("UPDATE players SET admin = ? WHERE uuid = ?", o.op ? 1 : 0, o.uuid);
         }
+        // OP 列表（不在线也算）：OP 自动成为网页管理员
+        if (Array.isArray(body.ops)) {
+          const online = new Set((body.online || []).filter((o) => o.op).map((o) => o.uuid));
+          for (const u of body.ops) online.add(u);
+          for (const p of this.all("SELECT uuid, admin FROM players")) {
+            const want = online.has(p.uuid) ? 1 : 0;
+            if (p.admin !== want) this.run("UPDATE players SET admin = ? WHERE uuid = ?", want, p.uuid);
+          }
+        }
         for (const id of body.acks || []) this.run("UPDATE events SET acked = 1 WHERE id = ?", id);
         // 给每个在线玩家补齐等级（比如改了门槛）
         for (const o of body.online || []) this.checkLevel(o.uuid);

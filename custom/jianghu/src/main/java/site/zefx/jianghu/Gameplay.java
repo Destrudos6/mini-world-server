@@ -319,6 +319,21 @@ class Gameplay implements Listener {
         heal(m);
     }
 
+    // ---------- 重生：有床/重生锚就回那里（EssentialsSpawn 默认会把所有人改到世界出生点） ----------
+    private final Map<UUID, org.bukkit.Location> bedSpawn = new HashMap<>();
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onRespawnEarly(org.bukkit.event.player.PlayerRespawnEvent e) {
+        if (e.isBedSpawn() || e.isAnchorSpawn()) bedSpawn.put(e.getPlayer().getUniqueId(), e.getRespawnLocation().clone());
+        else bedSpawn.remove(e.getPlayer().getUniqueId());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onRespawnLate(org.bukkit.event.player.PlayerRespawnEvent e) {
+        org.bukkit.Location bed = bedSpawn.remove(e.getPlayer().getUniqueId());
+        if (bed != null) e.setRespawnLocation(bed);
+    }
+
     // ---------- 所有生物（敌对和友好）血量都提高，玩家、盔甲架、Boss 除外 ----------
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onAnySpawn(org.bukkit.event.entity.CreatureSpawnEvent e) {

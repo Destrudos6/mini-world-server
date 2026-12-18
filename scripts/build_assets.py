@@ -283,6 +283,19 @@ def render(assets, item):
     return render_block(assets, textures, elements)
 
 
+def glint(im):
+    """附魔光效：在不透明的像素上叠一层斜条纹紫光（游戏里是动画，这里取一帧）"""
+    a = np.asarray(im.convert("RGBA")).astype(np.float32)
+    h, w = a.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w]
+    band = (np.sin((xx + yy) / w * math.pi * 3) + 1) / 2  # 0..1 斜条纹
+    strength = (0.25 + 0.45 * band)[..., None]
+    purple = np.array([168, 96, 255], dtype=np.float32)
+    rgb = a[..., :3] + (purple - a[..., :3]) * strength * 0.6 + purple * strength * 0.15
+    a[..., :3] = np.clip(rgb, 0, 255)
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
+
+
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build-out", "icons")
     os.makedirs(out, exist_ok=True)
@@ -306,6 +319,8 @@ def main():
         if im is None:
             missing.append(item)
             continue
+        if item in ("enchanted_book", "enchanted_golden_apple"):
+            im = glint(im)
         im.save(os.path.join(out, f"{item}.png"))
     json.dump(names, open(os.path.join(out, "names.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0)
     print(f"图标 {len(names) - len(missing)} 个，缺 {len(missing)} 个：{missing}")

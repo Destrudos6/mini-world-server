@@ -119,7 +119,7 @@ function modal(html) { $("#mbox").innerHTML = html; $("#modal").classList.add("o
 function closeModal() { $("#modal").classList.remove("on"); }
 $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 function beep() { try { const a = new AudioContext(); [0, .25, .5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + d + .2); o.start(a.currentTime + d); o.stop(a.currentTime + d + .22); }); } catch {} }
-const icon = (s) => s.id.startsWith("ticket:") ? `<div class="emo">${s.id.endsWith("global") ? "🕊️" : "🪶"}</div>` : `<img loading="lazy" src="/icons/${s.id}.png" alt="">`;
+const icon = (s) => s.id.startsWith("ticket:") ? `<div class="emo">${s.id.endsWith("global") ? "🕊️" : "🪶"}</div>` : `<img loading="lazy" src="/icons/${s.id}.png?v=2" alt="">`;
 const price = (s) => Math.max(1, Math.round(s.price * (ME ? ME.discount : 1)));
 
 let authMode = "login";

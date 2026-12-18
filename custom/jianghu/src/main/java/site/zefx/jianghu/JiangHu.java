@@ -138,8 +138,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 同步 ----------
     private void sync() {
         if (!syncing.compareAndSet(false, true)) return;
-        List<Map<String, String>> online = new ArrayList<>();
-        for (Player p : Bukkit.getOnlinePlayers()) online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName()));
+        List<Map<String, Object>> online = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers())
+            online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", p.isOp() || p.hasPermission("jianghu.admin")));
         List<Long> sending = new ArrayList<>(acks);
         acks.clear();
         api.post("/api/server/sync", Map.of("online", online, "acks", sending)).whenComplete((r, err) -> {
@@ -207,6 +208,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e晋升奖励：" + d.get("reward").getAsString() + "，另得 " + d.get("coins").getAsInt() + " 金币");
                 p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
                 firework(p.getLocation());
+                return true;
+            }
+            case "setlevel" -> {
+                cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
+                if (p != null) msg(p, "&7管理员把你的境界调整为「" + d.get("name").getAsString() + "」");
                 return true;
             }
             case "fly" -> {
@@ -463,6 +469,28 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 p.getPersistentDataContainer().set(trailKey, PersistentDataType.BYTE, (byte) (on == 1 ? 0 : 1));
                 msg(p, on == 1 ? "&7粒子尾迹已关闭" : "&a粒子尾迹已开启");
             }
+            case "admin" -> {
+                if (!p.hasPermission("jianghu.admin")) {
+                    msg(p, "&c只有管理员能用");
+                    return true;
+                }
+                if (args.length < 4) {
+                    msg(p, "&e/jh admin coins <玩家> <数量> &7加减金币（负数为扣）");
+                    msg(p, "&e/jh admin hours <玩家> <小时> &7加减专注时长，会自动升降级");
+                    msg(p, "&e/jh admin fly_claim|fly_global <玩家> <张数> &7加减飞行券");
+                    msg(p, "&7网页上也有管理员面板（OP 登录后在页面最下面）");
+                    return true;
+                }
+                api.post("/api/server/admin", Map.of("by", p.getName(), "action", args[1], "target", args[2], "amount", args[3]))
+                        .thenAccept(r -> {
+                            if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
+                            else {
+                                JsonObject pl = r.getAsJsonObject("player");
+                                msg(p, "&a已调整：" + pl.get("name").getAsString() + " 现在 " + pl.get("coins").getAsInt() + " 金币 · "
+                                        + pl.get("hours").getAsDouble() + " 小时 · " + pl.get("rank").getAsString());
+                            }
+                        });
+            }
             default -> msg(p, "&7用法：/jh help");
         }
         return true;
@@ -471,7 +499,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
-        if (args.length == 1) return List.of("help", "focus", "fly", "trail", "title");
+        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "focus", "fly", "trail", "title", "admin") : List.of("help", "focus", "fly", "trail", "title");
+        if (args.length == 2 && args[0].equals("admin")) return List.of("coins", "hours", "fly_claim", "fly_global");
+        if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         if (args.length == 2 && args[0].equals("focus")) return List.of("25", "45", "60", "stop");
         return List.of();

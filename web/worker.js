@@ -59,6 +59,42 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, delta INTEGER, reason TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
     `);
+    try { this.sql.exec("ALTER TABLE players ADD COLUMN admin INTEGER DEFAULT 0"); } catch (e) {}
+  }
+
+  // ---------- 管理员（服务器 OP 自动成为网页管理员） ----------
+  findPlayer(who) {
+    return this.one("SELECT * FROM players WHERE uuid = ? OR lower(name) = lower(?)", who || "", who || "");
+  }
+  admin(by, b) {
+    if (b.action === "list") {
+      return { players: this.all("SELECT uuid, name, coins, level, round(focus_sec / 3600.0, 2) AS hours, fly_claim, fly_global, admin FROM players ORDER BY focus_sec DESC LIMIT 200") };
+    }
+    const t = this.findPlayer(b.target);
+    if (!t) return { error: "找不到这个玩家（要先进过一次服务器）" };
+    const n = Math.trunc(+b.amount);
+    if (!Number.isFinite(n) || n === 0) return { error: "数量要是非零整数" };
+    const who = by ? `管理员 ${by} ` : "管理员";
+    if (b.action === "coins") {
+      const d = Math.max(n, -t.coins);
+      this.coins(t.uuid, d, `${who}调整`);
+    } else if (b.action === "hours") {
+      const sec = Math.max(n * 3600, -t.focus_sec);
+      this.run("UPDATE players SET focus_sec = focus_sec + ? WHERE uuid = ?", sec, t.uuid);
+      this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", t.uuid, 0, `${who}调整专注 ${n > 0 ? "+" : ""}${n} 小时`, Date.now());
+      const now = this.one("SELECT focus_sec, level FROM players WHERE uuid = ?", t.uuid);
+      const lv = levelFor(now.focus_sec / 3600);
+      if (lv < now.level) {
+        this.run("UPDATE players SET level = ? WHERE uuid = ?", lv, t.uuid);
+        this.event(t.uuid, "setlevel", { level: lv, group: DATA.ranks[lv].group, name: DATA.ranks[lv].name });
+      } else this.checkLevel(t.uuid);
+    } else if (b.action === "fly_claim" || b.action === "fly_global") {
+      this.run(`UPDATE players SET ${b.action} = max(0, ${b.action} + ?) WHERE uuid = ?`, n, t.uuid);
+    } else if (b.action === "orders") {
+      this.run("UPDATE daily SET orders = 0 WHERE uuid = ? AND day = ?", t.uuid, day());
+    } else return { error: "未知操作" };
+    const p = this.profile(t.uuid);
+    return { ok: true, player: { name: p.name, coins: p.coins, hours: p.hours, level: p.level, rank: p.rank.name, fly_claim: p.fly_claim, fly_global: p.fly_global } };
   }
 
   one(q, ...a) { const r = this.sql.exec(q, ...a).toArray(); return r[0] || null; }
@@ -91,7 +127,7 @@ export class Hub extends DurableObject {
       uuid: p.uuid, name: p.name, coins: p.coins, hours: +hours.toFixed(2), level: p.level,
       rank: cur, next, streak: p.streak, fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
       today: { minutes: Math.floor(today.focus_sec / 60), orders: today.orders, sessions: today.sessions },
-      discount: pk.discount, limit: pk.limit, running,
+      discount: pk.discount, limit: pk.limit, running, admin: !!p.admin,
     };
   }
 
@@ -221,7 +257,10 @@ export class Hub extends DurableObject {
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
 
       if (path === "/api/server/sync") {
-        for (const o of body.online || []) this.ensurePlayer(o.uuid, o.name);
+        for (const o of body.online || []) {
+          this.ensurePlayer(o.uuid, o.name);
+          if (o.op !== undefined) this.run("UPDATE players SET admin = ? WHERE uuid = ?", o.op ? 1 : 0, o.uuid);
+        }
         for (const id of body.acks || []) this.run("UPDATE events SET acked = 1 WHERE id = ?", id);
         // 给每个在线玩家补齐等级（比如改了门槛）
         for (const o of body.online || []) this.checkLevel(o.uuid);
@@ -237,6 +276,7 @@ export class Hub extends DurableObject {
         }
         return json({ events, players, now: Date.now() });
       }
+      if (path === "/api/server/admin") return json(this.admin(body.by, body));
       const uuid = body.uuid;
       if (!uuid) return json({ error: "缺少玩家" }, 400);
       this.ensurePlayer(uuid, body.name);
@@ -285,6 +325,11 @@ export class Hub extends DurableObject {
     if (path === "/api/shop/buy") return json(this.buy(uuid, body.item, body.count));
     if (path === "/api/fly") return json(this.useTicket(uuid, body.kind));
     if (path === "/api/title") return json(this.setTitle(uuid, body.text));
+    if (path.startsWith("/api/admin")) {
+      const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
+      if (!me || !me.admin) return json({ error: "不是管理员（在游戏里是 OP 才行）" }, 403);
+      return json(this.admin(me.name, body));
+    }
     if (path === "/api/history") {
       return json({
         ledger: this.all("SELECT delta, reason, created FROM ledger WHERE uuid = ? ORDER BY id DESC LIMIT 30", uuid),

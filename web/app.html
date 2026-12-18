@@ -58,6 +58,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .coin{color:var(--gold)}
 .tickets{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .ticket .btn{white-space:nowrap}
+.adm{display:flex;gap:8px;flex-wrap:wrap}.adm input,.adm select{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;font:inherit;min-width:0;flex:1 1 140px}
 .ticket{flex:1;min-width:150px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0003;border:1px dashed var(--line);border-radius:12px;padding:8px 12px;font-size:14px}
 /* 境界表 */
 .realms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
@@ -153,9 +154,43 @@ function render() {
   app.innerHTML = `<div class="grid">${timerCard()}${meCard()}</div>
   <div class="grid" style="margin-top:16px">${shopCard()}</div>
   <div class="grid" style="margin-top:16px">${boardCard()}${historyCard()}</div>
-  <div class="grid" style="margin-top:16px">${realmsCard()}</div>`;
+  <div class="grid" style="margin-top:16px">${realmsCard()}</div>
+  ${ME.admin ? `<div class="grid" style="margin-top:16px">${adminCard()}</div>` : ""}`;
   startTick();
   loadHistory();
+  if (ME.admin) adminList();
+}
+
+// ---------- 管理员（游戏里是 OP 的玩家才看得到） ----------
+function adminCard() {
+  return `<div class="card full"><h2>管理员 <small>只有服务器 OP 能看到 · 所有调整都会记进对方的记录</small></h2>
+  <div class="adm">
+    <input id="a_who" list="a_names" placeholder="玩家名" value="${esc(ME.name)}">
+    <datalist id="a_names"></datalist>
+    <select id="a_act">
+      <option value="coins">金币</option>
+      <option value="hours">专注小时（会自动升/降级）</option>
+      <option value="fly_claim">领地飞行券</option>
+      <option value="fly_global">全图飞行券</option>
+      <option value="orders">清零今日下单次数</option>
+    </select>
+    <input id="a_amt" type="number" value="1000" placeholder="数量，负数为扣除">
+    <button class="btn" onclick="adminDo()">执行</button>
+  </div>
+  <div class="rows" id="a_list" style="margin-top:12px"></div></div>`;
+}
+async function adminList() {
+  const r = await api("/api/admin", { action: "list" });
+  if (r.error) return;
+  $("#a_names").innerHTML = r.players.map((p) => `<option value="${esc(p.name)}">`).join("");
+  $("#a_list").innerHTML = r.players.map((p) => `<div class="row"><span class="nm">${esc(p.name)}${p.admin ? " · OP" : ""}</span><span style="color:var(--dim)">第 ${p.level} 级 · ${p.hours} 小时 · <b style="color:var(--gold)">${p.coins}</b> 金币 · 飞行券 ${p.fly_claim}/${p.fly_global}</span></div>`).join("");
+}
+async function adminDo() {
+  const action = $("#a_act").value;
+  const r = await api("/api/admin", { action, target: $("#a_who").value.trim(), amount: action === "orders" ? 1 : +$("#a_amt").value });
+  if (r.error) return toast(r.error);
+  toast(`已调整：${r.player.name} 现在 ${r.player.coins} 金币 · ${r.player.hours} 小时 · ${r.player.rank}`);
+  await load();
 }
 
 function timerCard() {

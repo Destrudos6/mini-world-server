@@ -41,6 +41,7 @@ permissions:
     value: false
 - simplebackpack.use:
     value: false
+- chestsort.use
 prefixes:
 - '&7[初入江湖] ':
     priority: 0

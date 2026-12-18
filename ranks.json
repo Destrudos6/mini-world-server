@@ -39,7 +39,8 @@
    "-GSit.Lay",
    "-GSit.Crawl",
    "-GSit.PlayerSit",
-   "-simplebackpack.use"
+   "-simplebackpack.use",
+   "chestsort.use"
   ],
   "reward": "1 个家、/tpa、/spawn",
   "coins": 0,

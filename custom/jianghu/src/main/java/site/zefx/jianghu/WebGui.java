@@ -209,6 +209,11 @@ final class WebGui implements Listener {
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> deleteTree(d));
     }
 
+    /** 有人发来传送请求：对方开着菜单时在菜单里也弹一下 */
+    void tpaIncoming(Player to, String from, boolean here) {
+        if (isOpen(to)) say(to, (here ? from + " 想把你传送过去" : from + " 想传送到你这里") + "，点「接受传送」同意", true);
+    }
+
     private void say(Player p, String text, boolean ok) {
         toast.put(p.getUniqueId(), new String[]{text, ok ? "ok" : "bad", String.valueOf(System.currentTimeMillis() + 4000)});
         p.playSound(p.getLocation(), ok ? Sound.ENTITY_EXPERIENCE_ORB_PICKUP : Sound.ENTITY_VILLAGER_NO, 0.6f, 1.2f);
@@ -301,13 +306,16 @@ final class WebGui implements Listener {
                 String t = adminTarget.getOrDefault(p.getUniqueId(), "");
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openAdminData(p, a.length > 1 ? a[1] : t), 2L);
             }
-            case "tpa" -> {
-                plugin.run(p, "tpa " + a[1]);
-                say(p, "已请求传送到 " + a[1] + "，等对方同意", true);
-            }
-            case "tpahere" -> {
-                plugin.run(p, "tpahere " + a[1]);
-                say(p, "已请 " + a[1] + " 传送过来，等对方同意", true);
+            case "tpa", "tpahere" -> {
+                Long before = plugin.tpaSent.get(p.getUniqueId());
+                plugin.run(p, a[0] + " " + a[1]);
+                Long after = plugin.tpaSent.get(p.getUniqueId());
+                if (after != null && !after.equals(before)) {
+                    say(p, a[0].equals("tpa") ? "已请求传送到 " + a[1] + "，等对方同意" : "已请 " + a[1] + " 传送过来，等对方同意", true);
+                } else { // 没发出去（冷却、对方拒收、已经发过等）：关掉界面让玩家看到聊天栏里的原因
+                    close(p);
+                    p.sendActionBar(net.kyori.adventure.text.Component.text("传送请求没发出去，原因见聊天栏", net.kyori.adventure.text.format.NamedTextColor.RED));
+                }
             }
             case "msg" -> {
                 close(p);

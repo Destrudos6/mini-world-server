@@ -11,6 +11,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
 import org.bukkit.GameMode;
@@ -120,6 +121,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(menuGui, this);
         Bukkit.getPluginManager().registerEvents(gameplay, this);
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
+        Bukkit.getScheduler().runTask(this, this::hookTpa);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
@@ -714,11 +716,58 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return false;
     }
 
+    // ---------- 传送请求提醒：Essentials 只在聊天栏说一句，开着菜单或聊得多时根本看不到 ----------
+    /** 最近一次成功发出的传送请求：发送者 → 时间 */
+    final Map<UUID, Long> tpaSent = new HashMap<>();
+
+    @SuppressWarnings("unchecked")
+    void hookTpa() {
+        Plugin ess = Bukkit.getPluginManager().getPlugin("Essentials");
+        if (ess == null) return;
+        try {
+            Class<? extends org.bukkit.event.Event> ev = (Class<? extends org.bukkit.event.Event>) ess.getClass().getClassLoader().loadClass("net.ess3.api.events.TPARequestEvent");
+            java.lang.reflect.Method req = ev.getMethod("getRequester"), tgt = ev.getMethod("getTarget"), here = ev.getMethod("isTeleportHere"),
+                    cancelled = ev.getMethod("isCancelled");
+            Bukkit.getPluginManager().registerEvent(ev, this, EventPriority.MONITOR, (l, e) -> {
+                try {
+                    if (!ev.isInstance(e) || (boolean) cancelled.invoke(e)) return;
+                    Object src = req.invoke(e), t = tgt.invoke(e);
+                    Player from = (Player) src.getClass().getMethod("getPlayer").invoke(src);
+                    Player to = (Player) t.getClass().getMethod("getBase").invoke(t);
+                    if (from == null || to == null) return;
+                    tpaSent.put(from.getUniqueId(), System.currentTimeMillis());
+                    boolean h = (boolean) here.invoke(e);
+                    // 等 Essentials 把它自己的话说完再提醒
+                    Bukkit.getScheduler().runTaskLater(this, () -> notifyTpa(from, to, h), 1L);
+                } catch (Exception x) {
+                    getLogger().warning("传送提醒出错：" + x);
+                }
+            }, this, true);
+        } catch (Exception x) {
+            getLogger().warning("没能接上 Essentials 的传送请求：" + x);
+        }
+    }
+
+    void notifyTpa(Player from, Player to, boolean here) {
+        if (!to.isOnline()) return;
+        String what = here ? from.getName() + " 想把你传送过去" : from.getName() + " 想传送到你这里";
+        to.showTitle(Title.title(Component.text("传送请求", NamedTextColor.YELLOW), Component.text(what, NamedTextColor.WHITE),
+                Title.Times.times(java.time.Duration.ofMillis(200), java.time.Duration.ofSeconds(3), java.time.Duration.ofMillis(500))));
+        to.playSound(to.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.4f);
+        msg(to, Component.text(what + "  ", NamedTextColor.YELLOW)
+                .append(Component.text("[接受]", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(ClickEvent.runCommand("/tpaccept")))
+                .append(Component.text("  "))
+                .append(Component.text("[拒绝]", NamedTextColor.RED).clickEvent(ClickEvent.runCommand("/tpdeny")))
+                .append(Component.text("  也可以在菜单里点「接受传送」", NamedTextColor.GRAY)));
+        if (webGui != null) webGui.tpaIncoming(to, from.getName(), here);
+    }
+
     /** 传送类命令的冷却：返回 false 表示还在冷却 */
     boolean tpAllowed(Player p, String label) {
         if (p.isOp()) return true;
         label = label.toLowerCase(Locale.ROOT);
         if (label.startsWith("essentials:")) label = label.substring(11);
+        if (label.equals("tpaccept") || label.equals("tpyes") || label.equals("etpaccept")) return true; // 同意别人不算自己传送，不受冷却限制
         if (!getConfig().getStringList("teleport-commands").contains(label)) return true;
         double base = getConfig().getDouble("teleport-cooldown", 20);
         if (p.hasPermission("jianghu.tpcd.50")) base *= 0.5;

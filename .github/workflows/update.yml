@@ -9,6 +9,8 @@ on:
     paths:
       - plugins.txt
       - ranks.txt
+      - shop.txt
+      - web/**
       - server.conf
       - custom/**
       - scripts/**
@@ -24,6 +26,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +46,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         if: steps.custom.outputs.has == '1'
+        with:
+          gradle-version: "9.2.1"
 
       - name: 编译自定义插件
         if: steps.custom.outputs.has == '1'
@@ -80,6 +86,24 @@ jobs:
           git add .version
           git commit -m "自动更新插件版本 $(date -u +%F)"
           git push
+
+      # ---------- 网页：图标和 Worker ----------
+      - name: 生成物品图标（shop.txt 或版本变了才需要）
+        id: icons
+        run: |
+          pip install -q pillow numpy
+          python3 scripts/build_assets.py build-out/icons
+          cd build-out/icons
+          git init -q -b icons
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "物品图标（自动生成）"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" icons
+
+      - name: 部署网页（仓库 Secrets 里有 CF_API_TOKEN 才会部署）
+        if: env.CF_API_TOKEN != ''
+        run: |
+          python3 scripts/build_worker.py build-out/icons/names.json
+          python3 scripts/deploy_worker.py
 
       - name: 没找到的插件
         if: always()

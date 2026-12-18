@@ -1,0 +1,31 @@
+name: JiangHu
+version: '1.0.0'
+main: site.zefx.jianghu.JiangHu
+api-version: '26.3'
+description: 江湖专注桥接：网页番茄钟 ↔ 游戏境界、金币、商城
+authors: [Destrudos6]
+softdepend: [LuckPerms, GriefPrevention, Essentials]
+commands:
+  web:
+    description: 获取网页登录链接
+  jh:
+    description: 查看境界、金币；/jh help 看全部用法
+    aliases: [jianghu, 江湖]
+  shop:
+    description: 打开金币商城
+    aliases: [商城]
+permissions:
+  jianghu.use:
+    default: true
+  jianghu.admin:
+    default: op
+  jianghu.tpcd.75:
+    default: false
+  jianghu.tpcd.50:
+    default: false
+  jianghu.trail.basic:
+    default: false
+  jianghu.trail.advanced:
+    default: false
+  jianghu.title:
+    default: false

@@ -43,6 +43,16 @@
 | `server-init/` | 只在服务器上没有时才放的文件 |
 | `custom/` | 自己写的插件，每个一个文件夹（Gradle 项目），Actions 自动编译 |
 
+## 江湖专注（网页番茄钟 + 境界 + 金币商城）
+
+- 网页：https://mc.zefx.site （番茄钟、境界进度、金币商城、排行榜）
+- 游戏里：`/web` 拿登录链接，`/jh` 看境界和金币，`/shop` 打开商城，`/jh help` 看全部用法
+- 专注每分钟 0.4 金币（25 分钟 = 10），每天第一个番茄双倍，连续 3/7/30 天再加 10%/20%/30%
+- 每升一级送 等级×20 金币，以及 `ranks.txt` 里写的奖励
+- 商品和价格在 `shop.txt`，境界在 `ranks.txt`
+- 网页代码在 `web/`（Cloudflare Worker + Durable Object）。想让 Actions 自动部署网页，在仓库 Settings → Secrets 加 `CF_API_TOKEN`
+- 桥接插件在 `custom/jianghu`，第一次启动自动生成密钥并向网页注册（密钥只存在服务器的 `plugins/JiangHu/config.yml`，不进仓库）
+
 ## 自定义插件
 
 在 `custom/` 下建一个文件夹，比如 `custom/pomodoro/`，放一个能 `gradle build` 的 Paper 插件项目，

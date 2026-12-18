@@ -1,6 +1,7 @@
 name: lv34
 permissions:
 - weight.34
+- jianghu.title
 parents:
 - lv33
 prefixes:

@@ -1,0 +1,10 @@
+# 江湖专注桥接插件
+# 网页地址（番茄钟、商城）
+api: https://mc.zefx.site
+# 服务器密钥：第一次启动自动生成并向网页注册，别外传、别提交到仓库
+key: ''
+# 多少秒和网页同步一次
+sync-seconds: 5
+# 传送类命令的基础冷却（秒），境界越高越短
+teleport-cooldown: 20
+teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]

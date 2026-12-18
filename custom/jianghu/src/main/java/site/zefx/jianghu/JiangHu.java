@@ -1,0 +1,492 @@
+package site.zefx.jianghu;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Firework;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.FireworkMeta;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class JiangHu extends JavaPlugin implements Listener {
+    static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
+    static final Component PREFIX = Component.text("[江湖] ", NamedTextColor.GOLD);
+
+    Api api;
+    /** 最近一次同步拿到的在线玩家数据 */
+    final Map<UUID, JsonObject> cache = new ConcurrentHashMap<>();
+    JsonArray ranks = new JsonArray();
+    JsonArray shop = new JsonArray();
+
+    private final AtomicBoolean syncing = new AtomicBoolean(false);
+    private final List<Long> acks = new ArrayList<>();
+    private final Set<Long> handled = new LinkedHashSet<>();
+    private final Map<UUID, BossBar> bars = new HashMap<>();
+    private final Set<UUID> finishing = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Long> lastTp = new HashMap<>();
+    private final Map<UUID, Location> lastLoc = new HashMap<>();
+    private NamespacedKey trailKey;
+    private ShopDialogs dialogs;
+    private boolean registered;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        trailKey = new NamespacedKey(this, "trail");
+        String key = getConfig().getString("key", "");
+        boolean fresh = key == null || key.isBlank();
+        if (fresh) {
+            byte[] b = new byte[32];
+            new SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            key = sb.toString();
+            getConfig().set("key", key);
+            saveConfig();
+        }
+        api = new Api(getConfig().getString("api", "https://mc.zefx.site"), key);
+        dialogs = new ShopDialogs(this);
+        if (fresh) {
+            api.post("/api/server/register", Map.of()).thenAccept(r -> {
+                if (r.has("ok")) getLogger().info("已向网页注册服务器");
+                else getLogger().warning("注册失败：" + r.get("error") + "（如果网页之前注册过别的服务器，需要在网页后台重置）");
+            });
+        }
+        Bukkit.getPluginManager().registerEvents(this, this);
+        long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
+        Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
+        Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
+        Bukkit.getScheduler().runTaskTimer(this, this::flyGuard, 40L, 40L);
+        Bukkit.getScheduler().runTaskTimer(this, this::trails, 20L, 5L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::loadConfig, 20L, 20L * 60 * 30);
+    }
+
+    @Override
+    public void onDisable() {
+        bars.forEach((u, b) -> {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) p.hideBossBar(b);
+        });
+    }
+
+    void loadConfig() {
+        api.get("/api/config").thenAccept(o -> {
+            if (o != null && o.has("ranks")) {
+                ranks = o.getAsJsonArray("ranks");
+                shop = o.getAsJsonArray("shop");
+            }
+        }).exceptionally(e -> {
+            getLogger().warning("读取网页配置失败：" + e.getMessage());
+            return null;
+        });
+    }
+
+    JsonObject rank(int level) {
+        for (JsonElement e : ranks) if (e.getAsJsonObject().get("level").getAsInt() == level) return e.getAsJsonObject();
+        return null;
+    }
+
+    static void msg(CommandSender s, Component c) {
+        s.sendMessage(PREFIX.append(c));
+    }
+
+    static void msg(CommandSender s, String legacy) {
+        msg(s, LEGACY.deserialize(legacy));
+    }
+
+    // ---------- 同步 ----------
+    private void sync() {
+        if (!syncing.compareAndSet(false, true)) return;
+        List<Map<String, String>> online = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers()) online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName()));
+        List<Long> sending = new ArrayList<>(acks);
+        acks.clear();
+        api.post("/api/server/sync", Map.of("online", online, "acks", sending)).whenComplete((r, err) -> {
+            syncing.set(false);
+            if (err != null || r == null || r.has("error")) {
+                Bukkit.getScheduler().runTask(this, () -> acks.addAll(sending));
+                if (r != null && r.get("_status").getAsInt() == 403) getLogger().warning("网页拒绝了服务器密钥：" + r.get("error"));
+                return;
+            }
+            Bukkit.getScheduler().runTask(this, () -> handleSync(r));
+        });
+    }
+
+    private void handleSync(JsonObject r) {
+        if (r.has("players")) {
+            cache.clear();
+            for (Map.Entry<String, JsonElement> e : r.getAsJsonObject("players").entrySet())
+                cache.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject());
+        }
+        if (ranks.isEmpty()) loadConfig();
+        for (JsonElement el : r.getAsJsonArray("events")) {
+            JsonObject ev = el.getAsJsonObject();
+            long id = ev.get("id").getAsLong();
+            if (handled.contains(id)) continue;
+            UUID uuid = UUID.fromString(ev.get("uuid").getAsString());
+            Player p = Bukkit.getPlayer(uuid);
+            boolean done = handleEvent(ev.get("type").getAsString(), uuid, p, ev.getAsJsonObject("data"));
+            if (done) {
+                handled.add(id);
+                acks.add(id);
+                if (handled.size() > 2000) handled.remove(handled.iterator().next());
+            }
+        }
+    }
+
+    private void cmd(String c) {
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
+    }
+
+    /** 返回 true 表示处理完了，可以确认；玩家不在线的就留到上线 */
+    private boolean handleEvent(String type, UUID uuid, Player p, JsonObject d) {
+        switch (type) {
+            case "give" -> {
+                if (p == null) return false;
+                give(p, d.get("item").getAsString(), d.get("amount").getAsInt());
+                msg(p, "&a商城到货：&f" + d.get("name").getAsString() + " ×" + d.get("amount").getAsInt());
+                p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1f, 1f);
+                return true;
+            }
+            case "levelup" -> {
+                if (p == null) return false;
+                cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
+                int claim = d.get("claim").getAsInt();
+                if (claim > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null)
+                    cmd("adjustbonusclaimblocks " + p.getName() + " " + claim);
+                for (JsonElement it : d.getAsJsonArray("items")) {
+                    JsonArray a = it.getAsJsonArray();
+                    give(p, a.get(0).getAsString(), a.get(1).getAsInt());
+                }
+                String color = d.get("color").getAsString();
+                String name = d.get("name").getAsString();
+                Bukkit.broadcast(PREFIX.append(LEGACY.deserialize("&f" + p.getName() + " 专注突破，晋升 " + color + "[" + name + "]&f！")));
+                p.showTitle(Title.title(LEGACY.deserialize(color + name), LEGACY.deserialize("&7境界突破 · " + d.get("reward").getAsString()),
+                        Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofMillis(800))));
+                msg(p, "&e晋升奖励：" + d.get("reward").getAsString() + "，另得 " + d.get("coins").getAsInt() + " 金币");
+                p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                firework(p.getLocation());
+                return true;
+            }
+            case "fly" -> {
+                if (p == null) return false;
+                boolean global = "global".equals(d.get("kind").getAsString());
+                cmd("lp user " + uuid + " permission settemp " + (global ? "essentials.fly" : "claimfly.command") + " true 1h accumulate");
+                msg(p, global ? "&b全图飞行券已生效 1 小时，输入 &f/fly &b起飞" : "&b领地飞行券已生效 1 小时，在自己的领地输入 &f/cfly &b起飞");
+                return true;
+            }
+            case "title" -> {
+                String text = d.get("text").getAsString();
+                cmd("lp user " + uuid + " meta removesuffix 50");
+                if (!text.isBlank()) cmd("lp user " + uuid + " meta setsuffix 50 \" &7「" + text + "」\"");
+                if (p != null) msg(p, text.isBlank() ? "&7称号已清除" : "&a称号已设置为「" + text + "」");
+                return true;
+            }
+            case "focus" -> {
+                if (p != null) {
+                    msg(p, "&a完成一个 " + d.get("minutes").getAsInt() + " 分钟的番茄，获得 &e" + d.get("coins").getAsInt() + " 金币");
+                    p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
+                }
+                return true;
+            }
+            default -> {
+                return true;
+            }
+        }
+    }
+
+    void give(Player p, String id, int amount) {
+        Material m = Material.matchMaterial(id);
+        if (m == null || !m.isItem()) {
+            getLogger().warning("未知物品 " + id);
+            return;
+        }
+        int max = m.getMaxStackSize();
+        while (amount > 0) {
+            int n = Math.min(max, amount);
+            amount -= n;
+            for (ItemStack left : p.getInventory().addItem(new ItemStack(m, n)).values())
+                p.getWorld().dropItemNaturally(p.getLocation(), left);
+        }
+    }
+
+    private void firework(Location loc) {
+        Firework fw = loc.getWorld().spawn(loc, Firework.class);
+        FireworkMeta fm = fw.getFireworkMeta();
+        fm.addEffect(FireworkEffect.builder().with(FireworkEffect.Type.BALL_LARGE).withColor(Color.ORANGE, Color.YELLOW).withFade(Color.WHITE).trail(true).build());
+        fm.setPower(1);
+        fw.setFireworkMeta(fm);
+        fw.setSilent(false);
+    }
+
+    // ---------- 专注进度条：网页或游戏里开的番茄都会显示 ----------
+    private void tickBars() {
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            JsonObject c = cache.get(p.getUniqueId());
+            long end = c != null && c.has("running") ? c.get("running").getAsLong() : 0;
+            BossBar bar = bars.get(p.getUniqueId());
+            if (end <= 0) {
+                if (bar != null) {
+                    p.hideBossBar(bar);
+                    bars.remove(p.getUniqueId());
+                }
+                continue;
+            }
+            long left = Math.max(0, end - now);
+            String t = String.format("专注中 · 还剩 %02d:%02d", left / 60000, (left % 60000) / 1000);
+            if (bar == null) {
+                bar = BossBar.bossBar(Component.text(t), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
+                bars.put(p.getUniqueId(), bar);
+                p.showBossBar(bar);
+            }
+            bar.name(Component.text(t, NamedTextColor.GOLD));
+            long total = c.has("running_total") ? Math.max(1, c.get("running_total").getAsLong()) : 25 * 60000L;
+            bar.progress(Math.max(0f, Math.min(1f, left / (float) total)));
+            if (left == 0 && finishing.add(p.getUniqueId())) {
+                api.post("/api/server/focus", Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "action", "finish"))
+                        .whenComplete((r, e) -> finishing.remove(p.getUniqueId()));
+            }
+        }
+    }
+
+    // ---------- 飞行券到期后自动落地 ----------
+    private void flyGuard() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.isOp() || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) continue;
+            if (!p.getAllowFlight()) continue;
+            if (p.hasPermission("essentials.fly") || p.hasPermission("claimfly.command")) continue;
+            boolean wasFlying = p.isFlying();
+            p.setFlying(false);
+            p.setAllowFlight(false);
+            if (wasFlying) {
+                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 20 * 20, 0));
+                msg(p, "&7飞行券到期，已为你加上缓降");
+            }
+        }
+    }
+
+    // ---------- 粒子尾迹 ----------
+    private void trails() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Location now = p.getLocation();
+            Location before = lastLoc.put(p.getUniqueId(), now);
+            if (before == null || before.getWorld() != now.getWorld() || before.distanceSquared(now) < 0.01) continue;
+            if (!p.getPersistentDataContainer().getOrDefault(trailKey, PersistentDataType.BYTE, (byte) 0).equals((byte) 1)) continue;
+            if (p.isInvisible() || p.getGameMode() == GameMode.SPECTATOR) continue;
+            Location at = now.clone().add(0, 0.1, 0);
+            if (p.hasPermission("jianghu.trail.advanced")) {
+                p.getWorld().spawnParticle(Particle.CHERRY_LEAVES, at, 3, 0.25, 0.1, 0.25, 0);
+                p.getWorld().spawnParticle(Particle.ENCHANT, at.clone().add(0, 1, 0), 6, 0.3, 0.4, 0.3, 0.5);
+            } else if (p.hasPermission("jianghu.trail.basic")) {
+                p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, at, 2, 0.2, 0.05, 0.2, 0);
+            }
+        }
+    }
+
+    // ---------- 传送冷却 ----------
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent e) {
+        Player p = e.getPlayer();
+        if (p.isOp()) return;
+        String label = e.getMessage().substring(1).split(" ")[0].toLowerCase(Locale.ROOT);
+        if (label.startsWith("essentials:")) label = label.substring(11);
+        if (!getConfig().getStringList("teleport-commands").contains(label)) return;
+        double base = getConfig().getDouble("teleport-cooldown", 20);
+        if (p.hasPermission("jianghu.tpcd.50")) base *= 0.5;
+        else if (p.hasPermission("jianghu.tpcd.75")) base *= 0.75;
+        long now = System.currentTimeMillis();
+        Long last = lastTp.get(p.getUniqueId());
+        if (last != null && now - last < base * 1000) {
+            e.setCancelled(true);
+            msg(p, "&7传送冷却中，还要 " + (int) Math.ceil((base * 1000 - (now - last)) / 1000) + " 秒（境界越高冷却越短）");
+            return;
+        }
+        lastTp.put(p.getUniqueId(), now);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (e.getPlayer().isOnline())
+                msg(e.getPlayer(), Component.text("输入 ", NamedTextColor.GRAY).append(Component.text("/web", NamedTextColor.YELLOW)
+                        .clickEvent(ClickEvent.runCommand("/web"))).append(Component.text(" 打开番茄钟网页，专注换境界和金币；", NamedTextColor.GRAY))
+                        .append(Component.text("/jh", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/jh")))
+                        .append(Component.text(" 看自己的境界", NamedTextColor.GRAY)));
+        }, 60L);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        bars.remove(e.getPlayer().getUniqueId());
+        lastLoc.remove(e.getPlayer().getUniqueId());
+    }
+
+    // ---------- 命令 ----------
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("只能在游戏里用");
+            return true;
+        }
+        String uuid = p.getUniqueId().toString();
+        switch (command.getName()) {
+            case "web" -> {
+                api.post("/api/server/login", Map.of("uuid", uuid, "name", p.getName())).thenAccept(r -> {
+                    if (!r.has("code")) {
+                        msg(p, "&c获取登录链接失败：" + r.get("error"));
+                        return;
+                    }
+                    String link = api.base() + "/login?c=" + r.get("code").getAsString();
+                    msg(p, Component.text("点这里登录番茄钟网页（10 分钟内有效）", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                            .clickEvent(ClickEvent.openUrl(link)).hoverEvent(HoverEvent.showText(Component.text(link))));
+                });
+                return true;
+            }
+            case "shop" -> {
+                dialogs.openMain(p);
+                return true;
+            }
+            default -> {
+                return jh(p, args);
+            }
+        }
+    }
+
+    private boolean jh(Player p, String[] args) {
+        String uuid = p.getUniqueId().toString();
+        String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
+        switch (sub) {
+            case "", "me", "info" -> {
+                JsonObject c = cache.get(p.getUniqueId());
+                if (c == null) {
+                    msg(p, "&7还在和网页同步，几秒后再试");
+                    return true;
+                }
+                JsonObject r = rank(c.get("level").getAsInt());
+                String rn = r == null ? "?" : r.get("color").getAsString() + r.get("name").getAsString();
+                msg(p, "&f境界：" + rn + " &7(第 " + c.get("level").getAsInt() + " 级)");
+                msg(p, String.format("&f累计专注 &e%.1f&f 小时 · 今日 &e%d&f 分钟 · 连续 &e%d&f 天", c.get("hours").getAsDouble(), c.get("today").getAsInt(), c.get("streak").getAsInt()));
+                msg(p, "&f金币 &e" + c.get("coins").getAsInt() + " &f· 领地飞行券 &e" + c.get("fly_claim").getAsInt() + " &f· 全图飞行券 &e" + c.get("fly_global").getAsInt());
+                if (c.has("next") && !c.get("next").isJsonNull()) {
+                    JsonObject n = c.getAsJsonObject("next");
+                    msg(p, String.format("&7距「%s」还差 %.1f 小时", n.get("name").getAsString(), n.get("hours").getAsDouble() - c.get("hours").getAsDouble()));
+                }
+                msg(p, Component.text("[打开商城]", NamedTextColor.GOLD).clickEvent(ClickEvent.runCommand("/shop"))
+                        .append(Component.text("  ")).append(Component.text("[网页番茄钟]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/web")))
+                        .append(Component.text("  ")).append(Component.text("[全部用法]", NamedTextColor.GRAY).clickEvent(ClickEvent.runCommand("/jh help"))));
+            }
+            case "help" -> {
+                msg(p, "&e/web &7网页登录链接（番茄钟、商城、排行榜）");
+                msg(p, "&e/shop &7游戏内商城");
+                msg(p, "&e/jh focus 25 &7在游戏里开一个 25 分钟番茄（/jh focus stop 放弃）");
+                msg(p, "&e/jh fly 领地 &7或 &e/jh fly 全图 &7使用飞行券（1 小时）");
+                msg(p, "&e/jh trail &7开关粒子尾迹（需境界）");
+                msg(p, "&e/jh title 文字 &7设置自定义称号（需境界）");
+            }
+            case "focus" -> {
+                String a = args.length > 1 ? args[1] : "25";
+                Map<String, Object> body = new HashMap<>(Map.of("uuid", uuid, "name", p.getName()));
+                if (a.equals("stop")) body.put("action", "cancel");
+                else {
+                    body.put("action", "start");
+                    body.put("minutes", a.replaceAll("\\D", "").isEmpty() ? 25 : Integer.parseInt(a.replaceAll("\\D", "")));
+                }
+                api.post("/api/server/focus", body).thenAccept(r -> msg(p, r.has("error") ? "&c" + r.get("error").getAsString()
+                        : a.equals("stop") ? "&7已放弃这个番茄" : "&a番茄开始，专心学习吧！到点自动结算"));
+            }
+            case "fly" -> {
+                String kind = args.length > 1 && (args[1].contains("全") || args[1].equalsIgnoreCase("global")) ? "global" : "claim";
+                api.post("/api/server/fly", Map.of("uuid", uuid, "name", p.getName(), "kind", kind))
+                        .thenAccept(r -> {
+                            if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
+                        });
+            }
+            case "title" -> {
+                if (!p.hasPermission("jianghu.title")) {
+                    msg(p, "&c境界不够，晋升「大道至简」后解锁");
+                    return true;
+                }
+                String text = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
+                api.post("/api/server/title", Map.of("uuid", uuid, "name", p.getName(), "text", text))
+                        .thenAccept(r -> {
+                            if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
+                        });
+            }
+            case "trail" -> {
+                if (!p.hasPermission("jianghu.trail.basic") && !p.hasPermission("jianghu.trail.advanced")) {
+                    msg(p, "&c境界不够，晋升「贯通百家」后解锁");
+                    return true;
+                }
+                byte on = p.getPersistentDataContainer().getOrDefault(trailKey, PersistentDataType.BYTE, (byte) 0);
+                p.getPersistentDataContainer().set(trailKey, PersistentDataType.BYTE, (byte) (on == 1 ? 0 : 1));
+                msg(p, on == 1 ? "&7粒子尾迹已关闭" : "&a粒子尾迹已开启");
+            }
+            default -> msg(p, "&7用法：/jh help");
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!command.getName().equals("jh")) return List.of();
+        if (args.length == 1) return List.of("help", "focus", "fly", "trail", "title");
+        if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
+        if (args.length == 2 && args[0].equals("focus")) return List.of("25", "45", "60", "stop");
+        return List.of();
+    }
+
+    Set<String> categories() {
+        Set<String> s = new LinkedHashSet<>();
+        for (JsonElement e : shop) s.add(e.getAsJsonObject().get("cat").getAsString());
+        return s;
+    }
+
+    List<JsonObject> itemsOf(String cat) {
+        List<JsonObject> l = new ArrayList<>();
+        for (JsonElement e : shop) if (e.getAsJsonObject().get("cat").getAsString().equals(cat)) l.add(e.getAsJsonObject());
+        return l;
+    }
+
+}

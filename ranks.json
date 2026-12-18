@@ -6,7 +6,15 @@
   "color": "&7",
   "hours": 0.0,
   "group": "default",
-  "reward": "1 个家、/tpa、/spawn"
+  "reward": "1 个家、/tpa、/spawn",
+  "coins": 0,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 1,
@@ -15,7 +23,40 @@
   "color": "&f",
   "hours": 3.0,
   "group": "lv01",
-  "reward": "新手礼包"
+  "reward": "新手礼包",
+  "coins": 20,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": [
+   [
+    "stone_sword",
+    1
+   ],
+   [
+    "stone_pickaxe",
+    1
+   ],
+   [
+    "stone_axe",
+    1
+   ],
+   [
+    "stone_shovel",
+    1
+   ],
+   [
+    "bread",
+    16
+   ],
+   [
+    "torch",
+    32
+   ]
+  ]
  },
  {
   "level": 2,
@@ -24,7 +65,15 @@
   "color": "&f",
   "hours": 6.0,
   "group": "lv02",
-  "reward": "坐下 /sit、躺下 /lay"
+  "reward": "坐下 /sit、躺下 /lay",
+  "coins": 40,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 3,
@@ -33,7 +82,15 @@
   "color": "&f",
   "hours": 10.0,
   "group": "lv03",
-  "reward": "+1 家、死亡墓碑"
+  "reward": "+1 家、死亡墓碑",
+  "coins": 60,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 4,
@@ -42,7 +99,15 @@
   "color": "&f",
   "hours": 15.0,
   "group": "lv04",
-  "reward": "/back、+1 家"
+  "reward": "/back、+1 家",
+  "coins": 80,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 5,
@@ -51,7 +116,15 @@
   "color": "&a",
   "hours": 21.0,
   "group": "lv05",
-  "reward": "领地 +200"
+  "reward": "领地 +200",
+  "coins": 100,
+  "claim": 200,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 6,
@@ -60,7 +133,15 @@
   "color": "&a",
   "hours": 28.0,
   "group": "lv06",
-  "reward": "领地飞行券×1"
+  "reward": "领地飞行券×1",
+  "coins": 120,
+  "claim": 0,
+  "fly_claim": 1,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 7,
@@ -69,7 +150,15 @@
   "color": "&a",
   "hours": 36.0,
   "group": "lv07",
-  "reward": "随身背包 9 格（/bp）"
+  "reward": "随身背包 9 格（/bp）",
+  "coins": 140,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 8,
@@ -78,7 +167,15 @@
   "color": "&a",
   "hours": 45.0,
   "group": "lv08",
-  "reward": "随身工作台 /wb、领地 +300"
+  "reward": "随身工作台 /wb、领地 +300",
+  "coins": 160,
+  "claim": 300,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 9,
@@ -87,7 +184,15 @@
   "color": "&2",
   "hours": 55.0,
   "group": "lv09",
-  "reward": "每日限购 +5"
+  "reward": "每日限购 +5",
+  "coins": 180,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 5,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 10,
@@ -96,7 +201,15 @@
   "color": "&2",
   "hours": 66.0,
   "group": "lv10",
-  "reward": "掉落自动入包"
+  "reward": "掉落自动入包",
+  "coins": 200,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 11,
@@ -105,7 +218,15 @@
   "color": "&2",
   "hours": 78.0,
   "group": "lv11",
-  "reward": "+1 家"
+  "reward": "+1 家",
+  "coins": 220,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 12,
@@ -114,7 +235,15 @@
   "color": "&2",
   "hours": 90.0,
   "group": "lv12",
-  "reward": "一斧砍树、领地 +500"
+  "reward": "一斧砍树、领地 +500",
+  "coins": 240,
+  "claim": 500,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 13,
@@ -123,7 +252,15 @@
   "color": "&b",
   "hours": 105.0,
   "group": "lv13",
-  "reward": "领地飞行券×3"
+  "reward": "领地飞行券×3",
+  "coins": 260,
+  "claim": 0,
+  "fly_claim": 3,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 14,
@@ -132,7 +269,15 @@
   "color": "&b",
   "hours": 120.0,
   "group": "lv14",
-  "reward": "背包 18 格"
+  "reward": "背包 18 格",
+  "coins": 280,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 15,
@@ -141,7 +286,15 @@
   "color": "&b",
   "hours": 135.0,
   "group": "lv15",
-  "reward": "名字变色 /nick"
+  "reward": "名字变色 /nick",
+  "coins": 300,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 16,
@@ -150,7 +303,15 @@
   "color": "&b",
   "hours": 150.0,
   "group": "lv16",
-  "reward": "连锁挖矿、随身末影箱 /ec、商店 9 折"
+  "reward": "连锁挖矿、随身末影箱 /ec、商店 9 折",
+  "coins": 320,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": 0.9,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 17,
@@ -159,7 +320,15 @@
   "color": "&9",
   "hours": 170.0,
   "group": "lv17",
-  "reward": "+1 家"
+  "reward": "+1 家",
+  "coins": 340,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 18,
@@ -168,7 +337,15 @@
   "color": "&9",
   "hours": 190.0,
   "group": "lv18",
-  "reward": "传送冷却 -25%"
+  "reward": "传送冷却 -25%",
+  "coins": 360,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 19,
@@ -177,7 +354,15 @@
   "color": "&9",
   "hours": 210.0,
   "group": "lv19",
-  "reward": "背包 27 格"
+  "reward": "背包 27 格",
+  "coins": 380,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 20,
@@ -186,7 +371,15 @@
   "color": "&9",
   "hours": 230.0,
   "group": "lv20",
-  "reward": "传送冷却减半、领地 +1500"
+  "reward": "传送冷却减半、领地 +1500",
+  "coins": 400,
+  "claim": 1500,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 21,
@@ -195,7 +388,15 @@
   "color": "&5",
   "hours": 255.0,
   "group": "lv21",
-  "reward": "随身铁砧 /anvil"
+  "reward": "随身铁砧 /anvil",
+  "coins": 420,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 22,
@@ -204,7 +405,15 @@
   "color": "&5",
   "hours": 280.0,
   "group": "lv22",
-  "reward": "每日限购 +10"
+  "reward": "每日限购 +10",
+  "coins": 440,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 10,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 23,
@@ -213,7 +422,15 @@
   "color": "&5",
   "hours": 305.0,
   "group": "lv23",
-  "reward": "全图飞行券×1"
+  "reward": "全图飞行券×1",
+  "coins": 460,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 1,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 24,
@@ -222,7 +439,15 @@
   "color": "&5",
   "hours": 330.0,
   "group": "lv24",
-  "reward": "死亡不掉经验、/feed"
+  "reward": "死亡不掉经验、/feed",
+  "coins": 480,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 25,
@@ -231,7 +456,15 @@
   "color": "&d",
   "hours": 360.0,
   "group": "lv25",
-  "reward": "背包 36 格"
+  "reward": "背包 36 格",
+  "coins": 500,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 26,
@@ -240,7 +473,15 @@
   "color": "&d",
   "hours": 390.0,
   "group": "lv26",
-  "reward": "+2 家"
+  "reward": "+2 家",
+  "coins": 520,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 27,
@@ -249,7 +490,15 @@
   "color": "&d",
   "hours": 420.0,
   "group": "lv27",
-  "reward": "粒子尾迹"
+  "reward": "粒子尾迹",
+  "coins": 540,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 28,
@@ -258,7 +507,15 @@
   "color": "&d",
   "hours": 450.0,
   "group": "lv28",
-  "reward": "/repair 修手上装备、商店 8 折"
+  "reward": "/repair 修手上装备、商店 8 折",
+  "coins": 560,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": 0.8,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 29,
@@ -267,7 +524,15 @@
   "color": "&6",
   "hours": 485.0,
   "group": "lv29",
-  "reward": "领地 +2000"
+  "reward": "领地 +2000",
+  "coins": 580,
+  "claim": 2000,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 30,
@@ -276,7 +541,15 @@
   "color": "&6",
   "hours": 520.0,
   "group": "lv30",
-  "reward": "背包 45 格"
+  "reward": "背包 45 格",
+  "coins": 600,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 31,
@@ -285,7 +558,15 @@
   "color": "&6",
   "hours": 555.0,
   "group": "lv31",
-  "reward": "全图飞行券×3"
+  "reward": "全图飞行券×3",
+  "coins": 620,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 3,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 32,
@@ -294,7 +575,15 @@
   "color": "&6",
   "hours": 590.0,
   "group": "lv32",
-  "reward": "背包 54 格、死亡不掉物品"
+  "reward": "背包 54 格、死亡不掉物品",
+  "coins": 640,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 33,
@@ -303,7 +592,15 @@
   "color": "&c",
   "hours": 630.0,
   "group": "lv33",
-  "reward": "每日限购翻倍"
+  "reward": "每日限购翻倍",
+  "coins": 660,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": true,
+  "items": []
  },
  {
   "level": 34,
@@ -312,7 +609,15 @@
   "color": "&c",
   "hours": 670.0,
   "group": "lv34",
-  "reward": "自定义称号"
+  "reward": "自定义称号",
+  "coins": 680,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 35,
@@ -321,7 +626,15 @@
   "color": "&c",
   "hours": 710.0,
   "group": "lv35",
-  "reward": "高级粒子"
+  "reward": "高级粒子",
+  "coins": 700,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 36,
@@ -330,7 +643,15 @@
   "color": "&c",
   "hours": 750.0,
   "group": "lv36",
-  "reward": "/heal、商店 7 折"
+  "reward": "/heal、商店 7 折",
+  "coins": 720,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": 0.7,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 37,
@@ -339,7 +660,15 @@
   "color": "&e&l",
   "hours": 805.0,
   "group": "lv37",
-  "reward": "领地 +3000"
+  "reward": "领地 +3000",
+  "coins": 740,
+  "claim": 3000,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 38,
@@ -348,7 +677,15 @@
   "color": "&e&l",
   "hours": 865.0,
   "group": "lv38",
-  "reward": "全图飞行券×5"
+  "reward": "全图飞行券×5",
+  "coins": 760,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 5,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  },
  {
   "level": 39,
@@ -357,7 +694,28 @@
   "color": "&e&l",
   "hours": 925.0,
   "group": "lv39",
-  "reward": "专属纪念品"
+  "reward": "专属纪念品",
+  "coins": 780,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": [
+   [
+    "totem_of_undying",
+    1
+   ],
+   [
+    "enchanted_golden_apple",
+    2
+   ],
+   [
+    "firework_rocket",
+    64
+   ]
+  ]
  },
  {
   "level": 40,
@@ -366,6 +724,14 @@
   "color": "&e&l",
   "hours": 985.0,
   "group": "lv40",
-  "reward": "永久领地飞行 /cfly、金色头衔"
+  "reward": "永久领地飞行 /cfly、金色头衔",
+  "coins": 800,
+  "claim": 0,
+  "fly_claim": 0,
+  "fly_global": 0,
+  "discount": null,
+  "limit_add": 0,
+  "limit_double": false,
+  "items": []
  }
 ]

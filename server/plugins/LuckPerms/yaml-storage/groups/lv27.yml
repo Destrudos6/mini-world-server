@@ -1,6 +1,7 @@
 name: lv27
 permissions:
 - weight.27
+- jianghu.trail.basic
 parents:
 - lv26
 prefixes:

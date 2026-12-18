@@ -34,5 +34,8 @@ gsit
 magnetic
 simplebackpack
 
+# 江湖专注桥接插件（本仓库 custom/jianghu，Actions 自动编译）
+custom:jianghu
+
 # 想要再加：去掉前面的 #
 # geyser

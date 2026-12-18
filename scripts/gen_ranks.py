@@ -7,6 +7,36 @@
 """
 import json
 import os
+import re
+
+GIFTS = {
+    "新手礼包": [["stone_sword", 1], ["stone_pickaxe", 1], ["stone_axe", 1], ["stone_shovel", 1], ["bread", 16], ["torch", 32]],
+    "专属纪念品": [["totem_of_undying", 1], ["enchanted_golden_apple", 2], ["firework_rocket", 64]],
+}
+
+
+def parse_reward(text, level):
+    r = {"coins": level * 20, "claim": 0, "fly_claim": 0, "fly_global": 0, "discount": None, "limit_add": 0, "limit_double": False, "items": []}
+    for m in re.finditer(r"领地 \+(\d+)", text):
+        r["claim"] += int(m.group(1))
+    m = re.search(r"领地飞行券×(\d+)", text)
+    if m:
+        r["fly_claim"] = int(m.group(1))
+    m = re.search(r"全图飞行券×(\d+)", text)
+    if m:
+        r["fly_global"] = int(m.group(1))
+    m = re.search(r"商店 (\d) 折", text)
+    if m:
+        r["discount"] = int(m.group(1)) / 10
+    m = re.search(r"每日限购 \+(\d+)", text)
+    if m:
+        r["limit_add"] = int(m.group(1))
+    if "每日限购翻倍" in text:
+        r["limit_double"] = True
+    for k, v in GIFTS.items():
+        if k in text:
+            r["items"] += v
+    return r
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LP = os.path.join(ROOT, "server", "plugins", "LuckPerms", "yaml-storage")
@@ -32,7 +62,7 @@ def main():
                 "level": int(n), "realm": realm, "name": name, "color": color,
                 "hours": float(hours), "group": group_name(int(n)),
                 "perms": [p.strip() for p in perms.split(",") if p.strip()],
-                "reward": reward,
+                "reward": reward, **parse_reward(reward, int(n)),
             })
     ranks.sort(key=lambda r: r["level"])
     assert [r["level"] for r in ranks] == list(range(len(ranks))), "编号必须从 0 连续"

@@ -14,7 +14,8 @@ plugins/Essentials/config.yml|  staff: 10|  home5: 5\n  home7: 7
 # EssentialsX：中文
 plugins/Essentials/config.yml|#locale: en|locale: zh
 # EssentialsX：聊天显示境界前缀
-plugins/Essentials/config.yml|  format: '<{DISPLAYNAME}> {MESSAGE}'|  format: '{PREFIX}&f{DISPLAYNAME}&7: &f{MESSAGE}'
+plugins/Essentials/config.yml|  format: '<{DISPLAYNAME}> {MESSAGE}'|  format: '{PREFIX}&f{DISPLAYNAME}{SUFFIX}&7: &f{MESSAGE}'
+plugins/Essentials/config.yml|  format: '{PREFIX}&f{DISPLAYNAME}&7: &f{MESSAGE}'|  format: '{PREFIX}&f{DISPLAYNAME}{SUFFIX}&7: &f{MESSAGE}'
 
 # 连锁挖矿：需要权限 veinminer.use
 plugins/Veinminer/settings.json|    "permissionRestricted": false,|    "permissionRestricted": true,

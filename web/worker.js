@@ -1,0 +1,326 @@
+// 迷你世界 · 江湖专注 —— Cloudflare Worker
+// 网页（番茄钟、境界、金币、商城、排行榜）+ 给服务器桥接插件用的接口
+// 数据放在一个 Durable Object（SQLite）里，强一致，不会重复扣钱
+import { DurableObject } from "cloudflare:workers";
+
+const DATA = /*__DATA__*/ { ranks: [], shop: [], names: {}, repo: "" };
+const HTML = /*__HTML__*/ "";
+
+const TZ = 8 * 3600 * 1000; // 北京时间
+const COIN_PER_MIN = 0.4; // 25 分钟 = 10 金币
+const BASE_DAILY_LIMIT = 20; // 每天可下单次数
+const SESSION_DAYS = 180;
+const SCALE = DATA.test ? 2000 : 1; // 测试环境：专注时长放大，方便测升级
+
+const day = (t = Date.now()) => new Date(t + TZ).toISOString().slice(0, 10);
+const json = (o, status = 200, headers = {}) =>
+  new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
+const rand = (n = 24) => {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return [...b].map((x) => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32]).join("");
+};
+async function sha256(s) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------- 境界计算 ----------
+function levelFor(hours) {
+  let lv = 0;
+  for (const r of DATA.ranks) if (hours >= r.hours) lv = r.level;
+  return lv;
+}
+function perks(level) {
+  let discount = 1, limit = BASE_DAILY_LIMIT, double = false;
+  for (const r of DATA.ranks) {
+    if (r.level > level) break;
+    if (r.discount) discount = r.discount;
+    limit += r.limit_add || 0;
+    if (r.limit_double) double = true;
+  }
+  return { discount, limit: double ? limit * 2 : limit };
+}
+
+export class Hub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS players(uuid TEXT PRIMARY KEY, name TEXT, created INTEGER, focus_sec INTEGER DEFAULT 0,
+        coins INTEGER DEFAULT 0, level INTEGER DEFAULT 0, streak INTEGER DEFAULT 0, last_day TEXT DEFAULT '',
+        fly_claim INTEGER DEFAULT 0, fly_global INTEGER DEFAULT 0, title TEXT DEFAULT '');
+      CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, uuid TEXT, expires INTEGER);
+      CREATE TABLE IF NOT EXISTS codes(code TEXT PRIMARY KEY, uuid TEXT, expires INTEGER);
+      CREATE TABLE IF NOT EXISTS focus(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, start INTEGER, minutes INTEGER,
+        status TEXT, finished INTEGER, coins INTEGER DEFAULT 0, label TEXT DEFAULT '');
+      CREATE TABLE IF NOT EXISTS daily(uuid TEXT, day TEXT, focus_sec INTEGER DEFAULT 0, orders INTEGER DEFAULT 0, sessions INTEGER DEFAULT 0,
+        PRIMARY KEY(uuid, day));
+      CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, type TEXT, data TEXT, created INTEGER, acked INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, delta INTEGER, reason TEXT, created INTEGER);
+      CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+    `);
+  }
+
+  one(q, ...a) { const r = this.sql.exec(q, ...a).toArray(); return r[0] || null; }
+  all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
+  run(q, ...a) { this.sql.exec(q, ...a); }
+
+  event(uuid, type, data) {
+    this.run("INSERT INTO events(uuid,type,data,created) VALUES(?,?,?,?)", uuid, type, JSON.stringify(data), Date.now());
+  }
+  coins(uuid, delta, reason) {
+    this.run("UPDATE players SET coins = coins + ? WHERE uuid = ?", delta, uuid);
+    this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", uuid, delta, reason, Date.now());
+  }
+  ensurePlayer(uuid, name) {
+    const p = this.one("SELECT uuid FROM players WHERE uuid = ?", uuid);
+    if (!p) this.run("INSERT INTO players(uuid,name,created) VALUES(?,?,?)", uuid, name, Date.now());
+    else if (name) this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
+  }
+
+  profile(uuid) {
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    if (!p) return null;
+    const hours = p.focus_sec / 3600;
+    const cur = DATA.ranks[p.level] || DATA.ranks[0];
+    const next = DATA.ranks[p.level + 1] || null;
+    const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, day()) || { focus_sec: 0, orders: 0, sessions: 0 };
+    const running = this.one("SELECT id,start,minutes,label FROM focus WHERE uuid = ? AND status = 'running'", uuid);
+    const pk = perks(p.level);
+    return {
+      uuid: p.uuid, name: p.name, coins: p.coins, hours: +hours.toFixed(2), level: p.level,
+      rank: cur, next, streak: p.streak, fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
+      today: { minutes: Math.floor(today.focus_sec / 60), orders: today.orders, sessions: today.sessions },
+      discount: pk.discount, limit: pk.limit, running,
+    };
+  }
+
+  // ---------- 番茄钟 ----------
+  focusStart(uuid, minutes, label) {
+    minutes = DATA.test ? +minutes : Math.round(+minutes);
+    if (!(minutes >= (DATA.test ? 0.05 : 5) && minutes <= 120)) return { error: "时长要在 5 到 120 分钟之间" };
+    if (this.one("SELECT id FROM focus WHERE uuid = ? AND status = 'running'", uuid)) return { error: "已经有一个番茄在进行中" };
+    this.run("INSERT INTO focus(uuid,start,minutes,status,label) VALUES(?,?,?,?,?)", uuid, Date.now(), minutes, "running", String(label || "").slice(0, 30));
+    return { ok: true };
+  }
+  focusCancel(uuid) {
+    this.run("UPDATE focus SET status = 'cancelled', finished = ? WHERE uuid = ? AND status = 'running'", Date.now(), uuid);
+    return { ok: true };
+  }
+  focusFinish(uuid) {
+    const f = this.one("SELECT * FROM focus WHERE uuid = ? AND status = 'running'", uuid);
+    if (!f) return { error: "没有进行中的番茄" };
+    const now = Date.now();
+    if (now < f.start + f.minutes * 60000 - 5000) return { error: "还没到时间" };
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    const d = day(now);
+    const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, d);
+    const firstToday = !today || today.sessions === 0;
+
+    // 连续打卡：昨天有专注就 +1，断了从 1 开始
+    let streak = p.streak;
+    if (p.last_day !== d) streak = p.last_day === day(now - 86400000) ? streak + 1 : 1;
+    let mult = 1;
+    if (streak >= 30) mult = 1.3; else if (streak >= 7) mult = 1.2; else if (streak >= 3) mult = 1.1;
+    let gain = Math.round(f.minutes * COIN_PER_MIN * mult);
+    if (firstToday) gain *= 2;
+
+    this.run("UPDATE focus SET status = 'done', finished = ?, coins = ? WHERE id = ?", now, gain, f.id);
+    this.run(`INSERT INTO daily(uuid,day,focus_sec,sessions) VALUES(?,?,?,1)
+      ON CONFLICT(uuid,day) DO UPDATE SET focus_sec = focus_sec + excluded.focus_sec, sessions = sessions + 1`, uuid, d, Math.round(f.minutes * 60 * SCALE));
+    this.run("UPDATE players SET focus_sec = focus_sec + ?, streak = ?, last_day = ? WHERE uuid = ?", Math.round(f.minutes * 60 * SCALE), streak, d, uuid);
+    this.coins(uuid, gain, `专注 ${f.minutes} 分钟` + (firstToday ? "（今日首个双倍）" : ""));
+    this.event(uuid, "focus", { minutes: f.minutes, coins: gain });
+    const ups = this.checkLevel(uuid);
+    return { ok: true, coins: gain, firstToday, streak, levelups: ups };
+  }
+  checkLevel(uuid) {
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    const target = levelFor(p.focus_sec / 3600);
+    const ups = [];
+    for (let lv = p.level + 1; lv <= target; lv++) {
+      const r = DATA.ranks[lv];
+      this.coins(uuid, r.coins, `晋升 ${r.name}`);
+      this.run("UPDATE players SET fly_claim = fly_claim + ?, fly_global = fly_global + ? WHERE uuid = ?", r.fly_claim || 0, r.fly_global || 0, uuid);
+      this.event(uuid, "levelup", { level: lv, group: r.group, name: r.name, realm: r.realm, color: r.color, coins: r.coins, claim: r.claim || 0, items: r.items || [], reward: r.reward });
+      ups.push({ level: lv, name: r.name, reward: r.reward, coins: r.coins });
+    }
+    if (target > p.level) this.run("UPDATE players SET level = ? WHERE uuid = ?", target, uuid);
+    return ups;
+  }
+
+  // ---------- 商店 ----------
+  buy(uuid, itemKey, count) {
+    count = Math.max(1, Math.min(64, Math.floor(+count || 1)));
+    const it = DATA.shop.find((s) => s.key === itemKey);
+    if (!it) return { error: "没有这件商品" };
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    if (p.level < it.min_level) return { error: `需要境界「${DATA.ranks[it.min_level].name}」` };
+    const pk = perks(p.level);
+    const d = day();
+    const today = this.one("SELECT orders FROM daily WHERE uuid = ? AND day = ?", uuid, d);
+    if ((today?.orders || 0) >= pk.limit) return { error: `今天已经买了 ${pk.limit} 次，明天再来` };
+    const price = Math.max(1, Math.round(it.price * pk.discount)) * count;
+    if (p.coins < price) return { error: `金币不够，需要 ${price}` };
+    this.coins(uuid, -price, `购买 ${it.name}×${it.amount * count}`);
+    this.run(`INSERT INTO daily(uuid,day,orders) VALUES(?,?,1)
+      ON CONFLICT(uuid,day) DO UPDATE SET orders = orders + 1`, uuid, d);
+    if (it.id === "ticket:fly_claim") this.run("UPDATE players SET fly_claim = fly_claim + ? WHERE uuid = ?", count, uuid);
+    else if (it.id === "ticket:fly_global") this.run("UPDATE players SET fly_global = fly_global + ? WHERE uuid = ?", count, uuid);
+    else this.event(uuid, "give", { item: it.id, amount: it.amount * count, name: it.name });
+    return { ok: true, price, coins: p.coins - price };
+  }
+  useTicket(uuid, kind) {
+    const col = kind === "global" ? "fly_global" : "fly_claim";
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    if (!p || p[col] < 1) return { error: "没有这种飞行券" };
+    this.run(`UPDATE players SET ${col} = ${col} - 1 WHERE uuid = ?`, uuid);
+    this.event(uuid, "fly", { kind: kind === "global" ? "global" : "claim", hours: 1 });
+    return { ok: true };
+  }
+  setTitle(uuid, text) {
+    const p = this.one("SELECT level FROM players WHERE uuid = ?", uuid);
+    const need = DATA.ranks.find((r) => r.reward.includes("自定义称号"));
+    if (!need || p.level < need.level) return { error: "境界不够" };
+    text = String(text || "").replace(/[&§<>]/g, "").trim().slice(0, 8);
+    this.run("UPDATE players SET title = ? WHERE uuid = ?", text, uuid);
+    this.event(uuid, "title", { text });
+    return { ok: true };
+  }
+
+  board() {
+    const since = day(Date.now() - 6 * 86400000);
+    const week = this.all(`SELECT p.name, p.level, SUM(d.focus_sec) s FROM daily d JOIN players p ON p.uuid = d.uuid
+      WHERE d.day >= ? GROUP BY d.uuid ORDER BY s DESC LIMIT 20`, since)
+      .map((r) => ({ name: r.name, level: r.level, minutes: Math.floor(r.s / 60) }));
+    const today = this.all(`SELECT p.name, p.level, d.focus_sec s FROM daily d JOIN players p ON p.uuid = d.uuid
+      WHERE d.day = ? AND d.focus_sec > 0 ORDER BY s DESC LIMIT 20`, day())
+      .map((r) => ({ name: r.name, level: r.level, minutes: Math.floor(r.s / 60) }));
+    const focusing = this.all(`SELECT p.name, p.level, f.start, f.minutes FROM focus f JOIN players p ON p.uuid = f.uuid WHERE f.status = 'running'`)
+      .map((r) => ({ name: r.name, level: r.level, ends: r.start + r.minutes * 60000 }));
+    const total = this.one("SELECT SUM(focus_sec) s FROM players")?.s || 0;
+    return { week, today, focusing, total_hours: +(total / 3600).toFixed(1) };
+  }
+
+  // ---------- 请求入口 ----------
+  async fetch(req) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+
+    // 服务器接口
+    if (path.startsWith("/api/server/")) {
+      const key = req.headers.get("x-server-key") || "";
+      const saved = this.one("SELECT v FROM meta WHERE k = 'server_key'");
+      if (path === "/api/server/register") {
+        if (saved) return json({ error: "已经注册过服务器" }, 403);
+        if (key.length < 32) return json({ error: "密钥太短" }, 400);
+        this.run("INSERT INTO meta VALUES('server_key', ?)", await sha256(key));
+        return json({ ok: true });
+      }
+      if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
+
+      if (path === "/api/server/sync") {
+        for (const o of body.online || []) this.ensurePlayer(o.uuid, o.name);
+        for (const id of body.acks || []) this.run("UPDATE events SET acked = 1 WHERE id = ?", id);
+        // 给每个在线玩家补齐等级（比如改了门槛）
+        for (const o of body.online || []) this.checkLevel(o.uuid);
+        const online = new Set((body.online || []).map((o) => o.uuid));
+        const events = this.all("SELECT * FROM events WHERE acked = 0 ORDER BY id LIMIT 100")
+          .map((e) => ({ id: e.id, uuid: e.uuid, type: e.type, data: JSON.parse(e.data) }));
+        const players = {};
+        for (const u of online) {
+          const pr = this.profile(u);
+          if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, streak: pr.streak,
+            fly_claim: pr.fly_claim, fly_global: pr.fly_global, running: pr.running ? pr.running.start + pr.running.minutes * 60000 : 0, running_total: pr.running ? pr.running.minutes * 60000 : 0,
+            next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders };
+        }
+        return json({ events, players, now: Date.now() });
+      }
+      const uuid = body.uuid;
+      if (!uuid) return json({ error: "缺少玩家" }, 400);
+      this.ensurePlayer(uuid, body.name);
+      if (path === "/api/server/login") {
+        const code = rand(20);
+        this.run("INSERT INTO codes VALUES(?,?,?)", code, uuid, Date.now() + 10 * 60000);
+        return json({ ok: true, code });
+      }
+      if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
+      if (path === "/api/server/fly") return json(this.useTicket(uuid, body.kind));
+      if (path === "/api/server/title") return json(this.setTitle(uuid, body.text));
+      if (path === "/api/server/focus") {
+        if (body.action === "start") return json(this.focusStart(uuid, body.minutes, "游戏内"));
+        if (body.action === "finish") return json(this.focusFinish(uuid));
+        if (body.action === "cancel") return json(this.focusCancel(uuid));
+      }
+      return json({ error: "未知接口" }, 404);
+    }
+
+    // 网页登录：游戏里 /web 拿到链接
+    if (path === "/login") {
+      const c = this.one("SELECT * FROM codes WHERE code = ?", url.searchParams.get("c") || "");
+      this.run("DELETE FROM codes WHERE expires < ?", Date.now());
+      if (!c || c.expires < Date.now()) return new Response("链接已过期，请回游戏重新输入 /web", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+      this.run("DELETE FROM codes WHERE code = ?", c.code);
+      const token = rand(32);
+      this.run("INSERT INTO sessions VALUES(?,?,?)", token, c.uuid, Date.now() + SESSION_DAYS * 86400000);
+      return new Response(null, { status: 302, headers: {
+        location: "/",
+        "set-cookie": `jh=${token}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
+      } });
+    }
+
+    if (path === "/api/board") return json(this.board());
+
+    const token = (req.headers.get("cookie") || "").match(/(?:^|;\s*)jh=([^;]+)/)?.[1] || "";
+    const s = token && this.one("SELECT * FROM sessions WHERE token = ? AND expires > ?", token, Date.now());
+    if (!s) return json({ error: "未登录" }, 401);
+    const uuid = s.uuid;
+
+    if (path === "/api/me") return json(this.profile(uuid));
+    if (path === "/api/logout") { this.run("DELETE FROM sessions WHERE token = ?", token); return json({ ok: true }); }
+    if (path === "/api/focus/start") return json(this.focusStart(uuid, body.minutes, body.label));
+    if (path === "/api/focus/finish") return json(this.focusFinish(uuid));
+    if (path === "/api/focus/cancel") return json(this.focusCancel(uuid));
+    if (path === "/api/shop/buy") return json(this.buy(uuid, body.item, body.count));
+    if (path === "/api/fly") return json(this.useTicket(uuid, body.kind));
+    if (path === "/api/title") return json(this.setTitle(uuid, body.text));
+    if (path === "/api/history") {
+      return json({
+        ledger: this.all("SELECT delta, reason, created FROM ledger WHERE uuid = ? ORDER BY id DESC LIMIT 30", uuid),
+        days: this.all("SELECT day, focus_sec FROM daily WHERE uuid = ? AND day >= ? ORDER BY day", uuid, day(Date.now() - 29 * 86400000)),
+      });
+    }
+    return json({ error: "未知接口" }, 404);
+  }
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      return new Response(HTML, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" } });
+    }
+    if (url.pathname === "/api/config") {
+      return json({ ranks: DATA.ranks, shop: DATA.shop }, 200, { "cache-control": "public, max-age=300" });
+    }
+    const icon = url.pathname.match(/^\/icons\/([a-z0-9_]+)\.png$/);
+    if (icon) {
+      const cache = caches.default;
+      let res = await cache.match(req);
+      if (!res) {
+        let r = await fetch(`https://raw.githubusercontent.com/${DATA.repo}/icons/${icon[1]}.png`, { headers: { "user-agent": "mc-jianghu" } });
+        if (!r.ok) r = await fetch(`https://cdn.jsdelivr.net/gh/${DATA.repo}@icons/${icon[1]}.png`);
+        if (!r.ok) return new Response("not found " + r.status, { status: 404 });
+        res = new Response(r.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
+        ctx.waitUntil(cache.put(req, res.clone()));
+      }
+      return res;
+    }
+    if (url.pathname.startsWith("/api/") || url.pathname === "/login") {
+      const hub = env.HUB.get(env.HUB.idFromName("main"));
+      return hub.fetch(req);
+    }
+    return new Response("not found", { status: 404 });
+  },
+};

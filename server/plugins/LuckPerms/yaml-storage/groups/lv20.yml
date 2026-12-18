@@ -1,6 +1,7 @@
 name: lv20
 permissions:
 - weight.20
+- jianghu.tpcd.50
 parents:
 - lv19
 prefixes:

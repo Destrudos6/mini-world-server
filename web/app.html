@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<title>迷你世界 · 江湖专注</title>
+<style>
+:root{--bg:#121419;--card:#1b1e26;--card2:#22262f;--line:#2d323d;--text:#e9e6df;--dim:#9a9ca3;--gold:#e8c26b;--gold2:#b8913f;--red:#e06a5a;--green:#7cc47f;--r:16px}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);background-image:radial-gradient(1200px 600px at 80% -10%,#2a2418 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#172025 0,transparent 60%);background-attachment:fixed;color:var(--text);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;min-height:100vh}
+a{color:var(--gold)}
+button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 80px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:2px}
+.logo b{color:var(--gold);font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:24px}
+.logo img{width:34px;height:34px;image-rendering:pixelated}
+.who{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:14px}
+.who .badge{padding:2px 10px;border-radius:99px;background:var(--card2);border:1px solid var(--line);font-weight:600;white-space:nowrap}
+.who .btn{white-space:nowrap}
+@media (max-width:560px){.ticket{min-width:100%}.card h2{flex-wrap:wrap;gap:4px}.logo{font-size:16px;letter-spacing:1px}.logo b{font-size:19px}.logo img{width:28px;height:28px}.who .nm2{display:none}}
+.grid{display:grid;gap:16px;grid-template-columns:1.15fr 1fr}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--card),#181b22);border:1px solid var(--line);border-radius:var(--r);padding:20px;position:relative;overflow:hidden}
+.card h2{font-size:15px;color:var(--dim);font-weight:600;letter-spacing:1px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
+.card h2 small{font-weight:400;font-size:13px}
+.full{grid-column:1/-1}
+/* 番茄钟 */
+.timer{display:flex;flex-direction:column;align-items:center;gap:16px}
+.ring{position:relative;width:250px;height:250px}
+.ring svg{transform:rotate(-90deg)}
+.ring .t{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ring .t b{font-size:54px;font-weight:300;font-variant-numeric:tabular-nums;letter-spacing:2px}
+.ring .t span{color:var(--dim);font-size:13px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.chip{padding:6px 14px;border-radius:99px;background:var(--card2);border:1px solid var(--line);font-size:14px;transition:.15s}
+.chip.on{border-color:var(--gold);color:var(--gold);background:#2a2518}
+.label{width:100%;max-width:320px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:#14171d;color:var(--text);font:inherit;text-align:center}
+.btn{padding:11px 26px;border-radius:12px;background:linear-gradient(180deg,var(--gold),var(--gold2));color:#1b1608;font-weight:700;letter-spacing:2px;box-shadow:0 6px 20px #e8c26b30;transition:.15s}
+.btn:hover{filter:brightness(1.07)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:var(--card2);color:var(--text);box-shadow:none;border:1px solid var(--line)}
+.btn.sm{padding:6px 12px;font-size:13px;letter-spacing:1px;border-radius:9px}
+.hint{color:var(--dim);font-size:13px;text-align:center}
+/* 境界 */
+.rank{display:flex;gap:16px;align-items:center}
+.seal{width:84px;height:84px;border-radius:18px;display:flex;align-items:center;justify-content:center;font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:24px;letter-spacing:2px;font-weight:700;line-height:1.1;text-align:center;border:2px solid currentColor;background:#0003;flex:none;padding:6px}
+.rank h3{font-size:24px;font-family:"STKaiti","KaiTi","Kaiti SC",serif}
+.rank .sub{color:var(--dim);font-size:13px}
+.bar{height:10px;border-radius:99px;background:#0005;border:1px solid var(--line);overflow:hidden;margin:16px 0 6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));border-radius:99px;transition:width .6s}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.stat{background:#0003;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--dim);font-size:12px}
+.coin{color:var(--gold)}
+.tickets{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.ticket .btn{white-space:nowrap}
+.ticket{flex:1;min-width:150px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0003;border:1px dashed var(--line);border-radius:12px;padding:8px 12px;font-size:14px}
+/* 境界表 */
+.realms{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.realm{border:1px solid var(--line);border-radius:12px;padding:12px;background:#0002}
+.realm h4{font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:18px;margin-bottom:6px}
+.lv{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:3px 0;border-top:1px solid #ffffff08;color:var(--dim)}
+.lv.got{color:var(--text)}
+.lv.cur{color:var(--gold);font-weight:600}
+.lv em{font-style:normal;text-align:right;opacity:.85}
+/* 商店 */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.item{background:#0003;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;transition:.15s}
+.item:hover{border-color:#e8c26b70;transform:translateY(-2px)}
+.item img{width:56px;height:56px;image-rendering:pixelated;filter:drop-shadow(0 4px 6px #0008)}
+.item .n{font-size:14px;line-height:1.3;min-height:2.6em;display:flex;align-items:center}
+.item .a{color:var(--dim);font-size:12px}
+.item .p{font-weight:700}
+.item .p s{color:var(--dim);font-weight:400;font-size:12px;margin-right:4px}
+.item.lock{opacity:.5}
+.item .ticketicon{width:56px;height:56px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:30px;background:#2a2518;border:1px solid var(--gold2)}
+/* 排行 */
+.rows{display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:#0002}
+.row .i{width:22px;text-align:center;color:var(--dim);font-weight:700}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .tag{font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid currentColor}
+.empty{color:var(--dim);font-size:14px;padding:10px 0}
+/* 登录 */
+.hero{text-align:center;padding:40px 20px}
+.hero h1{font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:40px;letter-spacing:6px;color:var(--gold)}
+.hero p{color:var(--dim);margin:12px auto 22px;max-width:480px}
+.cmd{display:inline-block;font-family:ui-monospace,Menlo,Consolas,monospace;background:#0006;border:1px solid var(--line);border-radius:10px;padding:8px 16px;color:var(--gold);font-size:18px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);background:#262a33;border:1px solid var(--line);padding:12px 20px;border-radius:12px;box-shadow:0 10px 30px #0008;opacity:0;transition:.25s;z-index:20;max-width:90vw}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+.modal.on{display:flex}
+.modal .box{background:var(--card);border:1px solid var(--gold2);border-radius:20px;padding:30px;text-align:center;max-width:380px;width:100%;box-shadow:0 0 60px #e8c26b30}
+.modal h3{font-family:"STKaiti","KaiTi","Kaiti SC",serif;font-size:32px;margin:8px 0}
+.qty{display:flex;align-items:center;gap:10px;justify-content:center;margin:16px 0}
+.qty button{width:34px;height:34px;border-radius:10px;background:var(--card2);border:1px solid var(--line);font-size:18px}
+.qty b{min-width:40px;font-size:20px}
+.ledger .row{font-size:13px}
+.plus{color:var(--green)} .minus{color:var(--red)}
+.days{display:flex;gap:3px;align-items:flex-end;height:60px;margin-top:6px}
+.days i{flex:1;background:var(--gold2);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
+footer{color:var(--dim);font-size:12px;text-align:center;margin-top:30px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><img src="/icons/compass.png" alt=""><span>迷你世界 · <b>江湖专注</b></span></div>
+    <div class="who" id="who"></div>
+  </header>
+  <div id="app"></div>
+  <footer>专注时长换境界与金币 · 服务器 mc.zefx.site</footer>
+</div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"><div class="box" id="mbox"></div></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const C = {"0":"#222","1":"#2459c8","2":"#3a9a3a","3":"#2aa7a7","4":"#c53a3a","5":"#a24bc9","6":"#e6a52a","7":"#aaa","8":"#666","9":"#6c8cff","a":"#7ee07e","b":"#70e0f0","c":"#ff7a6e","d":"#f39be6","e":"#f5dc63","f":"#f2f2f2"};
+const col = (code) => { const m = (code || "").match(/&([0-9a-f])/); return m ? C[m[1]] : "#ddd"; };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let CFG = null, ME = null, BOARD = null, tab = null, preset = 25, tick = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  return r.json().catch(() => ({ error: "网络出错" }));
+}
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 3200); }
+function modal(html) { $("#mbox").innerHTML = html; $("#modal").classList.add("on"); }
+$("#modal").onclick = (e) => { if (e.target.id === "modal") $("#modal").classList.remove("on"); };
+function beep() { try { const a = new AudioContext(); [0, .25, .5].forEach((d) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.2, a.currentTime + d); g.gain.exponentialRampToValueAtTime(.001, a.currentTime + d + .22); o.start(a.currentTime + d); o.stop(a.currentTime + d + .25); }); } catch {} }
+
+async function load() {
+  [CFG, ME, BOARD] = await Promise.all([api("/api/config"), api("/api/me"), api("/api/board")]);
+  if (ME.error) ME = null;
+  tab = tab || CFG.shop[0]?.cat;
+  render();
+}
+
+function render() {
+  const app = $("#app");
+  $("#who").innerHTML = ME ? `<span class="badge" style="color:${col(ME.rank.color)}">${esc(ME.rank.name)}</span><span class="nm2">${esc(ME.name)}</span><button class="btn ghost sm" onclick="logout()">退出</button>` : "";
+  if (!ME) {
+    app.innerHTML = `<div class="card hero"><h1>江湖专注</h1><p>在网页上专注学习，换取游戏里的境界、金币和特权。进入服务器后在聊天框输入下面的命令，点击链接即可登录。</p><span class="cmd">/web</span></div>
+    <div class="grid" style="margin-top:16px">${boardCard()}${realmsCard()}</div>`;
+    return;
+  }
+  app.innerHTML = `<div class="grid">${timerCard()}${meCard()}</div>
+  <div class="grid" style="margin-top:16px">${shopCard()}</div>
+  <div class="grid" style="margin-top:16px">${boardCard()}${historyCard()}</div>
+  <div class="grid" style="margin-top:16px">${realmsCard()}</div>`;
+  startTick();
+  loadHistory();
+}
+
+function timerCard() {
+  const run = ME.running;
+  return `<div class="card"><h2>番茄钟 <small>今日 ${ME.today.minutes} 分钟 · ${ME.today.sessions} 个番茄</small></h2>
+  <div class="timer">
+    <div class="ring"><svg width="250" height="250"><circle cx="125" cy="125" r="112" stroke="#ffffff10" stroke-width="10" fill="none"/>
+      <circle id="arc" cx="125" cy="125" r="112" stroke="url(#g)" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="703.7" stroke-dashoffset="0"/>
+      <defs><linearGradient id="g"><stop offset="0" stop-color="#b8913f"/><stop offset="1" stop-color="#e8c26b"/></linearGradient></defs></svg>
+      <div class="t"><b id="clock">${String(preset).padStart(2, "0")}:00</b><span id="clabel">${run ? esc(run.label || "专注中") : "准备好了就开始"}</span></div></div>
+    ${run ? `<button class="btn ghost" onclick="cancelFocus()">放弃这个番茄</button><div class="hint">关掉网页也会继续计时，到点回来领奖励</div>` : `
+    <div class="presets">${[25, 45, 60, 90].map((m) => `<button class="chip ${m === preset ? "on" : ""}" onclick="setPreset(${m})">${m} 分钟</button>`).join("")}</div>
+    <input class="label" id="lbl" maxlength="30" placeholder="这次专注做什么？（可不填）">
+    <button class="btn" onclick="startFocus()">开始专注</button>
+    <div class="hint">每分钟 0.4 金币 · 每天第一个番茄双倍 · 连续 3/7/30 天再加 10%/20%/30%</div>`}
+  </div></div>`;
+}
+function meCard() {
+  const r = ME.rank, n = ME.next;
+  const pct = n ? Math.min(100, ((ME.hours - r.hours) / (n.hours - r.hours)) * 100) : 100;
+  return `<div class="card"><h2>我的境界 <small>${esc(r.realm)}</small></h2>
+  <div class="rank"><div class="seal" style="color:${col(r.color)}">${esc(r.name).length === 4 ? esc(r.name).slice(0, 2) + "<br>" + esc(r.name).slice(2) : esc(r.name)}</div>
+    <div><h3 style="color:${col(r.color)}">${esc(r.name)}</h3><div class="sub">第 ${ME.level} 级 · ${esc(r.reward)}</div>
+    ${ME.title ? `<div class="sub">称号：${esc(ME.title)}</div>` : ""}</div></div>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+  <div class="sub" style="color:var(--dim);font-size:13px">${n ? `距「<span style="color:${col(n.color)}">${esc(n.name)}</span>」还差 ${(n.hours - ME.hours).toFixed(1)} 小时 · 解锁：${esc(n.reward)}` : "已登峰造极，金榜题名！"}</div>
+  <div class="stats">
+    <div class="stat"><b>${ME.hours.toFixed(1)}</b><span>累计小时</span></div>
+    <div class="stat"><b class="coin">${ME.coins}</b><span>金币</span></div>
+    <div class="stat"><b>${ME.streak}</b><span>连续天数</span></div>
+    <div class="stat"><b>${ME.discount < 1 ? ME.discount * 10 + " 折" : "原价"}</b><span>商店折扣</span></div>
+  </div>
+  <div class="tickets">
+    <div class="ticket">🪶 领地飞行券 ×${ME.fly_claim}<button class="btn sm" ${ME.fly_claim ? "" : "disabled"} onclick="fly('claim')">使用</button></div>
+    <div class="ticket">🕊️ 全图飞行券 ×${ME.fly_global}<button class="btn sm" ${ME.fly_global ? "" : "disabled"} onclick="fly('global')">使用</button></div>
+  </div>
+  ${CFG.ranks.find((x) => x.reward.includes("自定义称号") && x.level <= ME.level) ? `<div class="tickets"><input class="label" id="title" maxlength="8" placeholder="自定义称号（8 字内）" value="${esc(ME.title)}" style="max-width:none;flex:1"><button class="btn sm" onclick="setTitle()">保存</button></div>` : ""}
+  </div>`;
+}
+function shopCard() {
+  const cats = [...new Set(CFG.shop.map((s) => s.cat))];
+  const items = CFG.shop.filter((s) => s.cat === tab);
+  return `<div class="card full"><h2>金币商城 <small>今天已下单 ${ME.today.orders}/${ME.limit} 次 · 买完自动送到游戏背包</small></h2>
+  <div class="tabs">${cats.map((c) => `<button class="chip ${c === tab ? "on" : ""}" onclick="setTab('${c}')">${esc(c)}</button>`).join("")}</div>
+  <div class="shop">${items.map((s) => {
+    const lock = ME.level < s.min_level, price = Math.max(1, Math.round(s.price * ME.discount));
+    const img = s.id.startsWith("ticket:") ? `<div class="ticketicon">${s.id.endsWith("global") ? "🕊️" : "🪶"}</div>` : `<img loading="lazy" src="/icons/${s.id}.png" alt="">`;
+    return `<div class="item ${lock ? "lock" : ""}">${img}<div class="n">${esc(s.name)}</div><div class="a">×${s.amount}</div>
+      <div class="p">${price !== s.price ? `<s>${s.price}</s>` : ""}<span class="coin">${price}</span> 金币</div>
+      ${lock ? `<div class="a">需「${esc(CFG.ranks[s.min_level].name)}」</div>` : `<button class="btn sm" onclick="buyDlg('${s.key}')">购买</button>`}</div>`;
+  }).join("")}</div></div>`;
+}
+function boardCard() {
+  const row = (r, i, v) => `<div class="row"><span class="i">${i + 1}</span><span class="nm">${esc(r.name)}</span><span class="tag" style="color:${col(CFG.ranks[r.level]?.color)}">${esc(CFG.ranks[r.level]?.name)}</span><b>${v}</b></div>`;
+  const now = Date.now();
+  return `<div class="card"><h2>江湖榜 <small>全服累计 ${BOARD.total_hours} 小时</small></h2>
+  ${BOARD.focusing.length ? `<div class="sub" style="color:var(--dim);margin-bottom:6px">🔥 正在专注</div><div class="rows" style="margin-bottom:14px">${BOARD.focusing.map((r, i) => row(r, i, `还剩 ${Math.max(0, Math.ceil((r.ends - now) / 60000))} 分`)).join("")}</div>` : ""}
+  <div class="sub" style="color:var(--dim);margin-bottom:6px">本周</div>
+  <div class="rows">${BOARD.week.length ? BOARD.week.map((r, i) => row(r, i, (r.minutes / 60).toFixed(1) + " 时")).join("") : `<div class="empty">还没有人上榜，来当第一个吧</div>`}</div></div>`;
+}
+function historyCard() { return `<div class="card ledger"><h2>最近记录 <small>近 30 天专注</small></h2><div class="days" id="days"></div><div class="rows" id="ledger" style="margin-top:12px"></div></div>`; }
+async function loadHistory() {
+  const h = await api("/api/history"); if (h.error) return;
+  const map = Object.fromEntries(h.days.map((d) => [d.day, d.focus_sec]));
+  const arr = []; for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() + 8 * 3600e3 - i * 86400e3).toISOString().slice(0, 10); arr.push(map[d] || 0); }
+  const max = Math.max(3600, ...arr);
+  $("#days").innerHTML = arr.map((s) => `<i title="${Math.round(s / 60)} 分钟" style="height:${(s / max) * 100}%"></i>`).join("");
+  $("#ledger").innerHTML = h.ledger.length ? h.ledger.slice(0, 12).map((l) => `<div class="row"><span class="nm">${esc(l.reason)}</span><b class="${l.delta >= 0 ? "plus" : "minus"}">${l.delta >= 0 ? "+" : ""}${l.delta}</b></div>`).join("") : `<div class="empty">还没有记录</div>`;
+}
+function realmsCard() {
+  const groups = {};
+  CFG.ranks.forEach((r) => (groups[r.realm] = groups[r.realm] || []).push(r));
+  const lvl = ME ? ME.level : -1;
+  return `<div class="card full"><h2>江湖境界 <small>共 ${CFG.ranks.length - 1} 级 · 每级都有奖励，另送 等级×20 金币</small></h2><div class="realms">${Object.entries(groups).map(([realm, rs]) => `
+    <div class="realm"><h4 style="color:${col(rs[0].color)}">${esc(realm)}</h4>${rs.map((r) => `<div class="lv ${r.level < lvl ? "got" : ""} ${r.level === lvl ? "cur" : ""}"><span>${r.level === lvl ? "▸ " : ""}${esc(r.name)} · ${r.hours}h</span><em>${esc(r.reward)}</em></div>`).join("")}</div>`).join("")}</div></div>`;
+}
+
+function setPreset(m) { preset = m; render(); }
+function setTab(c) { tab = c; render(); }
+async function startFocus() {
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  const r = await api("/api/focus/start", { minutes: preset, label: $("#lbl")?.value || "" });
+  if (r.error) return toast(r.error);
+  await load();
+}
+async function cancelFocus() { if (!confirm("放弃后这段时间不计入专注，确定吗？")) return; await api("/api/focus/cancel", {}); await load(); }
+async function finishFocus() {
+  const r = await api("/api/focus/finish", {});
+  if (r.error) return toast(r.error);
+  beep();
+  if ("Notification" in window && Notification.permission === "granted") new Notification("番茄完成！", { body: `获得 ${r.coins} 金币` });
+  await load();
+  if (r.levelups?.length) {
+    const last = r.levelups[r.levelups.length - 1], rk = CFG.ranks[last.level];
+    modal(`<div style="color:var(--dim)">境界突破</div><h3 style="color:${col(rk.color)}">${esc(last.name)}</h3><p style="color:var(--dim);margin-bottom:18px">${r.levelups.map((u) => esc(u.reward) + `（+${u.coins} 金币）`).join("<br>")}</p><button class="btn" onclick="$('#modal').classList.remove('on')">收下</button>`);
+  } else toast(`番茄完成，获得 ${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
+}
+function startTick() {
+  clearInterval(tick);
+  const run = ME.running; if (!run) { document.title = "迷你世界 · 江湖专注"; return; }
+  const end = run.start + run.minutes * 60000, total = run.minutes * 60000;
+  let done = false;
+  const f = () => {
+    const left = Math.max(0, end - Date.now());
+    const m = Math.floor(left / 60000), s = Math.floor((left % 60000) / 1000);
+    const t = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    if ($("#clock")) $("#clock").textContent = t;
+    if ($("#arc")) $("#arc").style.strokeDashoffset = 703.7 * (1 - left / total);
+    document.title = `${t} · 专注中`;
+    if (left <= 0 && !done) { done = true; clearInterval(tick); finishFocus(); }
+  };
+  f(); tick = setInterval(f, 1000);
+}
+function buyDlg(key) {
+  const s = CFG.shop.find((x) => x.key === key); let n = 1;
+  const price = Math.max(1, Math.round(s.price * ME.discount));
+  const img = s.id.startsWith("ticket:") ? `<div class="ticketicon" style="margin:0 auto">${s.id.endsWith("global") ? "🕊️" : "🪶"}</div>` : `<img src="/icons/${s.id}.png" style="width:72px;height:72px;image-rendering:pixelated">`;
+  const draw = () => modal(`${img}<h3 style="font-size:22px">${esc(s.name)}</h3><div class="qty"><button onclick="window._q(-1)">−</button><b>${n * s.amount}</b><button onclick="window._q(1)">+</button></div>
+    <p style="margin-bottom:16px">共 <b class="coin">${price * n}</b> 金币 · 余额 ${ME.coins}</p><button class="btn" onclick="window._buy()">确认购买</button>`);
+  window._q = (d) => { n = Math.max(1, Math.min(64, n + d)); draw(); };
+  window._buy = async () => { const r = await api("/api/shop/buy", { item: key, count: n }); $("#modal").classList.remove("on"); if (r.error) return toast(r.error); toast(s.id.startsWith("ticket:") ? "已放进你的飞行券" : "购买成功，几秒内送到游戏背包（不在线就等上线）"); await load(); };
+  draw();
+}
+async function fly(kind) { const r = await api("/api/fly", { kind }); if (r.error) return toast(r.error); toast(kind === "global" ? "全图飞行 1 小时已开启，游戏里输入 /fly" : "领地飞行 1 小时已开启，在自己领地输入 /cfly"); await load(); }
+async function setTitle() { const r = await api("/api/title", { text: $("#title").value }); if (r.error) return toast(r.error); toast("称号已更新"); await load(); }
+async function logout() { await api("/api/logout", {}); ME = null; load(); }
+load();
+setInterval(async () => { if (!ME?.running) { BOARD = await api("/api/board"); } }, 60000);
+</script>
+</body>
+</html>

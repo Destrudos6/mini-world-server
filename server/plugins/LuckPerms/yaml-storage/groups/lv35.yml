@@ -1,6 +1,7 @@
 name: lv35
 permissions:
 - weight.35
+- jianghu.trail.advanced
 parents:
 - lv34
 prefixes:

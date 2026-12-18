@@ -381,7 +381,8 @@ export class Hub extends DurableObject {
         // 给每个在线玩家补齐等级（比如改了门槛）
         for (const o of body.online || []) this.checkLevel(o.uuid);
         const online = new Set((body.online || []).map((o) => o.uuid));
-        const events = this.all("SELECT * FROM events WHERE acked = 0 ORDER BY id LIMIT 100")
+        // 在线玩家的先发；不在线的（比如网页上买的东西）一直留着，等他上线再发
+        const events = this.all("SELECT * FROM events WHERE acked = 0 ORDER BY (uuid IN (SELECT value FROM json_each(?))) DESC, id LIMIT 100", JSON.stringify([...online]))
           .map((e) => ({ id: e.id, uuid: e.uuid, type: e.type, data: JSON.parse(e.data) }));
         const players = {};
         for (const u of online) {

@@ -295,7 +295,7 @@ async function renderPage() {
     el.innerHTML = `<input class="inp search" id="shopq" placeholder="搜索商品，比如 钻石、附魔书、锋利" value="${esc(shopQ)}" oninput="shopQ=this.value;renderShopList()">
       <div class="cats" ${q ? 'style="display:none"' : ""}>${cats.map((c) => `<button class="${c === cat ? "on" : ""}" onclick="setCat('${esc(c)}')">${esc(c)}</button>`).join("")}</div>
       <div id="shoplist"></div>
-      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次，买完几秒内送到游戏背包，背包满了会先存着，空出位置后自动补发</p>`;
+      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次，买完几秒内送到游戏背包；不在线就等你下次进服自动送到，背包满了会先存着，空出位置后补发</p>`;
     renderShopList();
     return;
   }

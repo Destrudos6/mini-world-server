@@ -100,6 +100,20 @@ final class ShopDialogs {
                         button("清除", null, 120, (v, x) -> { if (plugin.webGui() != null) plugin.webGui().shopSearch(p, ""); }))));
     }
 
+    /** 给别人留言（对方不在线也行，下次上线能看到） */
+    void openMail(Player p) {
+        p.showDialog(dialog(Component.text("写信"), List.of(DialogBody.plainMessage(head("给任何玩家留言，对方不在线也没关系，下次进服会提示他看信"), 300)),
+                List.of(DialogInput.text("to", Component.text("对方游戏 ID")).maxLength(16).width(240).build(),
+                        DialogInput.text("text", Component.text("内容")).maxLength(200).width(300).build()),
+                DialogType.confirmation(
+                        button("发送", null, 120, (v, x) -> {
+                            String to = v.getText("to") == null ? "" : v.getText("to").trim(), text = v.getText("text") == null ? "" : v.getText("text").trim();
+                            if (!to.matches("[A-Za-z0-9_]{2,16}") || text.isEmpty()) { JiangHu.msg(p, "&c游戏 ID 或内容不对"); return; }
+                            plugin.run(p, "mail send " + to + " " + text);
+                        }),
+                        button("取消", null, 120, (v, x) -> {}))));
+    }
+
     void openTitle(Player p) {
         p.showDialog(dialog(Component.text("设置称号"), List.of(DialogBody.plainMessage(head("显示在名字后面，8 个字以内，留空就是清除"), 300)),
                 List.of(DialogInput.text("t", Component.text("称号")).maxLength(8).width(220).build()),

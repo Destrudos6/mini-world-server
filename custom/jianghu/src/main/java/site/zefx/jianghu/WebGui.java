@@ -263,6 +263,10 @@ final class WebGui implements Listener {
                 writeAll(p, true);
                 open(p, "shop");
             }
+            case "mail" -> {
+                close(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openMail(p), 2L);
+            }
             case "search" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openSearch(p, shopQuery.getOrDefault(p.getUniqueId(), "")), 2L);
@@ -476,7 +480,7 @@ final class WebGui implements Listener {
                 .append(locked(p, "essentials.feed", "吃饱", plugin.utilityHint(p, "feed"), "here:feed"))
                 .append(locked(p, "essentials.heal", "回血", plugin.utilityHint(p, "heal"), "here:heal")).append(locked(p, "GSit.Sit", "坐下", "", "cmd:sit"))
                 .append(locked(p, "GSit.Lay", "躺下", "", "cmd:lay")).append(locked(p, "GSit.Crawl", "爬行", "", "cmd:crawl"))
-                .append(btn("技能", "挖矿种田战斗等级", "cmd:skills", "")).append(btn("看邮件", "", "cmd:mail+read", ""));
+                .append(btn("技能", "挖矿种田战斗等级", "cmd:skills", "")).append(btn("看信", "别人给你的留言", "cmd:mail+read", "")).append(btn("写信", "对方不在线也能收", "mail", ""));
         s.append("</div></div>");
         return s.append(END).toString();
     }

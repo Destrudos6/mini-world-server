@@ -265,6 +265,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "give" -> {
                 if (p == null) return false;
+                if (!canFit(p, d.get("item").getAsString(), d.get("amount").getAsInt())) { // 背包放不下：先不发，空出位置后自动补发
+                    long now = System.currentTimeMillis();
+                    if (now - fullWarned.getOrDefault(uuid, 0L) > 60000) {
+                        fullWarned.put(uuid, now);
+                        msg(p, "&e背包满了，「" + d.get("name").getAsString() + " ×" + d.get("amount").getAsInt() + "」先帮你存着，空出位置后几秒内自动送到");
+                    }
+                    return false;
+                }
                 give(p, d.get("item").getAsString(), d.get("amount").getAsInt());
                 msg(p, "&a商城到货：&f" + d.get("name").getAsString() + " ×" + d.get("amount").getAsInt());
                 p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1f, 1f);
@@ -330,6 +338,23 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
         }
+    }
+
+    private final Map<UUID, Long> fullWarned = new ConcurrentHashMap<>();
+
+    /** 背包能不能整份放下（在副本里试放） */
+    boolean canFit(Player p, String id, int amount) {
+        List<ItemStack> stacks = new ArrayList<>();
+        if (id.startsWith("book:")) for (int i = 0; i < amount; i++) stacks.add(new ItemStack(Material.ENCHANTED_BOOK));
+        else {
+            Material m = Material.matchMaterial(id);
+            if (m == null || !m.isItem()) return true;
+            for (int left = amount; left > 0; left -= m.getMaxStackSize()) stacks.add(new ItemStack(m, Math.min(m.getMaxStackSize(), left)));
+        }
+        org.bukkit.inventory.Inventory test = Bukkit.createInventory(null, 36);
+        ItemStack[] cur = p.getInventory().getStorageContents();
+        for (int i = 0; i < Math.min(36, cur.length); i++) if (cur[i] != null) test.setItem(i, cur[i].clone());
+        return test.addItem(stacks.toArray(new ItemStack[0])).isEmpty();
     }
 
     void give(Player p, String id, int amount) {

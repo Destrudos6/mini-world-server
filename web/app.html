@@ -161,7 +161,7 @@ function guide() {
   ${sec("专注、等级和金币", `<ul>
     <li>专注 25 分钟 = 10 金币；每天第一次专注双倍；连续专注 3 / 7 / 30 天分别多给 10% / 20% / 30%。</li>
     <li>累计专注时长决定等级，一共 ${(CFG.ranks || []).length - 1} 级，满级要 ${(CFG.ranks || []).at(-1)?.hours || 985} 小时。每升一级另送 等级×20 金币和奖励，详细看「等级」页。</li>
-    <li>金币在「商店」买东西，几秒内送进游戏背包。打怪也能拿一点零花（普通怪平均 5 只 1 个，每天最多 20；Boss 另算）。</li>
+    <li>金币在「商店」买东西，几秒内送进游戏背包；背包满了会先存着，空出位置后自动送到。打怪也能拿一点零花（普通怪平均 5 只 1 个，每天最多 20；Boss 另算）。</li>
     <li>修理手上的东西、吃饱、回血要花金币（修理按损耗算），满级免费。</li></ul>`)}
   ${sec("等级解锁的便利功能", `<ul>
     <li>随身背包：${L("simplebackpack.use")}，等级越高格子越多。</li>
@@ -204,7 +204,8 @@ function guide() {
     <li>蹲下右键村民：把村民抱进背包，放下他的头就放回去，搬家很方便。</li>
     <li>马：驯服并起名后，拿山羊角蹲下看着它绑定，之后吹角就能把马叫过来。</li>
     <li>怪物有小概率掉头颅，可以收藏。</li>
-    <li>末影珍珠能在水面弹跳；船能爬上一格台阶。</li></ul>`)}
+    <li>末影珍珠能在水面弹跳；船能爬上一格台阶。</li>
+    <li>写信：菜单「工具」里能给任何玩家留言，对方不在线也行，下次进服会提示他看信。</li></ul>`)}
   ${sec("地图和网页", `<ul>
     <li>「地图」页是服务器的 3D 地图，能看到在线玩家的位置。</li>
     <li>网页密码忘了：在游戏菜单里重新设，或网页上重新注册（要在游戏里点确认）。</li></ul>`)}
@@ -294,7 +295,7 @@ async function renderPage() {
     el.innerHTML = `<input class="inp search" id="shopq" placeholder="搜索商品，比如 钻石、附魔书、锋利" value="${esc(shopQ)}" oninput="shopQ=this.value;renderShopList()">
       <div class="cats" ${q ? 'style="display:none"' : ""}>${cats.map((c) => `<button class="${c === cat ? "on" : ""}" onclick="setCat('${esc(c)}')">${esc(c)}</button>`).join("")}</div>
       <div id="shoplist"></div>
-      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次，买完几秒内送到游戏背包</p>`;
+      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次，买完几秒内送到游戏背包，背包满了会先存着，空出位置后自动补发</p>`;
     renderShopList();
     return;
   }

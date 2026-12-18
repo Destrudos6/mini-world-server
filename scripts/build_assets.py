@@ -45,7 +45,8 @@ def wanted_items():
     for line in open(os.path.join(ROOT, "shop.txt"), encoding="utf-8"):
         line = line.strip()
         if line and not line.startswith("#"):
-            ids.add(line.split("|")[1])
+            i = line.split("|")[1]
+            ids.add("enchanted_book" if i.startswith("book:") else i)
     ranks = json.load(open(os.path.join(ROOT, "ranks.json"), encoding="utf-8"))
     for r in ranks:
         for it, _ in r.get("items", []):

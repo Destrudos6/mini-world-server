@@ -876,11 +876,23 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
-                if (gameplay.isBloodMoon()) gameplay.endBlood();
+                if (gameplay.moon() == 1) gameplay.endMoon();
                 else {
                     org.bukkit.World w = Bukkit.getWorlds().get(0);
                     if (w.getTime() < 13000 || w.getTime() >= 23000) w.setTime(13000);
-                    gameplay.startBlood(w);
+                    gameplay.startMoon(w, 1);
+                }
+            }
+            case "blackmoon", "黑月" -> {
+                if (!p.hasPermission("jianghu.admin")) {
+                    msg(p, "&c只有管理员能用");
+                    return true;
+                }
+                if (gameplay.moon() == 2) gameplay.endMoon();
+                else {
+                    org.bukkit.World w = Bukkit.getWorlds().get(0);
+                    if (w.getTime() < 13000 || w.getTime() >= 23000) w.setTime(13000);
+                    gameplay.startMoon(w, 2);
                 }
             }
             case "me", "info" -> {

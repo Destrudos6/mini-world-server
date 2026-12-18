@@ -18,3 +18,5 @@ costs:
 map-url: https://mc.zefx.site/map/
 # 每晚变成血月的概率（0.14 ≈ 一周一次）
 blood-moon-chance: 0.14
+# 每晚变成黑月的概率（0.04 ≈ 25 晚一次，比血月凶得多）
+black-moon-chance: 0.04

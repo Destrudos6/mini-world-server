@@ -5,3 +5,5 @@ motd=\u00a7b迷你世界 \u00a77| \u00a7f和朋友一起的生存服
 online-mode=false
 white-list=true
 enforce-whitelist=true
+# 难度：困难（饥饿会饿死、僵尸会破门、怪物更痛）
+difficulty=hard

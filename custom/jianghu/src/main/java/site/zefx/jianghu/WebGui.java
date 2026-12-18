@@ -347,6 +347,7 @@ final class WebGui implements Listener {
         if (act.startsWith("here:gamemode+creative") || act.startsWith("here:gamemode+spectator")) return "切换游戏模式";
         if (act.startsWith("here:time+") || act.startsWith("here:weather+")) return "改全服时间/天气";
         if (act.equals("here:jh+bloodmoon")) return "开启或结束血月（全服）";
+        if (act.equals("here:jh+blackmoon")) return "开启或结束黑月（全服）";
         if (act.startsWith("here:repair") || act.startsWith("here:feed") || act.startsWith("here:heal")) {
             String kind = act.startsWith("here:repair") ? "repair" : act.startsWith("here:feed") ? "feed" : "heal";
             int price = plugin.utilityPrice(p, kind);
@@ -770,7 +771,7 @@ final class WebGui implements Listener {
         s.append("</div><h3>服务器</h3><div class=\"grid\">");
         s.append(btn("白天", "", "here:time+set+day", "")).append(btn("夜晚", "", "here:time+set+night", ""))
                 .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""))
-                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("保存世界", "", "here:save-all", ""))
+                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("黑月", "今晚开始 / 结束", "here:jh+blackmoon", "")).append(btn("保存世界", "", "here:save-all", ""))
                 .append(btn("网页管理", "看所有玩家", "web", ""));
         return s.append("</div></div>").append(END).toString();
     }

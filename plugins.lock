@@ -19,4 +19,7 @@ plugins/gsit.jar|https://cdn.modrinth.com/data/GOHbQGyX/versions/qANr4L2u/GSit-3
 plugins/magnetic.jar|https://cdn.modrinth.com/data/LLfA8jAD/versions/1KTgSna4/magnetic-3.17.0-26.1%2Bpaper.jar|d09fd49d7dcd5ccbe7b5a3c02b73a5d8fe6be40529189eab068e6d3e7f1f74d7|3.17.0-26.1+paper|release
 plugins/simplebackpack.jar|https://cdn.modrinth.com/data/JhEogBVd/versions/ZsGYUThH/SimpleBackpack-7.3.1.jar|6436aeedfff15c8f7388e6adcf6ee93d051208339a88ff187d8999142014d616|7.3.1|release
 plugins/mcgui.jar|https://hangarcdn.papermc.io/plugins/ResourcePackAI/MCGUI/versions/0.9.1/PAPER/MCGUI-0.9.1.jar|2895095ae3d9ff91245221fe0ab99cdbbe85e0f4cf30e67bf648157d282d77e7|0.9.1|release
-plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|46fcf696dc97cd6e0bd94c8ec369266220ee676b2f4c430818fa08d92e4192d8|46fcf696|custom
+plugins/auraskills.jar|https://cdn.modrinth.com/data/uDdZAVls/versions/hALUURBn/AuraSkills-2.4.1.jar|8d6d62ffd2927a0a602f028d5b0ad093d572492807c892bca746fa6f04ca9a41|2.4.1|release
+plugins/chestsort.jar|https://cdn.modrinth.com/data/LDkz4P10/versions/zcgLnb9L/ChestSort-1.3.jar|3ec03860cd3e4605be11c718514a82c9eb0b86036211eefa7cc74e92ce506109|1.3|release
+plugins/farmprotect.jar|https://cdn.modrinth.com/data/8J9TtDyT/versions/olAChofR/FarmProtect-1.1.jar|9cdd1a341286bcdad8895c9896d1e4bb44d91e0a07c1563c744292793cc7bdfe|1.1|release
+plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|6b42ffbe2ba3e0a7d3dee69f94240650519a059fe30e638495a67a5e53e9d9de|6b42ffbe|custom

@@ -388,7 +388,8 @@ export class Hub extends DurableObject {
           const pr = this.profile(u);
           if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, streak: pr.streak,
             fly_claim: pr.fly_claim, fly_global: pr.fly_global, running: pr.running ? pr.running.start + pr.running.minutes * 60000 : 0, running_total: pr.running ? pr.running.minutes * 60000 : 0,
-            next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders };
+            next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders,
+            claim_given: this.one("SELECT claim_given FROM players WHERE uuid = ?", u)?.claim_given || 0 };
         }
         return json({ events, players, now: Date.now() });
       }

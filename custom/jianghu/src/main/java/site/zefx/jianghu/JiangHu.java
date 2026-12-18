@@ -159,6 +159,34 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     // ---------- 同步 ----------
     private long lastRegister = 0;
+    private final Set<UUID> healed = ConcurrentHashMap.newKeySet();
+    private final NamespacedKey claimKey = new NamespacedKey(this, "claim_synced");
+
+    /** 进服后第一次同步：删档/重装后把等级分组、升级送的领地格补回来 */
+    private void heal(Player p) {
+        JsonObject c = cache.get(p.getUniqueId());
+        if (c == null) {
+            healed.remove(p.getUniqueId());
+            return;
+        }
+        int lv = c.get("level").getAsInt();
+        JsonObject r = rank(lv);
+        if (lv > 0 && r != null && r.has("group") && !p.hasPermission("group." + r.get("group").getAsString()))
+            cmd("lp user " + p.getUniqueId() + " parent set " + r.get("group").getAsString());
+        int given = c.has("claim_given") ? c.get("claim_given").getAsInt() : 0;
+        var pdc = p.getPersistentDataContainer();
+        if (!pdc.has(claimKey, PersistentDataType.INTEGER)) {
+            if (given > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null)
+                cmd("adjustbonusclaimblocks " + p.getName() + " " + given);
+            pdc.set(claimKey, PersistentDataType.INTEGER, given);
+        }
+    }
+
+    private void addClaimMarker(Player p, int n) {
+        if (p == null) return;
+        var pdc = p.getPersistentDataContainer();
+        pdc.set(claimKey, PersistentDataType.INTEGER, pdc.getOrDefault(claimKey, PersistentDataType.INTEGER, 0) + n);
+    }
 
     private void sync() {
         if (!syncing.compareAndSet(false, true)) return;
@@ -197,6 +225,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 cache.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject());
         }
         if (ranks.isEmpty()) loadConfig();
+        else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
         if (webGui != null) webGui.onSync();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
@@ -241,8 +270,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (p == null) return false;
                 cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
                 int claim = d.get("claim").getAsInt();
-                if (claim > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null)
+                if (claim > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null) {
                     cmd("adjustbonusclaimblocks " + p.getName() + " " + claim);
+                    addClaimMarker(p, claim);
+                }
                 for (JsonElement it : d.getAsJsonArray("items")) {
                     JsonArray a = it.getAsJsonArray();
                     give(p, a.get(0).getAsString(), a.get(1).getAsInt());
@@ -267,6 +298,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 String name = p != null ? p.getName() : Bukkit.getOfflinePlayer(uuid).getName();
                 if (name == null) return true;
                 cmd("adjustbonusclaimblocks " + name + " " + d.get("amount").getAsInt());
+                addClaimMarker(p, d.get("amount").getAsInt());
                 return true;
             }
             case "fly" -> {
@@ -696,6 +728,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
+        healed.remove(e.getPlayer().getUniqueId());
         bars.remove(e.getPlayer().getUniqueId());
         lastLoc.remove(e.getPlayer().getUniqueId());
         if (webGui != null) webGui.quit(e.getPlayer());

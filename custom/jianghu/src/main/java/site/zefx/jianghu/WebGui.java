@@ -451,7 +451,7 @@ final class WebGui implements Listener {
         s.append("</div><h3>常用</h3><div class=\"grid\">");
         s.append(btn("回城", "出生点", "cmd:spawn", "")).append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"))
                 .append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""))
-                .append(btn("挂机", "开 / 关", "here:afk", "")).append(btn("附近的人", "", "cmd:near", "")).append(btn("网页密码", "设置 / 修改", "cmd:jh+password", ""));
+                .append(btn("附近的人", "", "cmd:near", "")).append(btn("网页密码", "设置 / 修改", "cmd:jh+password", ""));
         s.append("</div><h3>工具</h3><div class=\"grid\">");
         s.append(locked(p, "simplebackpack.use", "随身背包", "", "cmd:bp")).append(locked(p, "essentials.workbench", "工作台", "", "cmd:wb"))
                 .append(locked(p, "essentials.enderchest", "末影箱", "", "cmd:ec")).append(locked(p, "essentials.anvil", "铁砧", "", "cmd:anvil"))

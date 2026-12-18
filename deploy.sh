@@ -1,0 +1,157 @@
+#!/bin/sh
+# 由面板里的 start.sh 调用：铺配置、装 Paper 和插件，然后开服。
+# 只用 POSIX sh 写法（很多面板用 dash 跑脚本）。
+# 用法：sh deploy.sh <仓库解压目录>
+
+SRC="$1"
+ROOT=$(pwd)
+STATE="$ROOT/.deploy"
+UA="mini-world-server/1.0"
+mkdir -p "$STATE" plugins
+
+# ---------- 读 server.conf ----------
+MC_VERSION=26.3; RESERVE=2500; AUTO_UPDATE=1
+# shellcheck disable=SC1090
+. "$SRC/server.conf"
+
+# ---------- 下载工具 ----------
+# GitHub 地址在国内可能连不上，依次尝试这些加速前缀
+GH_PREFIXES=" https://ghfast.top/ https://gh-proxy.com/"
+
+fetch() {  # fetch URL 输出文件
+  if command -v curl >/dev/null 2>&1; then
+    curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 -A "$UA" -o "$2" "$1"
+  else
+    wget -q -t 3 -T 30 -U "$UA" -O "$2" "$1"
+  fi
+}
+download() {  # download URL 输出文件（github.com 地址会自动走加速）
+  case "$1" in
+    https://github.com/*)
+      for p in $GH_PREFIXES ""; do
+        fetch "${p}$1" "$2" && [ -s "$2" ] && return 0
+      done
+      return 1 ;;
+    *) fetch "$1" "$2" && [ -s "$2" ] ;;
+  esac
+}
+sha_of() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else echo skip; fi
+}
+
+echo "[部署] 仓库版本：$(cat "$SRC/.version" 2>/dev/null || echo 未知)"
+
+# ---------- 1. 配置文件 ----------
+# server/      每次启动覆盖（仓库说了算）
+# server-init/ 只在服务器上没有这个文件时才放（之后可以在面板里自己改）
+if [ -d "$SRC/server" ]; then
+  cp -R "$SRC/server/." "$ROOT/" && echo "[部署] 已同步 server/ 配置"
+fi
+if [ -d "$SRC/server-init" ]; then
+  ( cd "$SRC/server-init" && find . -type f ) | while read -r f; do
+    if [ ! -e "$ROOT/$f" ]; then
+      mkdir -p "$ROOT/$(dirname "$f")"
+      cp "$SRC/server-init/$f" "$ROOT/$f" && echo "[部署] 初始化 $f"
+    fi
+  done
+fi
+
+# ---------- 2. server.properties 里要强制的几项 ----------
+# properties.txt 每行 key=value；端口等面板自动写的项别放进去
+if [ -f "$SRC/properties.txt" ] && [ -f server.properties ]; then
+  grep -v '^[[:space:]]*#' "$SRC/properties.txt" | sed 's/\r//' | while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    key=${line%%=*}
+    awk -v k="$key" -v l="$line" 'BEGIN{d=0} index($0,k"=")==1{print l;d=1;next}{print} END{if(!d)print l}' \
+      server.properties > server.properties.tmp && mv server.properties.tmp server.properties
+  done
+  echo "[部署] 已应用 properties.txt"
+fi
+
+# ---------- 3. 修补插件生成的配置 ----------
+# patches.txt 每行：文件|要找的文字|换成的文字（纯文字替换，文件存在才改）
+if [ -f "$SRC/patches.txt" ]; then
+  grep -v '^[[:space:]]*#' "$SRC/patches.txt" | sed 's/\r//' | while IFS='|' read -r file from to; do
+    [ -z "$file" ] && continue
+    [ -f "$file" ] || continue
+    if grep -qF "$from" "$file"; then
+      awk -v a="$from" -v b="$to" '{ while ((i = index($0, a)) > 0) { $0 = substr($0, 1, i-1) b substr($0, i+length(a)) } print }' \
+        "$file" > "$file.tmp" && mv "$file.tmp" "$file" && echo "[部署] 已修补 $file"
+    fi
+  done
+fi
+
+# ---------- 4. Paper 和插件 ----------
+# 按 plugins.lock 安装；.deploy/installed 记着每个文件装的是哪个地址
+touch "$STATE/installed"
+: > "$STATE/installed.new"
+grep -v '^#' "$SRC/plugins.lock" | while IFS='|' read -r path url sha ver kind; do
+  [ -z "$path" ] && continue
+  old=$(grep "^$path|" "$STATE/installed" | head -1 | cut -d'|' -f2)
+  if [ -f "$path" ] && { [ "$old" = "$url" ] || [ "$AUTO_UPDATE" != "1" ]; }; then
+    echo "$path|${old:-$url}" >> "$STATE/installed.new"
+    continue
+  fi
+  mkdir -p "$(dirname "$path")"
+  if download "$url" "$path.tmp"; then
+    got=$(sha_of "$path.tmp")
+    if [ "$got" != "skip" ] && [ "$got" != "$sha" ]; then
+      echo "[部署] $path 校验失败，保留旧版"; rm -f "$path.tmp"
+      [ -n "$old" ] && echo "$path|$old" >> "$STATE/installed.new"
+      continue
+    fi
+    mv -f "$path.tmp" "$path"
+    echo "$path|$url" >> "$STATE/installed.new"
+    tag=""; [ "$kind" != "release" ] && [ "$kind" != "stable" ] && tag="（$kind）"
+    echo "[部署] 已安装 $path $ver$tag"
+  else
+    rm -f "$path.tmp"
+    echo "[部署] $path 下载失败，保留旧版"
+    [ -n "$old" ] && echo "$path|$old" >> "$STATE/installed.new"
+  fi
+done
+
+# 清单里删掉的插件：删除之前由本脚本装的 jar
+cut -d'|' -f1 "$STATE/installed" | while read -r p; do
+  [ -z "$p" ] && continue
+  if ! grep -q "^$p|" "$STATE/installed.new" && ! grep -q "^$p|" "$SRC/plugins.lock"; then
+    rm -f "$p" && echo "[部署] 已移除 $p"
+  fi
+done
+mv -f "$STATE/installed.new" "$STATE/installed"
+
+if [ ! -f paper.jar ]; then
+  echo "[部署] 没有 paper.jar，无法开服"; exit 1
+fi
+
+# ---------- 5. 开服 ----------
+echo "eula=true" > eula.txt
+
+JAVA_BIN="${JAVA:-}"
+if [ -z "$JAVA_BIN" ]; then
+  for j in /usr/bin/jdk/jdk-25*/bin/java /usr/bin/jdk/jdk-2[1-9]*/bin/java; do
+    [ -x "$j" ] && JAVA_BIN="$j" && break
+  done
+fi
+[ -z "$JAVA_BIN" ] && JAVA_BIN=java
+
+MEM=${SERVER_MEMORY:-4096}
+maxmem=$((MEM - RESERVE))
+[ "$maxmem" -lt 1024 ] && maxmem=1024
+echo "[部署] Java：$JAVA_BIN，堆内存 ${maxmem}MB"
+
+# Java 25 起才有紧凑对象头，旧版 Java 不加这个参数
+EXTRA=""
+"$JAVA_BIN" -XX:+UseCompactObjectHeaders -version >/dev/null 2>&1 && EXTRA="-XX:+UseCompactObjectHeaders"
+
+exec "$JAVA_BIN" -Xms${maxmem}M -Xmx${maxmem}M \
+  -XX:+AlwaysPreTouch -XX:+DisableExplicitGC -XX:+PerfDisableSharedMem \
+  -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC \
+  -XX:G1HeapRegionSize=8M -XX:G1MaxNewSizePercent=40 \
+  -XX:G1MixedGCCountTarget=4 -XX:G1MixedGCLiveThresholdPercent=90 \
+  -XX:G1NewSizePercent=30 -XX:G1RSetUpdatingPauseTimePercent=5 \
+  -XX:G1ReservePercent=20 -XX:InitiatingHeapOccupancyPercent=15 \
+  -XX:MaxTenuringThreshold=1 -XX:SurvivorRatio=32 \
+  $EXTRA \
+  -Dusing.aikars.flags=https://mcflags.emc.gs -Daikars.new.flags=true \
+  -jar paper.jar --nogui

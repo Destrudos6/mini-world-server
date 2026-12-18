@@ -1,0 +1,11 @@
+# 自动生成，别手改。改 plugins.txt 或 server.conf，Actions 会重新生成
+# MC_VERSION=26.3
+# 目标路径|下载地址|sha256|版本|类型
+paper.jar|https://fill-data.papermc.io/v1/objects/7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425/paper-26.3-277.jar|7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425|26.3-277|stable
+plugins/luckperms.jar|https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar|f559bad1effa0eaa00f44191d13512dcce962f271186043ed7ee1c10f39f36cf|v5.5.95-bukkit|release
+plugins/vaultunlocked.jar|https://cdn.modrinth.com/data/ayRaM8J7/versions/m3BBeOb5/VaultUnlocked-2.21.0.jar|4e9fcae67e4fc8253d8025fe82a31ae847b27fff680dcbb29c5af1f7ec9410d3|2.21.0|release
+plugins/EssentialsX.jar|https://ci.ender.zone/job/EssentialsX/1846/artifact/jars/EssentialsX-2.22.1-dev+41-55d349a.jar|fdda757a1a49c07c92d42bd6d9dad5a712f05cfca0d19ba97236cbecb0fe642a|2.22.1-dev+41-55d349a|dev
+plugins/EssentialsXSpawn.jar|https://ci.ender.zone/job/EssentialsX/1846/artifact/jars/EssentialsXSpawn-2.22.1-dev+41-55d349a.jar|3ab44c5406c0b9f5c8b615813ff0c8c3684b89c9e261ed41548ce329823eae28|2.22.1-dev+41-55d349a|dev
+plugins/griefprevention.jar|https://cdn.modrinth.com/data/O4o4mKaq/versions/MtwPHMAS/GriefPrevention.jar|83d199575808ddbab49de36990b99ed1e5549a8c4e844a9906ac30e90fe51701|16.18.8|release
+plugins/coreprotect.jar|https://cdn.modrinth.com/data/Lu3KuzdV/versions/PTDli43x/CoreProtect-CE-25.0.jar|830ae2ed497dd9859444bc7ac675b1c23f064bfdb5edeae19a5d319279c06fed|25.0|release
+plugins/bluemap.jar|https://cdn.modrinth.com/data/swbUV1cr/versions/wTJt3v7t/bluemap-5.31-paper.jar|161b6001aa746a047bc42f4938c7f54d55bec43f380114002a6ce46522e8cc9a|5.31-paper|release

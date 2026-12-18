@@ -1,0 +1,5 @@
+# 修补插件首次启动生成的配置。每行：文件|要找的文字|换成的文字
+# 纯文字替换，文件存在才改；插件第一次生成文件后，下次重启就会改好
+
+# BlueMap：同意下载 Minecraft 客户端资源，不然地图不工作
+plugins/BlueMap/core.conf|accept-download: false|accept-download: true

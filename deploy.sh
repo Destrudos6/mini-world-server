@@ -92,9 +92,10 @@ touch "$STATE/installed"
 : > "$STATE/installed.new"
 grep -v '^#' "$SRC/plugins.lock" | while IFS='|' read -r path url sha ver kind; do
   [ -z "$path" ] && continue
+  id="$url#$sha"   # 地址不变但内容变了（比如自定义插件重新编译）也要重装
   old=$(grep "^$path|" "$STATE/installed" | head -1 | cut -d'|' -f2)
-  if [ -f "$path" ] && { [ "$old" = "$url" ] || [ "$AUTO_UPDATE" != "1" ]; }; then
-    echo "$path|${old:-$url}" >> "$STATE/installed.new"
+  if [ -f "$path" ] && { [ "$old" = "$id" ] || [ "$AUTO_UPDATE" != "1" ]; }; then
+    echo "$path|${old:-$id}" >> "$STATE/installed.new"
     continue
   fi
   mkdir -p "$(dirname "$path")"
@@ -107,7 +108,7 @@ grep -v '^#' "$SRC/plugins.lock" | while IFS='|' read -r path url sha ver kind; 
       continue
     fi
     mv -f "$path.tmp" "$path"
-    echo "$path|$url" >> "$STATE/installed.new"
+    echo "$path|$id" >> "$STATE/installed.new"
     tag=""; [ "$kind" != "release" ] && [ "$kind" != "stable" ] && tag="（$kind）"
     echo "[部署] 已安装 $path $ver$tag"
   else

@@ -248,6 +248,10 @@ final class WebGui implements Listener {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openTitle(p), 2L);
             }
+            case "map" -> {
+                close(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.sendMap(p), 2L);
+            }
             case "web" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> p.performCommand("web"), 2L);
@@ -394,14 +398,13 @@ final class WebGui implements Listener {
         if (run > System.currentTimeMillis())
             s.append("<div class=\"tile hi\"><b>专注中</b><small>还剩 ").append((run - System.currentTimeMillis() + 59999) / 60000).append(" 分钟</small></div>");
         else s.append(btn("开始专注", "在网页上计时", "web", "hi"));
-        s.append(btn("网页登录", "排行、记录", "web", ""));
+        s.append(btn("网页登录", "排行、记录", "web", "")).append(btn("地图", "网页 3D 地图", "map", ""));
         int fc = c == null ? 0 : c.get("fly_claim").getAsInt(), fg = c == null ? 0 : c.get("fly_global").getAsInt();
         s.append(fc > 0 ? btn("领地飞行 ×" + fc, "用一张，1 小时", "fly:claim", "") : "<div class=\"tile off\"><b>领地飞行 ×0</b><small>商店可买</small></div>");
         s.append(fg > 0 ? btn("全图飞行 ×" + fg, "用一张，1 小时", "fly:global", "") : "<div class=\"tile off\"><b>全图飞行 ×0</b><small>商店可买</small></div>");
         s.append(p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced") ? btn("粒子尾迹", "开 / 关", "here:jh+trail", "")
                 : locked(p, "jianghu.trail.basic", "粒子尾迹", "", ""));
         s.append(locked(p, "jianghu.title", "称号", "显示在名字后", "title"));
-        s.append(btn("我的数据", "发到聊天栏", "cmd:jh+info", ""));
         s.append("</div><h3>常用</h3><div class=\"grid\">");
         s.append(btn("回城", "出生点", "cmd:spawn", "")).append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"))
                 .append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""))

@@ -33,3 +33,5 @@ plugins/TAB/config.yml|    - "GROUPS:owner,admin,mod,helper,builder,vip,default"
 plugins/Essentials/config.yml|update-check: true|update-check: false
 # Essentials：回血/吃饱改成花金币，去掉自带的 60 秒冷却（不然扣了钱还被冷却拦住）
 plugins/Essentials/config.yml|heal-cooldown: 60|heal-cooldown: 0
+# BlueMap 网页地图：面板额外开放的端口
+plugins/BlueMap/webserver.conf|port: 8100|port: 14318

@@ -181,6 +181,7 @@ final class MenuGui implements Listener {
         if (p.hasPermission("jianghu.title"))
             set(g, 15, item(Material.NAME_TAG, "设置称号", NamedTextColor.WHITE, "显示在名字后面"), e -> { p.closeInventory(); plugin.dialogs().openTitle(p); });
         else feature(g, 15, p, "jianghu.title", Material.NAME_TAG, "设置称号", "", "");
+        set(g, 17, item(Material.FILLED_MAP, "网页地图", NamedTextColor.WHITE, "点我拿链接"), e -> { p.closeInventory(); plugin.sendMap(p); });
         set(g, 16, item(Material.BOOK, "等级奖励", NamedTextColor.WHITE, "看每一级解锁什么"), e -> openLevels(p, 0));
 
         // 第三排：传送

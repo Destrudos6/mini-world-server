@@ -172,7 +172,7 @@ function overview() {
 function tabs() {
   const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"]];
   if (ME.admin) t.push(["admin", "管理"]);
-  return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}</div><div id="page"></div>`;
+  return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}<a href="http://play.simpfun.cn:14318" target="_blank" rel="noopener" style="padding:8px 0;color:var(--dim);margin-left:auto;white-space:nowrap">地图 ↗</a></div><div id="page"></div>`;
 }
 function go(k) { page = k; document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.getAttribute("onclick") === `go('${k}')`)); renderPage(); }
 

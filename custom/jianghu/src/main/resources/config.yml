@@ -14,3 +14,5 @@ costs:
   repair-min: 5       # 修理最少收多少
   feed: 5
   heal: 10
+# 网页地图（BlueMap）地址，菜单里「地图」按钮发这个链接
+map-url: http://play.simpfun.cn:14318

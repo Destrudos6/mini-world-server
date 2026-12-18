@@ -511,6 +511,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return true;
     }
 
+    void sendMap(Player p) {
+        String url = getConfig().getString("map-url", "http://play.simpfun.cn:14318");
+        msg(p, Component.text("点这里打开网页地图", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                .clickEvent(ClickEvent.openUrl(url)).hoverEvent(HoverEvent.showText(Component.text(url))));
+    }
+
     /** 菜单按钮执行命令（走同样的冷却） */
     void run(Player p, String command) {
         if (paidGate(p, command) && tpAllowed(p, command.split(" ")[0])) p.performCommand(command);

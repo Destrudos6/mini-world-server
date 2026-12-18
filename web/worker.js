@@ -454,6 +454,8 @@ export class Hub extends DurableObject {
   }
 }
 
+const MAP_ORIGIN = "http://play.simpfun.cn:14318";
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -462,6 +464,21 @@ export default {
     }
     if (url.pathname === "/api/config") {
       return json({ ranks: DATA.ranks, shop: DATA.shop }, 200, { "cache-control": "public, max-age=300" });
+    }
+    // 网页地图（BlueMap）：转发到面板的 14318 端口，这样能放进 https 的网页里
+    if (url.pathname === "/map") return Response.redirect(url.origin + "/map/", 301);
+    if (url.pathname.startsWith("/map/")) {
+      if (req.method !== "GET" && req.method !== "HEAD") return new Response("only GET", { status: 405 });
+      const target = MAP_ORIGIN + url.pathname.slice(4) + url.search;
+      try {
+        const r = await fetch(target, { headers: { "accept": req.headers.get("accept") || "*/*", "accept-encoding": "gzip" },
+          cf: { cacheTtlByStatus: { "200-299": url.pathname.includes("/tiles/") ? 60 : 0, "404": 10 } } });
+        const h = new Headers(r.headers);
+        h.delete("set-cookie");
+        return new Response(r.body, { status: r.status, headers: h });
+      } catch (e) {
+        return new Response("地图暂时连不上（服务器可能没开）", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+      }
     }
     const icon = url.pathname.match(/^\/icons\/([a-z0-9_]+)\.png$/);
     if (icon) {

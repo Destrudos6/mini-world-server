@@ -512,7 +512,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     void sendMap(Player p) {
-        String url = getConfig().getString("map-url", "http://play.simpfun.cn:14318");
+        String url = getConfig().getString("map-url", "https://mc.zefx.site/map/");
         msg(p, Component.text("点这里打开网页地图", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
                 .clickEvent(ClickEvent.openUrl(url)).hoverEvent(HoverEvent.showText(Component.text(url))));
     }

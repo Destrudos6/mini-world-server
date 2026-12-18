@@ -129,7 +129,7 @@ async function load() {
 function render() {
   $("#who").innerHTML = ME ? `<span class="hide">${esc(ME.name)}</span><span><b>${ME.coins}</b> 金币</span><button class="link" onclick="logout()">退出</button>` : "";
   if (!ME) {
-    $("#app").innerHTML = `<div class="hero"><h1>专注换金币</h1><p>专注学习的时间会变成游戏里的等级和金币。<br>进服务器后在聊天框输入下面的命令，点链接登录。</p><code>/web</code></div>`;
+    $("#app").innerHTML = `<div class="hero"><h1>专注换金币</h1><p>专注学习的时间会变成游戏里的等级和金币。<br>进服务器后在聊天框输入下面的命令，点链接登录。</p><code>/web</code><p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a></p></div>`;
     return;
   }
   $("#app").innerHTML = timer() + overview() + tabs();
@@ -170,14 +170,19 @@ function overview() {
 }
 
 function tabs() {
-  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"]];
+  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"], ["map", "地图"]];
   if (ME.admin) t.push(["admin", "管理"]);
-  return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}<a href="http://play.simpfun.cn:14318" target="_blank" rel="noopener" style="padding:8px 0;color:var(--dim);margin-left:auto;white-space:nowrap">地图 ↗</a></div><div id="page"></div>`;
+  return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}</div><div id="page"></div>`;
 }
 function go(k) { page = k; document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.getAttribute("onclick") === `go('${k}')`)); renderPage(); }
 
 async function renderPage() {
   const el = $("#page");
+  if (page === "map") {
+    el.innerHTML = `<iframe src="/map/" title="地图" style="width:100%;height:72vh;border:1px solid var(--line);border-radius:10px;background:#000"></iframe>
+      <p class="note" style="margin-top:10px"><a href="/map/" target="_blank" rel="noopener">全屏打开 ↗</a> · 地图是慢慢渲染的，没去过的地方会是空白</p>`;
+    return;
+  }
   if (page === "shop") {
     const cats = [...new Set(CFG.shop.map((s) => s.cat))];
     el.innerHTML = `<div class="cats">${cats.map((c) => `<button class="${c === cat ? "on" : ""}" onclick="setCat('${esc(c)}')">${esc(c)}</button>`).join("")}</div>

@@ -15,4 +15,4 @@ costs:
   feed: 5
   heal: 10
 # 网页地图（BlueMap）地址，菜单里「地图」按钮发这个链接
-map-url: http://play.simpfun.cn:14318
+map-url: https://mc.zefx.site/map/

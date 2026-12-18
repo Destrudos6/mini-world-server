@@ -31,3 +31,5 @@ plugins/SimpleBackpack/config.yml|  permission-sizes: []         # Optional size
 plugins/TAB/config.yml|    - "GROUPS:owner,admin,mod,helper,builder,vip,default"|    - "GROUPS:lv40,lv39,lv38,lv37,lv36,lv35,lv34,lv33,lv32,lv31,lv30,lv29,lv28,lv27,lv26,lv25,lv24,lv23,lv22,lv21,lv20,lv19,lv18,lv17,lv16,lv15,lv14,lv13,lv12,lv11,lv10,lv09,lv08,lv07,lv06,lv05,lv04,lv03,lv02,lv01,default"
 # Essentials：国内连不上它的更新检查，关掉免得刷报错
 plugins/Essentials/config.yml|update-check: true|update-check: false
+# Essentials：回血/吃饱改成花金币，去掉自带的 60 秒冷却（不然扣了钱还被冷却拦住）
+plugins/Essentials/config.yml|heal-cooldown: 60|heal-cooldown: 0

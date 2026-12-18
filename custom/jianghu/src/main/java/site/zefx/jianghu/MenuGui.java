@@ -197,9 +197,9 @@ final class MenuGui implements Listener {
         feature(g, 29, p, "essentials.workbench", Material.CRAFTING_TABLE, "工作台", "", "wb");
         feature(g, 30, p, "essentials.enderchest", Material.ENDER_CHEST, "末影箱", "", "ec");
         feature(g, 31, p, "essentials.anvil", Material.ANVIL, "铁砧", "", "anvil");
-        feature(g, 32, p, "essentials.repair", Material.DAMAGED_ANVIL, "修手上的东西", "", "repair");
-        feature(g, 33, p, "essentials.feed", Material.COOKED_BEEF, "吃饱", "", "feed");
-        feature(g, 34, p, "essentials.heal", Material.GOLDEN_APPLE, "回满血", "", "heal");
+        feature(g, 32, p, "essentials.repair", Material.DAMAGED_ANVIL, "修手上的东西", plugin.utilityHint(p, "repair"), "repair");
+        feature(g, 33, p, "essentials.feed", Material.COOKED_BEEF, "吃饱", plugin.utilityHint(p, "feed"), "feed");
+        feature(g, 34, p, "essentials.heal", Material.GOLDEN_APPLE, "回满血", plugin.utilityHint(p, "heal"), "heal");
 
         // 第五排：动作
         feature(g, 37, p, "GSit.Sit", Material.OAK_STAIRS, "坐下", "", "sit");

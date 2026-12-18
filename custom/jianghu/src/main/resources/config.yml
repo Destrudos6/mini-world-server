@@ -8,3 +8,9 @@ sync-seconds: 5
 # 传送类命令的基础冷却（秒），境界越高越短
 teleport-cooldown: 20
 teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]
+# 修理、吃饱、回血要花金币（满级和 OP 免费）
+costs:
+  repair-per-100: 3   # 每 100 点耐久损耗多少金币
+  repair-min: 5       # 修理最少收多少
+  feed: 5
+  heal: 10

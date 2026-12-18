@@ -409,8 +409,9 @@ final class WebGui implements Listener {
         s.append("</div><h3>工具</h3><div class=\"grid\">");
         s.append(locked(p, "simplebackpack.use", "随身背包", "", "cmd:bp")).append(locked(p, "essentials.workbench", "工作台", "", "cmd:wb"))
                 .append(locked(p, "essentials.enderchest", "末影箱", "", "cmd:ec")).append(locked(p, "essentials.anvil", "铁砧", "", "cmd:anvil"))
-                .append(locked(p, "essentials.repair", "修理手上", "", "here:repair")).append(locked(p, "essentials.feed", "吃饱", "", "here:feed"))
-                .append(locked(p, "essentials.heal", "回血", "", "here:heal")).append(locked(p, "GSit.Sit", "坐下", "", "cmd:sit"))
+                .append(locked(p, "essentials.repair", "修理手上", plugin.utilityHint(p, "repair"), "here:repair"))
+                .append(locked(p, "essentials.feed", "吃饱", plugin.utilityHint(p, "feed"), "here:feed"))
+                .append(locked(p, "essentials.heal", "回血", plugin.utilityHint(p, "heal"), "here:heal")).append(locked(p, "GSit.Sit", "坐下", "", "cmd:sit"))
                 .append(locked(p, "GSit.Lay", "躺下", "", "cmd:lay")).append(locked(p, "GSit.Crawl", "爬行", "", "cmd:crawl"));
         s.append("</div></div>");
         return s.append(END).toString();

@@ -416,8 +416,80 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 传送冷却 ----------
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
-        String label = e.getMessage().substring(1).split(" ")[0];
-        if (!tpAllowed(e.getPlayer(), label)) e.setCancelled(true);
+        String cmd = e.getMessage().substring(1);
+        if (!paidGate(e.getPlayer(), cmd) || !tpAllowed(e.getPlayer(), cmd.split(" ")[0])) e.setCancelled(true);
+    }
+
+    // ---------- 收费功能：修理、吃饱、回血（满级免费，OP 免费） ----------
+    private static final Map<String, String> PAID = Map.ofEntries(
+            Map.entry("repair", "repair"), Map.entry("fix", "repair"), Map.entry("erepair", "repair"), Map.entry("efix", "repair"),
+            Map.entry("feed", "feed"), Map.entry("eat", "feed"), Map.entry("efeed", "feed"), Map.entry("eeat", "feed"),
+            Map.entry("heal", "heal"), Map.entry("eheal", "heal"));
+
+    /** 菜单上显示的价格说明 */
+    String utilityHint(Player p, String kind) {
+        if (freeUtilities(p)) return "免费";
+        return switch (kind) {
+            case "repair" -> "每 100 耐久 " + getConfig().getInt("costs.repair-per-100", 3) + " 金币";
+            case "feed" -> getConfig().getInt("costs.feed", 5) + " 金币";
+            case "heal" -> getConfig().getInt("costs.heal", 10) + " 金币";
+            default -> "";
+        };
+    }
+
+    boolean freeUtilities(Player p) {
+        if (p.isOp()) return true;
+        JsonObject c = cache.get(p.getUniqueId());
+        return c != null && !ranks.isEmpty() && c.get("level").getAsInt() >= ranks.size() - 1;
+    }
+
+    /** 这个功能现在要多少金币；0 = 不收（免费、不满足条件、或交给 Essentials 自己报错） */
+    int utilityPrice(Player p, String kind) {
+        if (freeUtilities(p) || !p.hasPermission("essentials." + kind)) return 0;
+        switch (kind) {
+            case "repair" -> {
+                org.bukkit.inventory.ItemStack it = p.getInventory().getItemInMainHand();
+                if (it.getType().isAir() || !(it.getItemMeta() instanceof org.bukkit.inventory.meta.Damageable d) || d.getDamage() <= 0) return 0;
+                double per = getConfig().getDouble("costs.repair-per-100", 3);
+                return Math.max(getConfig().getInt("costs.repair-min", 5), (int) Math.ceil(d.getDamage() / 100.0 * per));
+            }
+            case "feed" -> {
+                return p.getFoodLevel() >= 20 ? 0 : getConfig().getInt("costs.feed", 5);
+            }
+            case "heal" -> {
+                double max = p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH) == null ? 20 : p.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue();
+                return p.getHealth() >= max && p.getFireTicks() <= 0 ? 0 : getConfig().getInt("costs.heal", 10);
+            }
+            default -> {
+                return 0;
+            }
+        }
+    }
+
+    /** 收费命令：先扣金币，扣成功再执行。返回 false 表示这条命令已被接管 */
+    boolean paidGate(Player p, String cmd) {
+        String[] parts = cmd.trim().split("\\s+");
+        String lbl = parts[0].toLowerCase(Locale.ROOT);
+        final String label = lbl.startsWith("essentials:") ? lbl.substring(11) : lbl;
+        String kind = PAID.get(label);
+        if (kind == null) return true;
+        if (parts.length > 1 && !parts[1].equalsIgnoreCase("hand")) return true; // 带参数的（修全部、给别人）交给 Essentials 判权限
+        int price = utilityPrice(p, kind);
+        if (price <= 0) return true;
+        String name = Map.of("repair", "修理", "feed", "吃饱", "heal", "回血").get(kind);
+        api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name)).thenAccept(r ->
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!p.isOnline()) return;
+                    if (r.has("error")) {
+                        msg(p, "&c" + name + "：" + r.get("error").getAsString());
+                        return;
+                    }
+                    JsonObject c = cache.get(p.getUniqueId());
+                    if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
+                    p.performCommand(label.equals("fix") ? "repair" : cmd);
+                    msg(p, "&7" + name + "花了 &6" + price + " &7金币，还剩 " + (r.has("coins") ? r.get("coins").getAsInt() : "?") + "（满级后免费）");
+                }));
+        return false;
     }
 
     /** 传送类命令的冷却：返回 false 表示还在冷却 */
@@ -441,7 +513,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     /** 菜单按钮执行命令（走同样的冷却） */
     void run(Player p, String command) {
-        if (tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
+        if (paidGate(p, command) && tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
     }
 
     @EventHandler

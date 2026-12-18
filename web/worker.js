@@ -377,6 +377,17 @@ export class Hub extends DurableObject {
         return json({ ok: true, code });
       }
       if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
+      if (path === "/api/server/charge") {
+        // 游戏里用修理、吃饱、回血等功能扣金币
+        const amount = Math.floor(Number(body.amount));
+        const reason = String(body.reason || "使用功能").replace(/[^\p{L}\p{N} ×·（）()]/gu, "").slice(0, 30);
+        if (!(amount > 0 && amount <= 100000)) return json({ error: "金额不对" }, 400);
+        const p = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
+        if (!p) return json({ error: "没有这个玩家" }, 404);
+        if (p.coins < amount) return json({ error: `金币不够，需要 ${amount}，你有 ${p.coins}` });
+        this.coins(uuid, -amount, reason);
+        return json({ ok: true, coins: p.coins - amount });
+      }
       if (path === "/api/server/fly") return json(this.useTicket(uuid, body.kind));
       if (path === "/api/server/title") return json(this.setTitle(uuid, body.text));
       if (path === "/api/server/focus") {

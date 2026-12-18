@@ -8,4 +8,4 @@ enforce-whitelist=true
 # 难度：困难（饥饿会饿死、僵尸会破门、怪物更痛）
 difficulty=hard
 # 地图种子（只在生成新世界时生效）
-level-seed=8993029848229156632
+level-seed=95920844204830198

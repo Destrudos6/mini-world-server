@@ -20,3 +20,8 @@ map-url: https://mc.zefx.site/map/
 blood-moon-chance: 0.14
 # 每晚变成黑月的概率（0.04 ≈ 25 晚一次，比血月凶得多）
 black-moon-chance: 0.04
+# 每晚变成死月的概率（0.015 ≈ 两个月一次）：怪几乎杀不死、会拆墙，天亮复原
+death-moon-chance: 0.015
+# 所有生物的血量倍数（敌对 / 友好），玩家和 Boss 不变
+mob-health-hostile: 1.5
+mob-health-friendly: 1.5

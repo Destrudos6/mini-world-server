@@ -49,18 +49,26 @@ class Gameplay implements Listener {
     private final Map<UUID, Integer> pendingCoins = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastBar = new HashMap<>();
     private final Random rnd = new Random();
-    /** 0 = 普通夜，1 = 血月，2 = 黑月 */
+    /** 0 = 普通夜，1 = 血月，2 = 黑月，3 = 死月 */
     private int moon = 0;
     private boolean wasNight = false, lastWasSpecial = false;
     private final BossBar bloodBar = BossBar.bossBar(Component.text("血月之夜 · 怪物更强更多 · 打怪金币翻倍 · 无法睡觉", NamedTextColor.RED),
             1f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
     private final BossBar blackBar = BossBar.bossBar(Component.text("黑月之夜 · 怪物巨大且凶残 · 打怪金币 4 倍 · 无法睡觉", NamedTextColor.DARK_PURPLE),
             1f, BossBar.Color.PURPLE, BossBar.Overlay.NOTCHED_10);
+    private final BossBar deathBar = BossBar.bossBar(Component.text("死月之夜 · 怪物几乎不死、会拆墙 · 快跑，撑到天亮", NamedTextColor.DARK_GRAY),
+            1f, BossBar.Color.WHITE, BossBar.Overlay.NOTCHED_20);
+    /** 死月里被怪拆掉的方块，天亮后复原 */
+    private final Map<org.bukkit.Location, org.bukkit.block.data.BlockData> broken = new java.util.LinkedHashMap<>();
+    private final Map<UUID, Long> lastBreak = new HashMap<>();
+    private NamespacedKey hpKey;
 
     Gameplay(JiangHu plugin) {
         this.plugin = plugin;
         speedKey = new NamespacedKey(plugin, "fly_speed");
         bloodKey = new NamespacedKey(plugin, "blood");
+        hpKey = new NamespacedKey(plugin, "hp_boost");
+        Bukkit.getScheduler().runTaskTimer(plugin, this::deathTick, 60L, 10L);
         for (World w : Bukkit.getWorlds()) // 一个人睡觉就能跳过夜晚（朋友服不用等所有人）
             if (w.getEnvironment() == World.Environment.NORMAL) w.setGameRule(GameRule.PLAYERS_SLEEPING_PERCENTAGE, 1);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 40L, 40L);
@@ -105,7 +113,7 @@ class Gameplay implements Listener {
     public void onJoin(PlayerJoinEvent e) {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             applyFly(e.getPlayer());
-            if (moon > 0 && e.getPlayer().getWorld().getEnvironment() == World.Environment.NORMAL) e.getPlayer().showBossBar(moon == 2 ? blackBar : bloodBar);
+            if (moon > 0 && e.getPlayer().getWorld().getEnvironment() == World.Environment.NORMAL) e.getPlayer().showBossBar(bar());
         }, 40L);
     }
 
@@ -119,22 +127,28 @@ class Gameplay implements Listener {
         long t = w.getTime();
         boolean night = t >= 13000 && t < 23000;
         if (night && !wasNight) {
+            double death = plugin.getConfig().getDouble("death-moon-chance", 0.015);
             double black = plugin.getConfig().getDouble("black-moon-chance", 0.04);
             double blood = plugin.getConfig().getDouble("blood-moon-chance", 0.14);
             double r = rnd.nextDouble();
             if (lastWasSpecial) lastWasSpecial = false;
-            else if (r < black) startMoon(w, 2);
-            else if (r < black + blood) startMoon(w, 1);
+            else if (r < death) startMoon(w, 3);
+            else if (r < death + black) startMoon(w, 2);
+            else if (r < death + black + blood) startMoon(w, 1);
         } else if (!night && wasNight && moon > 0) endMoon();
         wasNight = night;
         if (moon > 0) {
-            BossBar bar = moon == 2 ? blackBar : bloodBar;
+            BossBar bar = bar();
             bar.progress((float) Math.max(0, Math.min(1, (23000 - t) / 10000.0)));
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.getWorld().equals(w)) p.showBossBar(bar);
                 else p.hideBossBar(bar);
             }
         }
+    }
+
+    private BossBar bar() {
+        return moon == 3 ? deathBar : moon == 2 ? blackBar : bloodBar;
     }
 
     void startBlood(World w) {
@@ -145,12 +159,18 @@ class Gameplay implements Listener {
         if (moon > 0) endMoonQuiet();
         moon = kind;
         lastWasSpecial = true;
-        boolean black = kind == 2;
+        String[] title = switch (kind) {
+            case 3 -> new String[]{"死月降临", "怪物几乎杀不死，还会拆墙。别打，跑！撑到天亮"};
+            case 2 -> new String[]{"黑月降临", "怪物变得巨大凶残，打怪金币 4 倍，没法睡觉"};
+            default -> new String[]{"血月升起", "今晚怪物更强更多，打怪金币翻倍，没法睡觉"};
+        };
+        NamedTextColor c1 = kind == 3 ? NamedTextColor.DARK_GRAY : kind == 2 ? NamedTextColor.DARK_PURPLE : NamedTextColor.DARK_RED;
+        NamedTextColor c2 = kind == 3 ? NamedTextColor.GRAY : kind == 2 ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.RED;
         for (Player p : Bukkit.getOnlinePlayers()) {
-            p.showTitle(Title.title(Component.text(black ? "黑月降临" : "血月升起", black ? NamedTextColor.DARK_PURPLE : NamedTextColor.DARK_RED),
-                    Component.text(black ? "怪物变得巨大凶残，打怪金币 4 倍，没法睡觉" : "今晚怪物更强更多，打怪金币翻倍，没法睡觉", black ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.RED),
-                    Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(4), Duration.ofSeconds(1))));
-            p.playSound(p.getLocation(), black ? Sound.ENTITY_ENDER_DRAGON_GROWL : Sound.ENTITY_WITHER_SPAWN, 0.5f, black ? 0.5f : 0.6f);
+            p.showTitle(Title.title(Component.text(title[0], c1), Component.text(title[1], c2),
+                    Title.Times.times(Duration.ofMillis(500), Duration.ofSeconds(5), Duration.ofSeconds(1))));
+            p.playSound(p.getLocation(), kind >= 2 ? Sound.ENTITY_ENDER_DRAGON_GROWL : Sound.ENTITY_WITHER_SPAWN, 0.6f, kind == 3 ? 0.3f : kind == 2 ? 0.5f : 0.6f);
+            if (kind == 3) p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_EMERGE, 0.8f, 0.6f);
         }
         // 已经在外面的怪也一起变强
         for (LivingEntity m : w.getLivingEntities())
@@ -158,11 +178,78 @@ class Gameplay implements Listener {
     }
 
     private void endMoonQuiet() {
+        if (moon == 3) cleanupDeath();
         moon = 0;
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.hideBossBar(bloodBar);
             p.hideBossBar(blackBar);
+            p.hideBossBar(deathBar);
         }
+    }
+
+    // ---------- 死月：怪拆墙；天亮时死月怪化成烟消失，拆掉的方块复原 ----------
+    private static final java.util.Set<Material> NO_BREAK = java.util.EnumSet.of(Material.BEDROCK, Material.OBSIDIAN, Material.CRYING_OBSIDIAN,
+            Material.REINFORCED_DEEPSLATE, Material.BARRIER, Material.END_PORTAL_FRAME, Material.NETHER_PORTAL, Material.END_PORTAL, Material.RESPAWN_ANCHOR);
+
+    private boolean breakable(Block b) {
+        Material t = b.getType();
+        if (t.isAir() || !t.isSolid() && !t.name().contains("DOOR") && !t.name().contains("GLASS")) return false;
+        if (NO_BREAK.contains(t) || t.getHardness() < 0 || t.getHardness() >= 50) return false;
+        return !(b.getState() instanceof org.bukkit.block.TileState); // 箱子、熔炉、告示牌这类带数据的不拆
+    }
+
+    private void deathTick() {
+        if (moon != 3) return;
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getWorld().getEnvironment() != World.Environment.NORMAL || p.getGameMode() == org.bukkit.GameMode.CREATIVE || p.getGameMode() == org.bukkit.GameMode.SPECTATOR) continue;
+            for (org.bukkit.entity.Entity en : p.getNearbyEntities(20, 12, 20)) {
+                if (!(en instanceof org.bukkit.entity.Mob m) || !(en instanceof Enemy)) continue;
+                Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
+                if (tag == null || tag != 3) continue;
+                if (m.getTarget() == null) m.setTarget(p);
+                if (now - lastBreak.getOrDefault(m.getUniqueId(), 0L) < 1500) continue;
+                // 朝玩家方向，挡在身前的方块（按体型拆一整列）
+                org.bukkit.util.Vector d = p.getLocation().toVector().subtract(m.getLocation().toVector()).setY(0);
+                if (d.lengthSquared() < 0.01) continue;
+                d.normalize();
+                double reach = m.getWidth() / 2 + 0.7;
+                org.bukkit.Location front = m.getLocation().add(d.multiply(reach));
+                int h = (int) Math.ceil(m.getHeight());
+                boolean any = false;
+                for (int y = 0; y < h; y++) {
+                    Block b = front.clone().add(0, y, 0).getBlock();
+                    if (!breakable(b)) continue;
+                    broken.putIfAbsent(b.getLocation(), b.getBlockData().clone());
+                    b.getWorld().spawnParticle(Particle.BLOCK, b.getLocation().add(0.5, 0.5, 0.5), 20, 0.3, 0.3, 0.3, b.getBlockData());
+                    b.setType(Material.AIR, false);
+                    any = true;
+                }
+                if (any) {
+                    lastBreak.put(m.getUniqueId(), now);
+                    m.getWorld().playSound(front, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 1f, 0.6f);
+                }
+            }
+        }
+    }
+
+    private void cleanupDeath() {
+        for (World w : Bukkit.getWorlds())
+            for (LivingEntity m : w.getLivingEntities()) {
+                Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
+                if (tag != null && tag == 3) {
+                    w.spawnParticle(Particle.LARGE_SMOKE, m.getLocation().add(0, 1, 0), 30, 0.5, 1, 0.5, 0.02);
+                    m.remove();
+                }
+            }
+        for (Map.Entry<org.bukkit.Location, org.bukkit.block.data.BlockData> e : broken.entrySet()) {
+            Block b = e.getKey().getBlock();
+            if (b.getType().isAir() || b.isLiquid()) b.setBlockData(e.getValue(), false);
+        }
+        int n = broken.size();
+        broken.clear();
+        lastBreak.clear();
+        if (n > 0) Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text("死月里被拆掉的 " + n + " 个方块已经复原。", NamedTextColor.GRAY)));
     }
 
     void endBlood() {
@@ -170,9 +257,9 @@ class Gameplay implements Listener {
     }
 
     void endMoon() {
-        boolean black = moon == 2;
+        String name = moon == 3 ? "死月" : moon == 2 ? "黑月" : "血月";
         endMoonQuiet();
-        Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text((black ? "黑月" : "血月") + "退去，天亮了。", NamedTextColor.GOLD)));
+        Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text(name + "退去，天亮了。", NamedTextColor.GOLD)));
     }
 
     boolean isBloodMoon() {
@@ -185,20 +272,17 @@ class Gameplay implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent e) {
-        if (!(e.getEntity() instanceof Enemy)) return;
         LivingEntity m = e.getEntity();
+        if (!(m instanceof Enemy)) return;
         CreatureSpawnEvent.SpawnReason why = e.getSpawnReason();
         if (why == CreatureSpawnEvent.SpawnReason.SPAWNER || why == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG || why == CreatureSpawnEvent.SpawnReason.CUSTOM
                 || why == CreatureSpawnEvent.SpawnReason.COMMAND || why == CreatureSpawnEvent.SpawnReason.TRIAL_SPAWNER) return;
         if (BOSSES.contains(m.getType())) return; // Boss 保持原样
-        // 平时就稍微强一点
-        boost(m, Attribute.MAX_HEALTH, 1.2);
-        boost(m, Attribute.ATTACK_DAMAGE, 1.15);
-        heal(m);
+        boost(m, Attribute.ATTACK_DAMAGE, 1.15); // 平时攻击也稍微痛一点（血量统一在 onAnySpawn 里加）
         if (moon == 0 || m.getWorld().getEnvironment() != World.Environment.NORMAL) return;
         if (why != CreatureSpawnEvent.SpawnReason.NATURAL && why != CreatureSpawnEvent.SpawnReason.REINFORCEMENTS) return;
         empower(m, moon);
-        double pack = moon == 2 ? 0.4 : 0.25;
+        double pack = moon == 3 ? 0.3 : moon == 2 ? 0.4 : 0.25;
         if (why == CreatureSpawnEvent.SpawnReason.NATURAL && rnd.nextDouble() < pack && m.getType() != EntityType.CREEPER)
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (m.isValid()) m.getWorld().spawnEntity(m.getLocation(), m.getType(), CreatureSpawnEvent.SpawnReason.REINFORCEMENTS);
@@ -209,7 +293,18 @@ class Gameplay implements Listener {
     private void empower(LivingEntity m, int kind) {
         if (m.getPersistentDataContainer().has(bloodKey) || BOSSES.contains(m.getType())) return;
         m.getPersistentDataContainer().set(bloodKey, PersistentDataType.BYTE, (byte) kind);
-        if (kind == 2) {
+        if (kind == 3) { // 死月：打不动，只能跑
+            boost(m, Attribute.SCALE, 2.0);
+            boost(m, Attribute.MAX_HEALTH, 10.0);
+            boost(m, Attribute.ATTACK_DAMAGE, 3.0);
+            boost(m, Attribute.MOVEMENT_SPEED, 1.3);
+            boost(m, Attribute.FOLLOW_RANGE, 2.0);
+            AttributeInstance kb = m.getAttribute(Attribute.KNOCKBACK_RESISTANCE);
+            if (kb != null) kb.setBaseValue(1.0);
+            m.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.RESISTANCE, org.bukkit.potion.PotionEffect.INFINITE_DURATION, 2, false, false));
+            m.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.FIRE_RESISTANCE, org.bukkit.potion.PotionEffect.INFINITE_DURATION, 0, false, false));
+            m.setRemoveWhenFarAway(true);
+        } else if (kind == 2) {
             boost(m, Attribute.SCALE, 1.5);
             boost(m, Attribute.MAX_HEALTH, 3.0);
             boost(m, Attribute.ATTACK_DAMAGE, 2.0);
@@ -222,6 +317,29 @@ class Gameplay implements Listener {
             boost(m, Attribute.MOVEMENT_SPEED, 1.2);
         }
         heal(m);
+    }
+
+    // ---------- 所有生物（敌对和友好）血量都提高，玩家、盔甲架、Boss 除外 ----------
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onAnySpawn(org.bukkit.event.entity.CreatureSpawnEvent e) {
+        hpBoost(e.getEntity());
+    }
+
+    @EventHandler
+    public void onLoad(org.bukkit.event.world.EntitiesLoadEvent e) {
+        for (org.bukkit.entity.Entity en : e.getEntities()) if (en instanceof LivingEntity l) hpBoost(l);
+    }
+
+    private void hpBoost(LivingEntity m) {
+        if (m instanceof Player || m instanceof org.bukkit.entity.ArmorStand || BOSSES.contains(m.getType())) return;
+        if (m.getPersistentDataContainer().has(hpKey)) return;
+        double mult = plugin.getConfig().getDouble(m instanceof Enemy ? "mob-health-hostile" : "mob-health-friendly", m instanceof Enemy ? 1.5 : 1.5);
+        m.getPersistentDataContainer().set(hpKey, PersistentDataType.DOUBLE, mult);
+        AttributeInstance hp = m.getAttribute(Attribute.MAX_HEALTH);
+        if (hp == null) return;
+        double ratio = m.getHealth() / hp.getValue();
+        hp.setBaseValue(hp.getBaseValue() * mult);
+        m.setHealth(Math.max(0.5, Math.min(hp.getValue(), hp.getValue() * ratio)));
     }
 
     private static void heal(LivingEntity m) {
@@ -238,7 +356,7 @@ class Gameplay implements Listener {
     public void onBed(PlayerBedEnterEvent e) {
         if (moon > 0 && e.getPlayer().getWorld().getEnvironment() == World.Environment.NORMAL) {
             e.setCancelled(true);
-            JiangHu.msg(e.getPlayer(), moon == 2 ? "&5黑月之夜，睡不着……撑到天亮吧" : "&c血月之夜，睡不着……撑到天亮吧");
+            JiangHu.msg(e.getPlayer(), moon == 3 ? "&8死月之夜，睡下去就醒不来了……快跑" : moon == 2 ? "&5黑月之夜，睡不着……撑到天亮吧" : "&c血月之夜，睡不着……撑到天亮吧");
         }
     }
 
@@ -274,7 +392,8 @@ class Gameplay implements Listener {
         Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
         int kind = Math.max(tag == null ? 0 : tag, moon);
         boolean blood = kind > 0;
-        if (kind == 2) avg *= 4;
+        if (kind == 3) avg *= 10;
+        else if (kind == 2) avg *= 4;
         else if (blood) avg *= 2;
         int coins = (int) Math.floor(avg) + (rnd.nextDouble() < avg - Math.floor(avg) ? 1 : 0);
         if (coins <= 0) return;
@@ -282,7 +401,7 @@ class Gameplay implements Listener {
             plugin.api.post("/api/server/earn", Map.of("uuid", k.getUniqueId().toString(), "amount", coins, "kind", "boss"));
             Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
         } else pendingCoins.merge(k.getUniqueId(), coins, Integer::sum);
-        k.sendActionBar(Component.text("+" + coins + " 金币" + (kind == 2 ? "（黑月 4 倍）" : blood ? "（血月翻倍）" : ""), NamedTextColor.GOLD));
+        k.sendActionBar(Component.text("+" + coins + " 金币" + (kind == 3 ? "（死月 10 倍！）" : kind == 2 ? "（黑月 4 倍）" : blood ? "（血月翻倍）" : ""), NamedTextColor.GOLD));
         k.playSound(k.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.3f, 1.6f);
     }
 

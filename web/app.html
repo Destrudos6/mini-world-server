@@ -22,6 +22,16 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .link:hover{color:var(--fg)}
 /* 计时 */
 .timer{text-align:center;padding:12px 0 36px}
+body.focusing header{display:none}
+.zen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;margin:-40px 0;cursor:default}
+.zclock{font-size:min(26vw,220px);font-weight:200;letter-spacing:-4px;font-variant-numeric:tabular-nums;line-height:1}
+.zlabel{color:var(--dim);margin-top:14px;font-size:17px}
+.ztrack{height:2px;width:min(60vw,360px);background:var(--line);margin:28px auto 0;border-radius:2px;overflow:hidden}
+.ztrack i{display:block;height:100%;background:var(--fg);opacity:.5;transition:width 1s linear}
+.zctl{margin-top:34px;display:flex;gap:28px;justify-content:center;transition:opacity .6s}
+.zctl .link{color:var(--dim);font-size:14px}.zctl .sure{color:#c33}
+.zhint{position:fixed;bottom:22px;left:0;right:0;color:var(--dim);font-size:12px;opacity:.6;transition:opacity .6s}
+body.zidle .zctl,body.zidle .zhint{opacity:0}body.zidle .zen{cursor:none}
 .clock{font-size:88px;font-weight:200;letter-spacing:-2px;font-variant-numeric:tabular-nums;line-height:1}
 .clabel{color:var(--dim);font-size:14px;margin-top:10px;min-height:22px}
 .seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px;margin:24px 0 14px}
@@ -236,6 +246,18 @@ function render() {
       <p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a> · <a href="#" onclick="showGuide();return false">新手攻略 →</a></p></div>`;
     return;
   }
+  document.body.classList.toggle("focusing", !!ME.running);
+  if (ME.running) { // 专注中：只留时间，别的都藏起来
+    const run = ME.running;
+    $("#app").innerHTML = `<div class="zen" onmousemove="zenWake()" ontouchstart="zenWake()">
+      <div class="zclock" id="clock">--:--</div>
+      <div class="zlabel">${esc(run.label || "专注中")}</div>
+      <div class="ztrack"><i id="prog" style="width:0"></i></div>
+      <div class="zctl"><button class="link" onclick="zenFull()">全屏</button><button class="link" id="giveup" onclick="giveUp()">放弃</button></div>
+      <div class="zhint">关掉网页也会继续计时</div></div>`;
+    keepAwake(); zenWake(); startTick();
+    return;
+  }
   $("#app").innerHTML = timer() + overview() + tabs();
   startTick();
   renderPage();
@@ -380,12 +402,28 @@ async function startFocus() {
   if (r.error) return toast(r.error);
   await load();
 }
+let zenT, wake, giveT;
+function zenWake() { // 动一下鼠标才显示按钮，3 秒后自动隐去
+  document.body.classList.remove("zidle"); clearTimeout(zenT);
+  zenT = setTimeout(() => document.body.classList.add("zidle"), 3000);
+}
+function zenFull() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }
+async function keepAwake() { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } } catch {} }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ME?.running) keepAwake(); });
+async function giveUp() { // 点两下才放弃，不弹窗
+  const b = $("#giveup");
+  if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "再点一次放弃，这段不算"; clearTimeout(giveT); giveT = setTimeout(() => { b.classList.remove("sure"); b.textContent = "放弃"; }, 4000); return; }
+  if (document.fullscreenElement) document.exitFullscreen();
+  wake?.release?.(); await api("/api/focus/cancel", {}); await load();
+}
 async function cancelFocus() { if (!confirm("放弃后这段时间不算，确定吗？")) return; await api("/api/focus/cancel", {}); await load(); }
 async function finishFocus() {
   const r = await api("/api/focus/finish", {});
   if (r.error) return toast(r.error);
   beep();
   if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.coins} 金币` });
+  if (document.fullscreenElement) document.exitFullscreen();
+  wake?.release?.();
   await load();
   if (r.levelups?.length) {
     const last = r.levelups[r.levelups.length - 1];

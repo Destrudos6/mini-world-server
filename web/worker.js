@@ -59,10 +59,41 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, delta INTEGER, reason TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
     `);
-    try { this.sql.exec("ALTER TABLE players ADD COLUMN admin INTEGER DEFAULT 0"); } catch (e) {}
+    for (const c of ["admin INTEGER DEFAULT 0", "claim_given INTEGER DEFAULT 0"]) {
+      try { this.sql.exec("ALTER TABLE players ADD COLUMN " + c); } catch (e) {}
+    }
   }
 
   // ---------- 管理员（服务器 OP 自动成为网页管理员） ----------
+  findPlayer(who) {
+    return this.one("SELECT * FROM players WHERE uuid = ? OR lower(name) = lower(?)", who || "", who || "");
+  }
+  // 把玩家改到指定等级。rewards=true 时往上走会发升级奖励（金币、物品、领地格、飞行券）
+  moveLevel(uuid, target, rewards) {
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
+    target = Math.max(0, Math.min(DATA.ranks.length - 1, target));
+    if (target > p.level && rewards) {
+      this.run("UPDATE players SET focus_sec = max(focus_sec, ?) WHERE uuid = ?", DATA.ranks[target].hours * 3600, uuid);
+      this.checkLevel(uuid);
+      return;
+    }
+    if (target < p.level) {
+      // 退回这些等级发过的领地格
+      let refund = 0;
+      for (let lv = target + 1; lv <= p.level; lv++) refund += DATA.ranks[lv].claim || 0;
+      refund = Math.min(refund, p.claim_given || 0);
+      if (refund > 0) {
+        this.run("UPDATE players SET claim_given = claim_given - ? WHERE uuid = ?", refund, uuid);
+        this.event(uuid, "claim", { amount: -refund });
+      }
+    }
+    if (target !== p.level) {
+      this.run("UPDATE players SET level = ? WHERE uuid = ?", target, uuid);
+      this.event(uuid, "setlevel", { level: target, group: DATA.ranks[target].group, name: DATA.ranks[target].name });
+    }
+  }
+
+  // ---------- 管理员（服务器 OP 和 admins.txt 里的人） ----------
   findPlayer(who) {
     return this.one("SELECT * FROM players WHERE uuid = ? OR lower(name) = lower(?)", who || "", who || "");
   }
@@ -72,27 +103,57 @@ export class Hub extends DurableObject {
     }
     const t = this.findPlayer(b.target);
     if (!t) return { error: "找不到这个玩家（要先进过一次服务器）" };
-    const n = Math.trunc(+b.amount);
-    if (!Number.isFinite(n) || n === 0) return { error: "数量要是非零整数" };
-    const who = by ? `管理员 ${by} ` : "管理员";
-    if (b.action === "coins") {
-      const d = Math.max(n, -t.coins);
-      this.coins(t.uuid, d, `${who}调整`);
-    } else if (b.action === "hours") {
-      const sec = Math.max(n * 3600, -t.focus_sec);
-      this.run("UPDATE players SET focus_sec = focus_sec + ? WHERE uuid = ?", sec, t.uuid);
-      this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", t.uuid, 0, `${who}调整专注 ${n > 0 ? "+" : ""}${n} 小时`, Date.now());
-      const now = this.one("SELECT focus_sec, level FROM players WHERE uuid = ?", t.uuid);
-      const lv = levelFor(now.focus_sec / 3600);
-      if (lv < now.level) {
-        this.run("UPDATE players SET level = ? WHERE uuid = ?", lv, t.uuid);
-        this.event(t.uuid, "setlevel", { level: lv, group: DATA.ranks[lv].group, name: DATA.ranks[lv].name });
-      } else this.checkLevel(t.uuid);
-    } else if (b.action === "fly_claim" || b.action === "fly_global") {
-      this.run(`UPDATE players SET ${b.action} = max(0, ${b.action} + ?) WHERE uuid = ?`, n, t.uuid);
-    } else if (b.action === "orders") {
-      this.run("UPDATE daily SET orders = 0 WHERE uuid = ? AND day = ?", t.uuid, day());
-    } else return { error: "未知操作" };
+    const who = by ? `管理员 ${by}` : "管理员";
+    const mode = b.mode === "set" ? "set" : "add";
+    const n = Number(b.amount);
+    const needNum = !["reset", "orders"].includes(b.action);
+    if (needNum && (!Number.isFinite(n) || Math.abs(n) > 1e9)) return { error: "数量不对" };
+    const note = (what) => this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", t.uuid, 0, `${who}：${what}`, Date.now());
+    const rewards = !!b.rewards;
+    switch (b.action) {
+      case "coins": {
+        const target = Math.max(0, Math.round(mode === "set" ? n : t.coins + n));
+        if (target !== t.coins) this.coins(t.uuid, target - t.coins, `${who}调整金币`);
+        break;
+      }
+      case "hours": {
+        const sec = Math.max(0, Math.round((mode === "set" ? n : t.focus_sec / 3600 + n) * 3600));
+        this.run("UPDATE players SET focus_sec = ? WHERE uuid = ?", sec, t.uuid);
+        note(`专注时长改为 ${(sec / 3600).toFixed(2)} 小时`);
+        this.moveLevel(t.uuid, levelFor(sec / 3600), rewards);
+        break;
+      }
+      case "level": {
+        const lv = Math.max(0, Math.min(DATA.ranks.length - 1, Math.round(mode === "set" ? n : t.level + n)));
+        // 专注时长跟着等级走：设成该等级的门槛
+        this.run("UPDATE players SET focus_sec = ? WHERE uuid = ?", DATA.ranks[lv].hours * 3600, t.uuid);
+        note(`等级改为 Lv.${lv}${rewards && lv > t.level ? "（发奖励）" : ""}`);
+        this.moveLevel(t.uuid, lv, rewards);
+        break;
+      }
+      case "fly_claim":
+      case "fly_global": {
+        const target = Math.max(0, Math.round(mode === "set" ? n : t[b.action] + n));
+        this.run(`UPDATE players SET ${b.action} = ? WHERE uuid = ?`, target, t.uuid);
+        note(`${b.action === "fly_claim" ? "领地" : "全图"}飞行券改为 ${target} 张`);
+        break;
+      }
+      case "orders":
+        this.run("UPDATE daily SET orders = 0 WHERE uuid = ? AND day = ?", t.uuid, day());
+        note("清零今日下单次数");
+        break;
+      case "reset":
+        this.moveLevel(t.uuid, 0, false);
+        if (t.coins) this.coins(t.uuid, -t.coins, `${who}重置`);
+        this.run("UPDATE players SET focus_sec = 0, streak = 0, last_day = '', fly_claim = 0, fly_global = 0 WHERE uuid = ?", t.uuid);
+        this.run("UPDATE focus SET status = 'cancelled' WHERE uuid = ? AND status = 'running'", t.uuid);
+        this.run("DELETE FROM daily WHERE uuid = ?", t.uuid);
+        if (t.title) this.setTitle(t.uuid, "", true);
+        note("重置全部数据");
+        break;
+      default:
+        return { error: "未知操作" };
+    }
     const p = this.profile(t.uuid);
     return { ok: true, player: { name: p.name, coins: p.coins, hours: p.hours, level: p.level, rank: p.rank.name, fly_claim: p.fly_claim, fly_global: p.fly_global } };
   }
@@ -177,7 +238,7 @@ export class Hub extends DurableObject {
     for (let lv = p.level + 1; lv <= target; lv++) {
       const r = DATA.ranks[lv];
       this.coins(uuid, r.coins, `晋升 ${r.name}`);
-      this.run("UPDATE players SET fly_claim = fly_claim + ?, fly_global = fly_global + ? WHERE uuid = ?", r.fly_claim || 0, r.fly_global || 0, uuid);
+      this.run("UPDATE players SET fly_claim = fly_claim + ?, fly_global = fly_global + ?, claim_given = claim_given + ? WHERE uuid = ?", r.fly_claim || 0, r.fly_global || 0, r.claim || 0, uuid);
       this.event(uuid, "levelup", { level: lv, group: r.group, name: r.name, realm: r.realm, color: r.color, coins: r.coins, claim: r.claim || 0, items: r.items || [], reward: r.reward });
       ups.push({ level: lv, name: r.name, reward: r.reward, coins: r.coins });
     }
@@ -191,7 +252,7 @@ export class Hub extends DurableObject {
     const it = DATA.shop.find((s) => s.key === itemKey);
     if (!it) return { error: "没有这件商品" };
     const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
-    if (p.level < it.min_level) return { error: `需要境界「${DATA.ranks[it.min_level].name}」` };
+    if (p.level < it.min_level) return { error: `需要 Lv.${it.min_level}` };
     const pk = perks(p.level);
     const d = day();
     const today = this.one("SELECT orders FROM daily WHERE uuid = ? AND day = ?", uuid, d);
@@ -214,11 +275,12 @@ export class Hub extends DurableObject {
     this.event(uuid, "fly", { kind: kind === "global" ? "global" : "claim", hours: 1 });
     return { ok: true };
   }
-  setTitle(uuid, text) {
+  setTitle(uuid, text, force) {
     const p = this.one("SELECT level FROM players WHERE uuid = ?", uuid);
     const need = DATA.ranks.find((r) => r.reward.includes("自定义称号"));
-    if (!need || p.level < need.level) return { error: "境界不够" };
-    text = String(text || "").replace(/[&§<>]/g, "").trim().slice(0, 8);
+    if (!force && (!need || p.level < need.level)) return { error: "等级不够" };
+    // 只留文字：去掉颜色符号、引号、反斜杠等，免得被拼进服务器命令
+    text = String(text || "").replace(/[^\p{L}\p{N} _\-·]/gu, "").trim().slice(0, 8);
     this.run("UPDATE players SET title = ? WHERE uuid = ?", text, uuid);
     this.event(uuid, "title", { text });
     return { ok: true };
@@ -292,7 +354,8 @@ export class Hub extends DurableObject {
       this.ensurePlayer(uuid, body.name);
       if (path === "/api/server/login") {
         const code = rand(20);
-        this.run("INSERT INTO codes VALUES(?,?,?)", code, uuid, Date.now() + 10 * 60000);
+        this.run("DELETE FROM codes WHERE uuid = ?", uuid);
+        this.run("INSERT INTO codes VALUES(?,?,?)", code, uuid, Date.now() + 5 * 60000);
         return json({ ok: true, code });
       }
       if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
@@ -325,10 +388,16 @@ export class Hub extends DurableObject {
       const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
       const st = m ? JSON.parse(m.v) : null;
       return json({ registered: !!this.one("SELECT v FROM meta WHERE k = 'server_key'"), last_sync: st && st.t, ago_sec: st ? Math.round((Date.now() - st.t) / 1000) : null,
-        online: st ? st.online.map((n) => n.replace("*", "")) : [], admins: this.all("SELECT name FROM players WHERE admin = 1").map((r) => r.name),
-        players: this.all("SELECT name FROM players").map((r) => r.name), plugin: st && st.v });
+        online: st ? st.online.length : 0, plugin: st && st.v });
     }
 
+    // 防跨站：会改数据的接口只接受本站发出的 POST + JSON
+    if (path !== "/api/me" && path !== "/api/history") {
+      if (req.method !== "POST") return json({ error: "请用 POST" }, 405);
+      const origin = req.headers.get("origin");
+      if (origin && origin !== url.origin) return json({ error: "来源不对" }, 403);
+      if (!(req.headers.get("content-type") || "").includes("application/json")) return json({ error: "格式不对" }, 415);
+    }
     const token = (req.headers.get("cookie") || "").match(/(?:^|;\s*)jh=([^;]+)/)?.[1] || "";
     const s = token && this.one("SELECT * FROM sessions WHERE token = ? AND expires > ?", token, Date.now());
     if (!s) return json({ error: "未登录" }, 401);
@@ -381,7 +450,12 @@ export default {
     }
     if (url.pathname.startsWith("/api/") || url.pathname === "/login") {
       const hub = env.HUB.get(env.HUB.idFromName("main"));
-      return hub.fetch(req);
+      try {
+        return await hub.fetch(req);
+      } catch (e) {
+        console.error(e);
+        return json({ error: "服务器出错了：" + String(e && e.message || e).slice(0, 200) }, 500);
+      }
     }
     return new Response("not found", { status: 404 });
   },

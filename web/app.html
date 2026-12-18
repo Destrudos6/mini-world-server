@@ -74,6 +74,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .days{display:flex;gap:3px;align-items:flex-end;height:48px;margin-bottom:14px}
 .days i{flex:1;background:var(--fg);opacity:.75;border-radius:2px;min-height:2px}
 .empty{color:var(--dim);font-size:14px;padding:16px 0}
+.arow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}.arow .al{width:84px;font-size:14px}.arow input[type=number]{width:110px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}.ck{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:4px}
 .adm{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .adm input,.adm select{flex:1 1 130px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-width:0}
 /* 登录前 */
@@ -203,26 +204,41 @@ async function renderPage() {
   } else if (page === "levels") {
     el.innerHTML = `<p class="note" style="margin-bottom:6px">每升一级另送 等级×20 金币</p><div class="list">${CFG.ranks.slice(1).map((r) => `<div class="row ${r.level === ME.level ? "cur" : ""} ${r.level < ME.level ? "got" : ""}"><span class="i">${r.level}</span><span>${esc(r.name)}</span><span class="d">${r.hours} 小时</span><span class="grow" style="text-align:right">${esc(r.reward)}</span></div>`).join("")}</div>`;
   } else if (page === "admin") {
-    el.innerHTML = `<div class="adm">
-      <input id="a_who" list="a_names" placeholder="玩家" value="${esc(ME.name)}"><datalist id="a_names"></datalist>
-      <select id="a_act"><option value="coins">金币</option><option value="hours">专注小时（自动升降级）</option><option value="fly_claim">领地飞行券</option><option value="fly_global">全图飞行券</option><option value="orders">清零今日下单次数</option></select>
-      <input id="a_amt" type="number" value="1000" placeholder="数量，负数为扣">
-      <button class="btn sm" onclick="adminDo()">执行</button></div><div class="list" id="a_list"></div>`;
-    const r = await api("/api/admin", { action: "list" }); if (r.error) return toast(r.error);
-    $("#a_names").innerHTML = r.players.map((p) => `<option value="${esc(p.name)}">`).join("");
-    $("#a_list").innerHTML = r.players.map((p) => `<div class="row"><span class="grow">${esc(p.name)}</span><span class="d">Lv.${p.level} · ${p.hours} 小时 · 券 ${p.fly_claim}/${p.fly_global}</span><span>${p.coins} 金币</span></div>`).join("");
+    const r = await api("/api/admin", { action: "list" }); if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
+    ADM = r.players;
+    if (!ADM.find((p) => p.name === admWho)) admWho = ADM.find((p) => p.name === ME.name) ? ME.name : ADM[0]?.name;
+    drawAdmin();
   }
+}
+
+let ADM = [], admWho = null;
+function drawAdmin() {
+  const t = ADM.find((p) => p.name === admWho);
+  const line = (label, act, val, extra = "") => `<div class="arow"><span class="al">${label}</span><input id="v_${act}" type="number" value="${val}">
+    <button class="btn sm" onclick="adm('${act}','set')">设为</button>${extra}</div>`;
+  $("#page").innerHTML = !t ? `<div class="empty">还没有玩家</div>` : `
+    <div class="adm"><select id="a_who" onchange="admWho=this.value;drawAdmin()">${ADM.map((p) => `<option ${p.name === admWho ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
+    <p class="note" style="margin-bottom:10px">${esc(t.name)}：Lv.${t.level} · ${t.hours} 小时 · ${t.coins} 金币 · 飞行券 ${t.fly_claim}/${t.fly_global}</p>
+    ${line("等级", "level", t.level, `<label class="ck"><input type="checkbox" id="rw"> 往上调时发升级奖励</label>`)}
+    <div class="arow"><span class="al"></span><span class="note">快捷：</span><button class="btn sm line" onclick="admLv(0)">Lv.0</button><button class="btn sm line" onclick="admLv(${CFG.ranks.length - 1})">满级</button><button class="btn sm line" onclick="admLv(${t.level - 1})">−1</button><button class="btn sm line" onclick="admLv(${t.level + 1})">+1</button></div>
+    ${line("专注小时", "hours", t.hours)}
+    ${line("金币", "coins", t.coins)}
+    ${line("领地飞行券", "fly_claim", t.fly_claim)}
+    ${line("全图飞行券", "fly_global", t.fly_global)}
+    <div class="arow"><span class="al"></span><button class="btn sm line" onclick="adm('orders')">清零今日下单次数</button><button class="btn sm line" style="color:var(--bad)" onclick="if(confirm('把 ${esc(t.name)} 的等级、金币、时长、飞行券全部清零？'))adm('reset')">重置这个玩家</button></div>
+    <p class="note" style="margin-top:14px">往下调等级会收回对应的领地格；已经发出去的金币和物品不收回。每次调整都会记进对方的记录。</p>`;
+}
+function admLv(lv) { $("#v_level").value = Math.max(0, Math.min(CFG.ranks.length - 1, lv)); adm("level", "set"); }
+async function adm(action, mode) {
+  const v = $("#v_" + action);
+  const r = await api("/api/admin", { action, mode, target: admWho, amount: v ? +v.value : 0, rewards: !!$("#rw")?.checked });
+  if (r.error) return toast(r.error);
+  toast(`${r.player.name}：Lv.${r.player.level} · ${r.player.hours} 小时 · ${r.player.coins} 金币`);
+  const keep = page; await load(); page = keep;
 }
 
 function setPreset(m) { preset = m; render(); }
 function setCat(c) { cat = c; renderPage(); }
-async function adminDo() {
-  const action = $("#a_act").value;
-  const r = await api("/api/admin", { action, target: $("#a_who").value.trim(), amount: action === "orders" ? 1 : +$("#a_amt").value });
-  if (r.error) return toast(r.error);
-  toast(`${r.player.name}：${r.player.coins} 金币 · ${r.player.hours} 小时 · Lv.${r.player.level}`);
-  await load();
-}
 async function startFocus() {
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   const r = await api("/api/focus/start", { minutes: preset, label: $("#lbl")?.value || "" });

@@ -113,19 +113,23 @@ final class ShopDialogs {
 
     void openAdmin(Player p) {
         List<io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry> opts = List.of(
-                io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("coins", Component.text("金币"), true),
+                io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("level", Component.text("等级（设为）"), true),
+                io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("coins", Component.text("金币"), false),
                 io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("hours", Component.text("专注小时（自动升降级）"), false),
                 io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("fly_claim", Component.text("领地飞行券"), false),
                 io.papermc.paper.registry.data.dialog.input.SingleOptionDialogInput.OptionEntry.create("fly_global", Component.text("全图飞行券"), false));
-        p.showDialog(dialog(Component.text("管理员"), List.of(DialogBody.plainMessage(Component.text("数量填负数就是扣除；调整会记进对方的记录", NamedTextColor.GRAY), 300)),
+        p.showDialog(dialog(Component.text("管理员"), List.of(DialogBody.plainMessage(Component.text("等级是直接设为；其他填负数就是扣除。网页上的管理页更方便", NamedTextColor.GRAY), 300)),
                 List.of(
                         DialogInput.text("who", Component.text("玩家")).initial(p.getName()).width(220).build(),
                         DialogInput.singleOption("act", Component.text("调整"), opts).width(220).build(),
-                        DialogInput.text("amt", Component.text("数量")).initial("1000").width(220).build()),
+                        DialogInput.text("amt", Component.text("数量")).initial("1000").width(220).build(),
+                        DialogInput.bool("rw", Component.text("往上调等级时发奖励")).initial(false).build()),
                 DialogType.confirmation(
                         button("执行", null, 120, (v, a) -> {
                             String who = v.getText("who"), act = v.getText("act"), amt = v.getText("amt");
-                            p.performCommand("jh admin " + act + " " + (who == null ? p.getName() : who.trim()) + " " + (amt == null ? "0" : amt.trim()));
+                            Boolean rw = v.getBoolean("rw");
+                            p.performCommand("jh admin " + act + " " + (who == null ? p.getName() : who.trim()) + " " + (amt == null ? "0" : amt.trim())
+                                    + (Boolean.TRUE.equals(rw) ? " reward" : ""));
                             Bukkit.getScheduler().runTaskLater(plugin, () -> openAdmin(p), 30L);
                         }),
                         button("返回", null, 120, (v, a) -> openMenu(p)))));

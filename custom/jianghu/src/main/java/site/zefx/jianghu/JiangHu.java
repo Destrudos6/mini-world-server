@@ -217,6 +217,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (p != null) msg(p, "&7管理员把你的等级调整为「" + d.get("name").getAsString() + "」");
                 return true;
             }
+            case "claim" -> {
+                if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return true;
+                String name = p != null ? p.getName() : Bukkit.getOfflinePlayer(uuid).getName();
+                if (name == null) return true;
+                cmd("adjustbonusclaimblocks " + name + " " + d.get("amount").getAsInt());
+                return true;
+            }
             case "fly" -> {
                 if (p == null) return false;
                 boolean global = "global".equals(d.get("kind").getAsString());
@@ -537,10 +544,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     msg(p, "&e/jh admin coins <玩家> <数量> &7加减金币（负数为扣）");
                     msg(p, "&e/jh admin hours <玩家> <小时> &7加减专注时长，会自动升降级");
                     msg(p, "&e/jh admin fly_claim|fly_global <玩家> <张数> &7加减飞行券");
+                    msg(p, "&e/jh admin level <玩家> <等级> [reward] &7直接设等级，加 reward 往上调时发奖励");
+                    msg(p, "&e/jh admin reset <玩家> 0 &7清零这个玩家");
                     msg(p, "&7网页上也有管理员面板（OP 登录后在页面最下面）");
                     return true;
                 }
-                api.post("/api/server/admin", Map.of("by", p.getName(), "action", args[1], "target", args[2], "amount", args[3]))
+                String act = args[1].toLowerCase(Locale.ROOT);
+                api.post("/api/server/admin", Map.of("by", p.getName(), "action", act, "target", args[2], "amount", args[3],
+                                "mode", act.equals("level") || (args.length > 4 && args[4].equals("set")) ? "set" : "add", "rewards", args.length > 4 && args[4].equals("reward")))
                         .thenAccept(r -> {
                             if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
                             else {
@@ -559,7 +570,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
         if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "focus", "fly", "trail", "title", "admin") : List.of("help", "info", "focus", "fly", "trail", "title");
-        if (args.length == 2 && args[0].equals("admin")) return List.of("coins", "hours", "fly_claim", "fly_global");
+        if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         if (args.length == 2 && args[0].equals("focus")) return List.of("25", "45", "60", "stop");

@@ -250,7 +250,23 @@ final class WebGui implements Listener {
                 plugin.run(p, act.substring(5).replace('+', ' '));
                 say(p, "已执行，结果看聊天栏", true);
             }
-            case "buy" -> buy(p, a[1], Integer.parseInt(a[2]));
+            case "buy" -> buy(p, act.substring(4, act.lastIndexOf(':')), Integer.parseInt(act.substring(act.lastIndexOf(':') + 1)));
+            case "shopcat" -> {
+                shopQuery.remove(p.getUniqueId());
+                shopPos.put(p.getUniqueId(), new int[]{Integer.parseInt(a[1]), 0});
+                writeAll(p, true);
+                open(p, "shop");
+            }
+            case "shoppg" -> {
+                int[] pos = shopPos.getOrDefault(p.getUniqueId(), new int[]{0, 0});
+                shopPos.put(p.getUniqueId(), new int[]{pos[0], Integer.parseInt(a[1])});
+                writeAll(p, true);
+                open(p, "shop");
+            }
+            case "search" -> {
+                close(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openSearch(p, shopQuery.getOrDefault(p.getUniqueId(), "")), 2L);
+            }
             case "fly" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> p.performCommand("jh fly " + (a[1].equals("global") ? "全图" : "领地")), 2L);
@@ -301,11 +317,12 @@ final class WebGui implements Listener {
     /** 需要二次确认的操作，返回提示文字；不需要返回 null */
     private String sensitive(Player p, String act) {
         if (act.startsWith("buy:")) {
-            String[] a = act.split(":");
+            String key = act.substring(4, act.lastIndexOf(':'));
+            int n = Integer.parseInt(act.substring(act.lastIndexOf(':') + 1));
             for (JsonElement el : plugin.shop) {
                 JsonObject it = el.getAsJsonObject();
-                if (it.get("key").getAsString().equals(a[1]))
-                    return "花约 " + Math.round(it.get("price").getAsDouble() * Integer.parseInt(a[2])) + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * Integer.parseInt(a[2]);
+                if (it.get("key").getAsString().equals(key))
+                    return "花约 " + Math.round(it.get("price").getAsDouble() * n) + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * n;
             }
             return "购买";
         }
@@ -415,7 +432,7 @@ final class WebGui implements Listener {
         } else s.append("<small>正在和网页同步…</small>");
         s.append("</div><div class=\"coins\">").append(c == null ? "?" : c.get("coins").getAsInt()).append("<small>金币</small></div></div>");
         s.append("<div class=\"nav\">");
-        List<String[]> tabs = new ArrayList<>(List.of(new String[]{"menu", "菜单"}, new String[]{"shop-0-0", "商店"}, new String[]{"levels-" + levelPage(p), "等级"},
+        List<String[]> tabs = new ArrayList<>(List.of(new String[]{"menu", "菜单"}, new String[]{"shop", "商店"}, new String[]{"levels-" + levelPage(p), "等级"},
                 new String[]{"claims", "领地"}, new String[]{"homes", "家"}, new String[]{"players", "玩家"}));
         if (p.hasPermission("jianghu.admin")) tabs.add(new String[]{"admin", "管理"});
         for (String[] t : tabs) {
@@ -466,26 +483,58 @@ final class WebGui implements Listener {
 
     private static final int SHOP_PER = 20;
 
-    private String shop(Player p, int idx, int pg, List<String> cats) {
+    /** 每个玩家当前看的商店分类 / 页码 / 搜索词（只写当前这一页，商品多了也不卡） */
+    private final Map<UUID, int[]> shopPos = new HashMap<>();
+    private final Map<UUID, String> shopQuery = new HashMap<>();
+
+    void shopSearch(Player p, String q) {
+        q = q == null ? "" : q.trim();
+        if (q.isEmpty()) shopQuery.remove(p.getUniqueId());
+        else shopQuery.put(p.getUniqueId(), q);
+        shopPos.put(p.getUniqueId(), new int[]{shopPos.getOrDefault(p.getUniqueId(), new int[]{0, 0})[0], 0});
+        writeAll(p, true);
+        open(p, "shop");
+    }
+
+    private List<JsonObject> searchItems(String q) {
+        String k = q.toLowerCase(java.util.Locale.ROOT);
+        List<JsonObject> out = new ArrayList<>();
+        for (JsonElement e : plugin.shop) {
+            JsonObject it = e.getAsJsonObject();
+            if (it.get("name").getAsString().toLowerCase(java.util.Locale.ROOT).contains(k) || it.get("key").getAsString().contains(k.replace(' ', '_')))
+                out.add(it);
+        }
+        return out;
+    }
+
+    private String shop(Player p, List<String> cats) {
+        int[] pos = shopPos.getOrDefault(p.getUniqueId(), new int[]{0, 0});
+        int idx = Math.max(0, Math.min(cats.size() - 1, pos[0]));
+        String q = shopQuery.get(p.getUniqueId());
         JsonObject c = plugin.cache.get(p.getUniqueId());
         int level = c == null ? 0 : c.get("level").getAsInt();
         double d = c == null ? 1 : c.get("discount").getAsDouble();
-        List<JsonObject> all = plugin.itemsOf(cats.get(idx));
+        List<JsonObject> all = q != null ? searchItems(q) : cats.isEmpty() ? List.of() : plugin.itemsOf(cats.get(idx));
         int pages = Math.max(1, (all.size() + SHOP_PER - 1) / SHOP_PER);
+        int pg = Math.max(0, Math.min(pages - 1, pos[1]));
         StringBuilder s = new StringBuilder(head("商店")).append(top(p, "shop")).append("<div class=\"body\">");
         s.append("<div class=\"cats\">");
-        for (int i = 0; i < cats.size(); i++)
-            s.append("<a href=\"shop-").append(i).append("-0.html\" class=\"").append(i == idx ? "on" : "").append("\">").append(esc(cats.get(i))).append("</a>");
+        s.append("<a class=\"").append(q != null ? "on" : "").append("\" data-event=\"jh\" data-do=\"search\">搜索</a>");
+        if (q != null) s.append("<a data-event=\"jh\" data-do=\"shopcat:").append(idx).append("\">「").append(esc(q)).append("」✕</a>");
+        else for (int i = 0; i < cats.size(); i++)
+            s.append("<a data-event=\"jh\" data-do=\"shopcat:").append(i).append("\" class=\"").append(i == idx ? "on" : "").append("\">").append(esc(cats.get(i))).append("</a>");
         s.append("<span class=\"hint\">");
-        if (c != null)
+        if (q != null) s.append("找到 ").append(all.size()).append(" 件");
+        else if (c != null)
             s.append(d < 1 ? "享 " + Math.round(d * 100) / 10.0 + " 折 · " : "").append("今天下单 ").append(c.get("orders").getAsInt()).append("/").append(c.get("limit").getAsInt());
         s.append("</span>");
         if (pages > 1) {
-            s.append(pg > 0 ? "<a class=\"pg\" href=\"shop-" + idx + "-" + (pg - 1) + ".html\">‹</a>" : "<span class=\"pg off\">‹</span>");
+            s.append(pg > 0 ? "<a class=\"pg\" data-event=\"jh\" data-do=\"shoppg:" + (pg - 1) + "\">‹</a>" : "<span class=\"pg off\">‹</span>");
             s.append("<span class=\"pgn\">").append(pg + 1).append("/").append(pages).append("</span>");
-            s.append(pg < pages - 1 ? "<a class=\"pg\" href=\"shop-" + idx + "-" + (pg + 1) + ".html\">›</a>" : "<span class=\"pg off\">›</span>");
+            s.append(pg < pages - 1 ? "<a class=\"pg\" data-event=\"jh\" data-do=\"shoppg:" + (pg + 1) + "\">›</a>" : "<span class=\"pg off\">›</span>");
         }
         s.append("</div><div class=\"items\">");
+        if (all.isEmpty()) s.append("<div class=\"row\"><small>没找到，换个词试试（比如「钻石」「附魔书」「锋利」）</small></div>");
         for (JsonObject it : all.subList(pg * SHOP_PER, Math.min(all.size(), (pg + 1) * SHOP_PER))) {
             int min = it.get("min_level").getAsInt();
             int price = Math.max(1, (int) Math.round(it.get("price").getAsInt() * d));
@@ -706,10 +755,7 @@ final class WebGui implements Listener {
         List<String> cats = new ArrayList<>(plugin.categories());
         Map<String, String> pages = new LinkedHashMap<>();
         pages.put("menu", menu(p));
-        for (int i = 0; i < cats.size(); i++) {
-            int n = Math.max(1, (plugin.itemsOf(cats.get(i)).size() + SHOP_PER - 1) / SHOP_PER);
-            for (int j = 0; j < n; j++) pages.put("shop-" + i + "-" + j, shop(p, i, j, cats));
-        }
+        pages.put("shop", shop(p, cats));
         for (int i = 0; i < Math.max(1, (plugin.ranks.size() - 1 + LV_PER - 1) / LV_PER); i++) pages.put("levels-" + i, levels(p, i));
         pages.put("players", players(p));
         pages.put("claims", claims(p));

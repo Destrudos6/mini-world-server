@@ -290,7 +290,7 @@ export class Hub extends DurableObject {
       ON CONFLICT(uuid,day) DO UPDATE SET orders = orders + 1`, uuid, d);
     if (it.id === "ticket:fly_claim") this.run("UPDATE players SET fly_claim = fly_claim + ? WHERE uuid = ?", count, uuid);
     else if (it.id === "ticket:fly_global") this.run("UPDATE players SET fly_global = fly_global + ? WHERE uuid = ?", count, uuid);
-    else this.event(uuid, "give", { item: it.id, amount: it.amount * count, name: it.name });
+    else this.event(uuid, "give", { item: it.key.startsWith("book:") ? it.key : it.id, amount: it.amount * count, name: it.name });
     return { ok: true, price, coins: p.coins - price };
   }
   useTicket(uuid, kind) {

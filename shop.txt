@@ -3,7 +3,8 @@
 # 定价参考：一个 25 分钟番茄 = 10 金币 ≈ 一组原木 / 两组圆石
 # 物品ID 用游戏里的英文 ID（F3+H 可在物品提示里看到）
 # 特权券：ticket:fly_claim（领地飞行 1 小时）、ticket:fly_global（全图飞行 1 小时）
-# 不卖：鞘翅、下界合金、不死图腾、信标、下界之星、潜影盒、三叉戟、附魔书——这些留给游戏本身
+# 不卖：龙蛋、龙头、鞘翅、下界合金、不死图腾、信标、下界之星、潜影盒、三叉戟、重锤等 Boss / 稀有战利品，以及创造模式专用方块
+# 标记行以下由 scripts/gen_shop.py 按合成配方自动定价生成（含全部附魔书）
 
 特权券|ticket:fly_claim|1|30|5|领地飞行券（1 小时）
 特权券|ticket:fly_global|1|80|13|全图飞行券（1 小时）
@@ -143,3 +144,1335 @@
 染料|green_dye|32|5
 染料|blue_dye|32|5
 染料|black_dye|32|5
+
+# ---- 以下由 scripts/gen_shop.py 自动生成，别手改（要改价格就挪到上面手写区） ----
+建材|acacia_slab|64|1
+建材|birch_slab|64|1
+建材|cherry_slab|64|1
+建材|dark_oak_slab|64|1
+建材|jungle_slab|64|1
+建材|mangrove_slab|64|1
+建材|oak_slab|64|1
+建材|pale_oak_slab|64|1
+建材|spruce_slab|64|1
+建材|acacia_planks|64|3
+建材|andesite_slab|64|3
+建材|birch_planks|64|3
+建材|cherry_planks|64|3
+建材|cobbled_deepslate_slab|64|3
+建材|cobblestone_slab|64|3
+建材|dark_oak_planks|64|3
+建材|deepslate_brick_slab|64|3
+建材|deepslate_tile_slab|64|3
+建材|diorite_slab|64|3
+建材|glass_pane|64|3
+建材|granite_slab|64|3
+建材|jungle_planks|64|3
+建材|mangrove_planks|64|3
+建材|oak_planks|64|3
+建材|pale_oak_planks|64|3
+建材|polished_andesite_slab|64|3
+建材|polished_deepslate_slab|64|3
+建材|polished_diorite_slab|64|3
+建材|polished_granite_slab|64|3
+建材|scaffolding|64|3
+建材|snow|64|3
+建材|spruce_planks|64|3
+建材|acacia_stairs|64|4
+建材|birch_stairs|64|4
+建材|cherry_stairs|64|4
+建材|coarse_dirt|64|4
+建材|dark_oak_stairs|64|4
+建材|jungle_stairs|64|4
+建材|ladder|64|4
+建材|mangrove_stairs|64|4
+建材|mossy_cobblestone_slab|64|4
+建材|oak_stairs|64|4
+建材|pale_oak_stairs|64|4
+建材|polished_tuff_slab|64|4
+建材|spruce_stairs|64|4
+建材|stone_brick_slab|64|4
+建材|stone_slab|64|4
+建材|tuff_brick_slab|64|4
+建材|tuff_slab|64|4
+建材|acacia_fence|64|5
+建材|bamboo_mosaic_slab|64|5
+建材|bamboo_slab|64|5
+建材|birch_fence|64|5
+建材|black_concrete_slab|64|5
+建材|blue_concrete_slab|64|5
+建材|brown_concrete_slab|64|5
+建材|cherry_fence|64|5
+建材|cobblestone_stairs|64|5
+建材|cobblestone_wall|64|5
+建材|cyan_concrete_slab|64|5
+建材|dark_oak_fence|64|5
+建材|gray_concrete_slab|64|5
+建材|green_concrete_slab|64|5
+建材|jungle_fence|64|5
+建材|light_blue_concrete_slab|64|5
+建材|light_gray_concrete_slab|64|5
+建材|lime_concrete_slab|64|5
+建材|magenta_concrete_slab|64|5
+建材|mangrove_fence|64|5
+建材|mossy_stone_brick_slab|64|5
+建材|mud|64|5
+建材|oak_fence|64|5
+建材|orange_concrete_slab|64|5
+建材|pale_oak_fence|64|5
+建材|pink_concrete_slab|64|5
+建材|purple_concrete_slab|64|5
+建材|red_concrete_slab|64|5
+建材|spruce_fence|64|5
+建材|white_concrete_slab|64|5
+建材|yellow_concrete_slab|64|5
+建材|acacia_door|64|6
+建材|andesite_stairs|64|6
+建材|andesite_wall|64|6
+建材|birch_door|64|6
+建材|cherry_door|64|6
+建材|chiseled_deepslate|64|6
+建材|cobbled_deepslate_stairs|64|6
+建材|cobbled_deepslate_wall|64|6
+建材|dark_oak_door|64|6
+建材|deepslate_brick_stairs|64|6
+建材|deepslate_brick_wall|64|6
+建材|deepslate_bricks|64|6
+建材|deepslate_tile_stairs|64|6
+建材|deepslate_tile_wall|64|6
+建材|deepslate_tiles|64|6
+建材|diorite_stairs|64|6
+建材|diorite_wall|64|6
+建材|granite_stairs|64|6
+建材|granite_wall|64|6
+建材|jungle_door|64|6
+建材|mangrove_door|64|6
+建材|mud_brick_slab|64|6
+建材|oak_door|64|6
+建材|pale_oak_door|64|6
+建材|polished_andesite|64|6
+建材|polished_andesite_stairs|64|6
+建材|polished_deepslate|64|6
+建材|polished_deepslate_stairs|64|6
+建材|polished_deepslate_wall|64|6
+建材|polished_diorite|64|6
+建材|polished_diorite_stairs|64|6
+建材|polished_granite|64|6
+建材|polished_granite_stairs|64|6
+建材|rooted_dirt|64|6
+建材|smooth_stone_slab|64|6
+建材|spruce_door|64|6
+建材|brick|64|7
+建材|chiseled_stone_bricks|64|7
+建材|stone_brick_stairs|64|7
+建材|stone_brick_wall|64|7
+建材|stone_stairs|64|7
+建材|white_wool_slab|64|7
+建材|black_wool_slab|64|8
+建材|blue_wool_slab|64|8
+建材|brown_wool_slab|64|8
+建材|chiseled_tuff|64|8
+建材|chiseled_tuff_bricks|64|8
+建材|copper_bars|64|8
+建材|cut_sandstone_slab|64|8
+建材|cyan_wool_slab|64|8
+建材|glass_bottle|64|8
+建材|gray_wool_slab|64|8
+建材|green_wool_slab|64|8
+建材|light_blue_wool_slab|64|8
+建材|light_gray_wool_slab|64|8
+建材|lime_wool_slab|64|8
+建材|magenta_wool_slab|64|8
+建材|mossy_cobblestone|64|8
+建材|mossy_cobblestone_stairs|64|8
+建材|mossy_cobblestone_wall|64|8
+建材|orange_wool_slab|64|8
+建材|pink_wool_slab|64|8
+建材|polished_basalt|64|8
+建材|polished_tuff|64|8
+建材|polished_tuff_stairs|64|8
+建材|polished_tuff_wall|64|8
+建材|purple_wool_slab|64|8
+建材|red_wool_slab|64|8
+建材|sandstone_slab|64|8
+建材|stone_button|64|8
+建材|tuff_brick_stairs|64|8
+建材|tuff_brick_wall|64|8
+建材|tuff_bricks|64|8
+建材|tuff_stairs|64|8
+建材|tuff_wall|64|8
+建材|yellow_wool_slab|64|8
+建材|acacia_trapdoor|64|9
+建材|bamboo_planks|64|9
+建材|birch_trapdoor|64|9
+建材|cherry_trapdoor|64|9
+建材|dark_oak_trapdoor|64|9
+建材|exposed_copper_bars|64|9
+建材|jungle_trapdoor|64|9
+建材|mangrove_trapdoor|64|9
+建材|oak_trapdoor|64|9
+建材|oxidized_copper_bars|64|9
+建材|pale_oak_trapdoor|64|9
+建材|spruce_trapdoor|64|9
+建材|stone_spear|64|9
+建材|waxed_exposed_copper_bars|64|9
+建材|waxed_oxidized_copper_bars|64|9
+建材|waxed_weathered_copper_bars|64|9
+建材|weathered_copper_bars|64|9
+建材|acacia_log|64|10
+建材|bamboo_mosaic|64|10
+建材|black_concrete_stairs|64|10
+建材|blue_concrete_stairs|64|10
+建材|brown_concrete_stairs|64|10
+建材|cracked_deepslate_bricks|64|10
+建材|cracked_deepslate_tiles|64|10
+建材|cyan_concrete_stairs|64|10
+建材|gray_concrete_stairs|64|10
+建材|green_concrete_stairs|64|10
+建材|jungle_log|64|10
+建材|light_blue_concrete_stairs|64|10
+建材|light_gray_concrete_stairs|64|10
+建材|lime_concrete_stairs|64|10
+建材|magenta_concrete_stairs|64|10
+建材|mangrove_log|64|10
+建材|mossy_stone_brick_stairs|64|10
+建材|mossy_stone_brick_wall|64|10
+建材|mossy_stone_bricks|64|10
+建材|orange_concrete_stairs|64|10
+建材|pale_oak_log|64|10
+建材|pink_concrete_stairs|64|10
+建材|purple_concrete_stairs|64|10
+建材|red_concrete_stairs|64|10
+建材|white_concrete_stairs|64|10
+建材|yellow_concrete_stairs|64|10
+建材|cracked_stone_bricks|64|11
+建材|cut_red_sandstone_slab|64|11
+建材|packed_mud|64|11
+建材|red_sandstone_slab|64|11
+建材|smooth_sandstone_slab|64|11
+建材|stripped_acacia_log|64|11
+建材|stripped_birch_log|64|11
+建材|stripped_cherry_log|64|11
+建材|stripped_dark_oak_log|64|11
+建材|stripped_jungle_log|64|11
+建材|stripped_mangrove_log|64|11
+建材|stripped_oak_log|64|11
+建材|stripped_pale_oak_log|64|11
+建材|stripped_spruce_log|64|11
+建材|acacia_fence_gate|64|12
+建材|bamboo_fence|16|3
+建材|bamboo_stairs|16|3
+建材|birch_fence_gate|64|12
+建材|cherry_fence_gate|64|12
+建材|dark_oak_fence_gate|64|12
+建材|jungle_fence_gate|64|12
+建材|mangrove_fence_gate|64|12
+建材|oak_fence_gate|64|12
+建材|pale_oak_fence_gate|64|12
+建材|smooth_basalt|64|12
+建材|smooth_red_sandstone_slab|16|3
+建材|spruce_fence_gate|64|12
+建材|stripped_crimson_stem|64|12
+建材|stripped_warped_stem|64|12
+建材|mud_brick_stairs|64|13
+建材|mud_brick_wall|64|13
+建材|acacia_wood|16|4
+建材|bamboo_mosaic_stairs|16|4
+建材|birch_wood|16|4
+建材|brick_slab|16|4
+建材|cherry_wood|16|4
+建材|chiseled_sandstone|16|4
+建材|cut_sandstone|16|4
+建材|dark_oak_wood|16|4
+建材|jungle_wood|16|4
+建材|mangrove_wood|16|4
+建材|oak_wood|16|4
+建材|pale_oak_wood|16|4
+建材|red_nether_brick_slab|16|4
+建材|sandstone_stairs|16|4
+建材|sandstone_wall|16|4
+建材|spruce_wood|16|4
+建材|stone_pressure_plate|16|4
+建材|stripped_acacia_wood|16|4
+建材|stripped_bamboo_block|16|4
+建材|stripped_birch_wood|16|4
+建材|stripped_cherry_wood|16|4
+建材|stripped_crimson_hyphae|16|4
+建材|stripped_dark_oak_wood|16|4
+建材|stripped_jungle_wood|16|4
+建材|stripped_mangrove_wood|16|4
+建材|stripped_oak_wood|16|4
+建材|stripped_pale_oak_wood|16|4
+建材|stripped_spruce_wood|16|4
+建材|stripped_warped_hyphae|16|4
+建材|bamboo_door|16|5
+建材|dripstone_block|16|5
+建材|iron_bars|16|5
+建材|smooth_sandstone|16|5
+建材|smooth_sandstone_stairs|16|5
+建材|white_wool_stairs|16|5
+建材|bamboo_fence_gate|16|6
+建材|black_wool_stairs|16|6
+建材|blue_wool_stairs|16|6
+建材|bone_block|16|6
+建材|brown_wool_stairs|16|6
+建材|chiseled_bookshelf|16|6
+建材|chiseled_red_sandstone|16|6
+建材|copper_chain|16|6
+建材|cut_copper_slab|16|6
+建材|cut_red_sandstone|16|6
+建材|cyan_wool_stairs|16|6
+建材|exposed_cut_copper_slab|16|6
+建材|gray_wool_stairs|16|6
+建材|green_wool_stairs|16|6
+建材|light_blue_wool_stairs|16|6
+建材|light_gray_wool_stairs|16|6
+建材|lime_wool_stairs|16|6
+建材|magenta_wool_stairs|16|6
+建材|orange_wool_stairs|16|6
+建材|oxidized_cut_copper_slab|16|6
+建材|pale_moss_block|16|6
+建材|pink_wool_stairs|16|6
+建材|purple_wool_stairs|16|6
+建材|red_sandstone|16|6
+建材|red_sandstone_stairs|16|6
+建材|red_sandstone_wall|16|6
+建材|red_wool_stairs|16|6
+建材|waxed_exposed_cut_copper_slab|16|6
+建材|waxed_oxidized_cut_copper_slab|16|6
+建材|waxed_weathered_cut_copper_slab|16|6
+建材|weathered_cut_copper_slab|16|6
+建材|yellow_wool_stairs|16|6
+建材|bamboo_trapdoor|16|7
+建材|brick_stairs|16|7
+建材|brick_wall|16|7
+建材|chiseled_nether_bricks|16|7
+建材|exposed_copper_chain|16|7
+建材|oxidized_copper_chain|16|7
+建材|smooth_red_sandstone|16|7
+建材|smooth_red_sandstone_stairs|16|7
+建材|waxed_exposed_copper_chain|16|7
+建材|waxed_oxidized_copper_chain|16|7
+建材|waxed_weathered_copper_chain|16|7
+建材|weathered_copper_chain|16|7
+建材|cracked_nether_bricks|16|8
+建材|jack_o_lantern|16|8
+建材|prismarine_shard|16|8
+建材|resin_brick|16|8
+建材|waxed_cut_copper_slab|16|8
+建材|red_nether_brick_stairs|16|9
+建材|red_nether_brick_wall|16|9
+建材|red_nether_bricks|16|9
+建材|copper_door|16|10
+建材|prismarine_crystals|16|10
+建材|exposed_copper_door|16|11
+建材|oxidized_copper_door|16|11
+建材|waxed_exposed_copper_door|16|11
+建材|waxed_oxidized_copper_door|16|11
+建材|waxed_weathered_copper_door|16|11
+建材|weathered_copper_door|16|11
+建材|chiseled_copper|16|12
+建材|copper_grate|16|12
+建材|cut_copper|16|12
+建材|cut_copper_stairs|16|12
+建材|smooth_quartz_slab|16|12
+建材|waxed_copper_bars|16|12
+建材|exposed_chiseled_copper|16|13
+建材|exposed_copper_grate|16|13
+建材|exposed_cut_copper|16|13
+建材|exposed_cut_copper_stairs|16|13
+建材|oxidized_chiseled_copper|16|13
+建材|oxidized_copper_grate|16|13
+建材|oxidized_cut_copper|16|13
+建材|oxidized_cut_copper_stairs|16|13
+建材|waxed_exposed_chiseled_copper|16|13
+建材|waxed_exposed_copper_grate|16|13
+建材|waxed_exposed_cut_copper|16|13
+建材|waxed_exposed_cut_copper_stairs|16|13
+建材|waxed_oxidized_chiseled_copper|16|13
+建材|waxed_oxidized_copper_grate|16|13
+建材|waxed_oxidized_cut_copper|16|13
+建材|waxed_oxidized_cut_copper_stairs|16|13
+建材|waxed_weathered_chiseled_copper|16|13
+建材|waxed_weathered_copper_grate|16|13
+建材|waxed_weathered_cut_copper|16|13
+建材|waxed_weathered_cut_copper_stairs|16|13
+建材|weathered_chiseled_copper|16|13
+建材|weathered_copper_grate|16|13
+建材|weathered_cut_copper|16|13
+建材|weathered_cut_copper_stairs|16|13
+建材|waxed_chiseled_copper|16|15
+建材|waxed_copper_grate|16|15
+建材|waxed_cut_copper|16|15
+建材|waxed_cut_copper_stairs|16|15
+建材|iron_chain|4|4
+建材|prismarine_slab|4|4
+建材|resin_brick_slab|4|4
+建材|waxed_copper_chain|4|4
+建材|waxed_copper_lantern|4|4
+建材|chiseled_quartz_block|4|5
+建材|copper_trapdoor|4|5
+建材|stonecutter|4|5
+建材|tinted_glass|4|5
+建材|waxed_copper_door|4|5
+建材|exposed_copper_trapdoor|4|6
+建材|oxidized_copper_trapdoor|4|6
+建材|smooth_quartz|4|6
+建材|smooth_quartz_stairs|4|6
+建材|waxed_exposed_copper_trapdoor|4|6
+建材|waxed_oxidized_copper_trapdoor|4|6
+建材|waxed_weathered_copper_trapdoor|4|6
+建材|weathered_copper_trapdoor|4|6
+建材|iron_door|4|7
+建材|waxed_lightning_rod|4|7
+建材|chiseled_resin_bricks|4|8
+建材|resin_brick_stairs|4|8
+建材|resin_brick_wall|4|8
+建材|resin_bricks|4|8
+建材|waxed_copper_trapdoor|4|8
+建材|dark_prismarine_slab|4|9
+建材|prismarine_stairs|4|9
+建材|prismarine_wall|4|9
+建材|prismarine_brick_slab|4|10
+建材|iron_trapdoor|4|14
+建材|waxed_copper_block|4|15
+建材|resin_block|4|16
+建材|waxed_copper_chest|4|16
+建材|dark_prismarine|4|18
+建材|dark_prismarine_stairs|4|18
+建材|prismarine_brick_stairs|4|19
+建材|prismarine_bricks|4|19
+建材|slime_block|4|19
+建材|blue_ice|1|12|8
+建材|dried_ghast|1|35|15
+矿物|copper_nugget|64|2
+矿物|iron_nugget|64|6
+矿物|gold_nugget|64|10
+矿物|raw_copper|16|4
+矿物|charcoal|16|5
+矿物|copper_ore|16|8
+矿物|deepslate_copper_ore|16|10
+矿物|nether_quartz_ore|16|10
+矿物|raw_iron|16|11
+矿物|coal_ore|16|13
+矿物|nether_gold_ore|16|13
+矿物|deepslate_coal_ore|16|14
+矿物|deepslate_iron_ore|4|5
+矿物|deepslate_redstone_ore|4|5
+矿物|iron_ore|4|5
+矿物|raw_gold|4|5
+矿物|redstone_ore|4|5
+矿物|deepslate_lapis_ore|4|6
+矿物|lapis_ore|4|6
+矿物|deepslate_gold_ore|4|8
+矿物|gold_ore|4|8
+矿物|redstone_block|4|8
+矿物|amethyst_block|4|10
+矿物|raw_copper_block|4|10
+矿物|copper_block|4|12
+矿物|coal_block|4|16
+矿物|lapis_block|4|16
+矿物|emerald_ore|4|24|8
+矿物|deepslate_emerald_ore|1|7|8
+矿物|raw_iron_block|1|7|8
+矿物|iron_block|1|8|8
+矿物|raw_gold_block|1|12|8
+矿物|gold_block|1|13|8
+矿物|diamond_ore|1|14|8
+矿物|deepslate_diamond_ore|1|15|8
+矿物|emerald_block|1|29|15
+矿物|diamond_block|1|78|25
+食物农牧|bamboo|64|2
+食物农牧|cookie|64|2
+食物农牧|kelp|64|2
+食物农牧|melon_slice|64|3
+食物农牧|sugar|64|3
+食物农牧|blue_egg|16|1
+食物农牧|brown_egg|16|1
+食物农牧|beetroot|64|5
+食物农牧|brown_mushroom|64|5
+食物农牧|red_mushroom|64|5
+食物农牧|wheat|64|5
+食物农牧|acacia_sapling|64|6
+食物农牧|birch_sapling|64|6
+食物农牧|cherry_sapling|64|6
+食物农牧|dark_oak_sapling|64|6
+食物农牧|dried_kelp|64|6
+食物农牧|glow_berries|64|6
+食物农牧|jungle_sapling|64|6
+食物农牧|oak_sapling|64|6
+食物农牧|pale_oak_sapling|64|6
+食物农牧|spruce_sapling|64|6
+食物农牧|cod|64|10
+食物农牧|nether_wart|64|10
+食物农牧|rabbit_hide|64|10
+食物农牧|cooked_cod|16|3
+食物农牧|salmon|64|12
+食物农牧|chicken|64|13
+食物农牧|mutton|64|13
+食物农牧|beef|16|4
+食物农牧|black_wool|16|4
+食物农牧|blue_wool|16|4
+食物农牧|brown_wool|16|4
+食物农牧|cooked_chicken|16|4
+食物农牧|cooked_mutton|16|4
+食物农牧|cooked_salmon|16|4
+食物农牧|cyan_wool|16|4
+食物农牧|gray_wool|16|4
+食物农牧|green_wool|16|4
+食物农牧|light_blue_wool|16|4
+食物农牧|light_gray_wool|16|4
+食物农牧|lime_wool|16|4
+食物农牧|magenta_wool|16|4
+食物农牧|orange_wool|16|4
+食物农牧|pink_wool|16|4
+食物农牧|porkchop|16|4
+食物农牧|purple_wool|16|4
+食物农牧|rabbit|16|4
+食物农牧|red_wool|16|4
+食物农牧|yellow_wool|16|4
+食物农牧|cooked_porkchop|16|5
+食物农牧|cooked_rabbit|16|5
+食物农牧|pumpkin|16|5
+食物农牧|tropical_fish|16|5
+食物农牧|carved_pumpkin|16|6
+食物农牧|melon|16|6
+食物农牧|pufferfish|16|6
+食物农牧|pumpkin_pie|16|7
+食物农牧|honeycomb|16|10
+食物农牧|hay_block|16|12
+食物农牧|dried_kelp_block|16|13
+食物农牧|beetroot_soup|1|1
+食物农牧|mushroom_stew|1|1
+食物农牧|rabbit_foot|4|6
+食物农牧|milk_bucket|1|2
+食物农牧|rabbit_stew|1|2
+食物农牧|torchflower_seeds|4|8
+食物农牧|honeycomb_block|4|10
+食物农牧|honey_block|4|14
+食物农牧|cake|1|6
+食物农牧|turtle_egg|4|24|8
+装饰|fern|64|1
+装饰|short_dry_grass|64|1
+装饰|short_grass|64|1
+装饰|acacia_leaves|64|2
+装饰|azalea_leaves|64|2
+装饰|birch_leaves|64|2
+装饰|bush|64|2
+装饰|cherry_leaves|64|2
+装饰|dark_oak_leaves|64|2
+装饰|dead_bush|64|2
+装饰|flowering_azalea_leaves|64|2
+装饰|jungle_leaves|64|2
+装饰|large_fern|64|2
+装饰|leaf_litter|64|2
+装饰|mangrove_leaves|64|2
+装饰|oak_leaves|64|2
+装饰|pale_oak_leaves|64|2
+装饰|seagrass|64|2
+装饰|spruce_leaves|64|2
+装饰|tall_dry_grass|64|2
+装饰|tall_grass|64|2
+装饰|allium|64|3
+装饰|azure_bluet|64|3
+装饰|blue_orchid|64|3
+装饰|cornflower|64|3
+装饰|dandelion|64|3
+装饰|golden_dandelion|64|3
+装饰|hanging_roots|64|3
+装饰|light_gray_stained_glass_pane|64|3
+装饰|lilac|64|3
+装饰|lily_of_the_valley|64|3
+装饰|magenta_stained_glass_pane|64|3
+装饰|orange_stained_glass_pane|64|3
+装饰|orange_tulip|64|3
+装饰|oxeye_daisy|64|3
+装饰|peony|64|3
+装饰|pink_petals|64|3
+装饰|pink_stained_glass_pane|64|3
+装饰|pink_tulip|64|3
+装饰|poppy|64|3
+装饰|purple_stained_glass_pane|64|3
+装饰|red_stained_glass_pane|64|3
+装饰|red_tulip|64|3
+装饰|rose_bush|64|3
+装饰|sunflower|64|3
+装饰|vine|64|3
+装饰|white_stained_glass_pane|64|3
+装饰|white_tulip|64|3
+装饰|wildflowers|64|3
+装饰|wither_rose|64|3
+装饰|yellow_stained_glass_pane|64|3
+装饰|black_stained_glass_pane|64|4
+装饰|blue_stained_glass_pane|64|4
+装饰|brown_stained_glass_pane|64|4
+装饰|cyan_stained_glass_pane|64|4
+装饰|gray_stained_glass_pane|64|4
+装饰|green_stained_glass_pane|64|4
+装饰|light_blue_stained_glass_pane|64|4
+装饰|lime_stained_glass_pane|64|4
+装饰|magenta_concrete_powder|64|4
+装饰|orange_concrete_powder|64|4
+装饰|pink_concrete_powder|64|4
+装饰|red_concrete_powder|64|4
+装饰|twisting_vines|64|4
+装饰|weeping_vines|64|4
+装饰|white_concrete_powder|64|4
+装饰|yellow_concrete_powder|64|4
+装饰|black_concrete_powder|64|5
+装饰|blue_concrete_powder|64|5
+装饰|brown_concrete_powder|64|5
+装饰|cyan_concrete_powder|64|5
+装饰|gray_concrete_powder|64|5
+装饰|green_concrete_powder|64|5
+装饰|light_blue_concrete_powder|64|5
+装饰|light_gray_concrete_powder|64|5
+装饰|lime_concrete_powder|64|5
+装饰|purple_concrete_powder|64|5
+装饰|brown_mushroom_block|64|6
+装饰|copper_torch|64|6
+装饰|glow_lichen|64|6
+装饰|lily_pad|64|6
+装饰|mangrove_propagule|64|6
+装饰|mushroom_stem|64|6
+装饰|pale_hanging_moss|64|6
+装饰|red_mushroom_block|64|6
+装饰|acacia_sign|16|2
+装饰|birch_sign|16|2
+装饰|cherry_sign|16|2
+装饰|crimson_sign|16|2
+装饰|dark_oak_sign|16|2
+装饰|dead_brain_coral_fan|64|8
+装饰|dead_bubble_coral_fan|64|8
+装饰|dead_fire_coral_fan|64|8
+装饰|dead_horn_coral_fan|64|8
+装饰|dead_tube_coral_fan|64|8
+装饰|jungle_sign|16|2
+装饰|magenta_stained_glass|64|8
+装饰|mangrove_sign|16|2
+装饰|oak_sign|16|2
+装饰|orange_stained_glass|64|8
+装饰|pale_oak_sign|16|2
+装饰|pink_stained_glass|64|8
+装饰|pointed_dripstone|64|8
+装饰|red_stained_glass|64|8
+装饰|spruce_sign|16|2
+装饰|warped_sign|16|2
+装饰|yellow_stained_glass|64|8
+装饰|black_stained_glass|64|9
+装饰|blue_stained_glass|64|9
+装饰|brown_stained_glass|64|9
+装饰|cyan_stained_glass|64|9
+装饰|gray_stained_glass|64|9
+装饰|green_stained_glass|64|9
+装饰|light_blue_stained_glass|64|9
+装饰|light_gray_stained_glass|64|9
+装饰|lime_stained_glass|64|9
+装饰|purple_stained_glass|64|9
+装饰|white_carpet|64|9
+装饰|white_stained_glass|64|9
+装饰|black_carpet|64|10
+装饰|black_concrete|64|10
+装饰|blue_carpet|64|10
+装饰|blue_concrete|64|10
+装饰|brown_carpet|64|10
+装饰|brown_concrete|64|10
+装饰|cyan_carpet|64|10
+装饰|cyan_concrete|64|10
+装饰|dead_brain_coral|64|10
+装饰|dead_bubble_coral|64|10
+装饰|dead_fire_coral|64|10
+装饰|dead_horn_coral|64|10
+装饰|dead_tube_coral|64|10
+装饰|gray_carpet|64|10
+装饰|gray_concrete|64|10
+装饰|green_carpet|64|10
+装饰|green_concrete|64|10
+装饰|light_blue_carpet|64|10
+装饰|light_blue_concrete|64|10
+装饰|light_gray_carpet|64|10
+装饰|light_gray_concrete|64|10
+装饰|lime_carpet|64|10
+装饰|lime_concrete|64|10
+装饰|magenta_carpet|64|10
+装饰|magenta_concrete|64|10
+装饰|mangrove_roots|64|10
+装饰|orange_carpet|64|10
+装饰|orange_concrete|64|10
+装饰|pink_carpet|64|10
+装饰|pink_concrete|64|10
+装饰|purple_carpet|64|10
+装饰|purple_concrete|64|10
+装饰|red_carpet|64|10
+装饰|red_concrete|64|10
+装饰|white_concrete|64|10
+装饰|yellow_carpet|64|10
+装饰|yellow_concrete|64|10
+装饰|acacia_shelf|64|12
+装饰|birch_shelf|64|12
+装饰|cherry_shelf|64|12
+装饰|crimson_shelf|16|3
+装饰|dark_oak_shelf|64|12
+装饰|jungle_shelf|64|12
+装饰|mangrove_shelf|64|12
+装饰|oak_shelf|64|12
+装饰|pale_oak_shelf|64|12
+装饰|spruce_shelf|64|12
+装饰|warped_shelf|16|3
+装饰|dead_brain_coral_block|64|13
+装饰|dead_bubble_coral_block|64|13
+装饰|dead_fire_coral_block|64|13
+装饰|dead_horn_coral_block|64|13
+装饰|dead_tube_coral_block|64|13
+装饰|moss_carpet|64|13
+装饰|bamboo_shelf|16|4
+装饰|black_terracotta|16|4
+装饰|blue_terracotta|16|4
+装饰|gray_terracotta|16|4
+装饰|light_blue_terracotta|16|4
+装饰|light_gray_terracotta|16|4
+装饰|magenta_terracotta|16|4
+装饰|muddy_mangrove_roots|16|4
+装饰|orange_terracotta|16|4
+装饰|pale_moss_carpet|16|4
+装饰|pink_terracotta|16|4
+装饰|purple_terracotta|16|4
+装饰|red_terracotta|16|4
+装饰|white_terracotta|16|4
+装饰|yellow_terracotta|16|4
+装饰|bamboo_sign|16|5
+装饰|brain_coral_fan|16|5
+装饰|brown_terracotta|16|5
+装饰|bubble_coral_fan|16|5
+装饰|cyan_terracotta|16|5
+装饰|fire_coral_fan|16|5
+装饰|firefly_bush|16|5
+装饰|green_terracotta|16|5
+装饰|horn_coral_fan|16|5
+装饰|lime_terracotta|16|5
+装饰|tube_coral_fan|16|5
+装饰|black_glazed_terracotta|16|6
+装饰|blue_glazed_terracotta|16|6
+装饰|brain_coral|16|6
+装饰|brown_glazed_terracotta|16|6
+装饰|bubble_coral|16|6
+装饰|cyan_glazed_terracotta|16|6
+装饰|fire_coral|16|6
+装饰|gray_glazed_terracotta|16|6
+装饰|green_glazed_terracotta|16|6
+装饰|horn_coral|16|6
+装饰|light_blue_glazed_terracotta|16|6
+装饰|light_gray_glazed_terracotta|16|6
+装饰|lime_glazed_terracotta|16|6
+装饰|magenta_glazed_terracotta|16|6
+装饰|orange_glazed_terracotta|16|6
+装饰|pink_glazed_terracotta|16|6
+装饰|purple_glazed_terracotta|16|6
+装饰|red_glazed_terracotta|16|6
+装饰|tube_coral|16|6
+装饰|white_glazed_terracotta|16|6
+装饰|yellow_glazed_terracotta|16|6
+装饰|brain_coral_block|16|8
+装饰|bubble_coral_block|16|8
+装饰|fire_coral_block|16|8
+装饰|horn_coral_block|16|8
+装饰|tube_coral_block|16|8
+装饰|acacia_hanging_sign|16|9
+装饰|birch_hanging_sign|16|9
+装饰|cherry_hanging_sign|16|9
+装饰|crimson_hanging_sign|16|9
+装饰|dark_oak_hanging_sign|16|9
+装饰|jungle_hanging_sign|16|9
+装饰|mangrove_hanging_sign|16|9
+装饰|oak_hanging_sign|16|9
+装饰|pale_oak_hanging_sign|16|9
+装饰|spruce_hanging_sign|16|9
+装饰|warped_hanging_sign|16|9
+装饰|armor_stand|16|10
+装饰|bamboo_hanging_sign|16|11
+装饰|magenta_candle|16|13
+装饰|orange_candle|16|13
+装饰|pink_candle|16|13
+装饰|purple_candle|16|13
+装饰|red_candle|16|13
+装饰|white_candle|16|13
+装饰|yellow_candle|16|13
+装饰|black_candle|16|14
+装饰|blue_candle|16|14
+装饰|gray_candle|16|14
+装饰|light_blue_candle|16|14
+装饰|light_gray_candle|16|14
+装饰|lime_candle|16|14
+装饰|brown_candle|16|15
+装饰|cyan_candle|16|15
+装饰|green_candle|16|15
+装饰|soul_lantern|16|15
+装饰|black_bed|1|1
+装饰|blue_bed|1|1
+装饰|brown_bed|1|1
+装饰|cyan_bed|1|1
+装饰|gray_bed|1|1
+装饰|green_bed|1|1
+装饰|light_blue_bed|1|1
+装饰|light_gray_bed|1|1
+装饰|lime_bed|1|1
+装饰|magenta_bed|1|1
+装饰|orange_bed|1|1
+装饰|pink_bed|1|1
+装饰|purple_bed|1|1
+装饰|red_bed|1|1
+装饰|shroomlight|16|16
+装饰|straw_bed|1|1
+装饰|white_bed|1|1
+装饰|yellow_bed|1|1
+装饰|white_banner|4|5
+装饰|black_banner|4|6
+装饰|blue_banner|4|6
+装饰|brown_banner|4|6
+装饰|cyan_banner|4|6
+装饰|gray_banner|4|6
+装饰|green_banner|4|6
+装饰|light_blue_banner|4|6
+装饰|light_gray_banner|4|6
+装饰|lime_banner|4|6
+装饰|magenta_banner|4|6
+装饰|orange_banner|4|6
+装饰|pink_banner|4|6
+装饰|purple_banner|4|6
+装饰|red_banner|4|6
+装饰|yellow_banner|4|6
+装饰|decorated_pot|4|8
+装饰|end_rod|4|8
+装饰|ochre_froglight|4|12
+装饰|pearlescent_froglight|4|12
+装饰|verdant_froglight|4|12
+装饰|sea_lantern|4|16
+装饰|angler_pottery_sherd|4|24|8
+装饰|archer_pottery_sherd|4|24|8
+装饰|arms_up_pottery_sherd|4|24|8
+装饰|blade_pottery_sherd|4|24|8
+装饰|brewer_pottery_sherd|4|24|8
+装饰|burn_pottery_sherd|4|24|8
+装饰|danger_pottery_sherd|4|24|8
+装饰|explorer_pottery_sherd|4|24|8
+装饰|flow_pottery_sherd|4|24|8
+装饰|friend_pottery_sherd|4|24|8
+装饰|guster_pottery_sherd|4|24|8
+装饰|heart_pottery_sherd|4|24|8
+装饰|heartbreak_pottery_sherd|4|24|8
+装饰|howl_pottery_sherd|4|24|8
+装饰|miner_pottery_sherd|4|24|8
+装饰|mourner_pottery_sherd|4|24|8
+装饰|plenty_pottery_sherd|4|24|8
+装饰|prize_pottery_sherd|4|24|8
+装饰|scrape_pottery_sherd|4|24|8
+装饰|sheaf_pottery_sherd|4|24|8
+装饰|shelter_pottery_sherd|4|24|8
+装饰|skull_pottery_sherd|4|24|8
+装饰|snort_pottery_sherd|4|24|8
+装饰|flower_banner_pattern|1|8|8
+装饰|bordure_indented_banner_pattern|1|10|8
+装饰|creeper_banner_pattern|1|10|8
+装饰|creeper_head|1|10|8
+装饰|field_masoned_banner_pattern|1|10|8
+装饰|piglin_head|1|10|8
+装饰|skeleton_skull|1|10|8
+装饰|zombie_head|1|10|8
+装饰|flow_banner_pattern|1|15|8
+装饰|globe_banner_pattern|1|15|8
+装饰|guster_banner_pattern|1|15|8
+装饰|mojang_banner_pattern|1|15|8
+装饰|piglin_banner_pattern|1|15|8
+装饰|skull_banner_pattern|1|15|8
+红石|acacia_button|64|3
+红石|birch_button|64|3
+红石|cherry_button|64|3
+红石|dark_oak_button|64|3
+红石|jungle_button|64|3
+红石|mangrove_button|64|3
+红石|oak_button|64|3
+红石|pale_oak_button|64|3
+红石|spruce_button|64|3
+红石|acacia_pressure_plate|64|6
+红石|birch_pressure_plate|64|6
+红石|cherry_pressure_plate|64|6
+红石|dark_oak_pressure_plate|64|6
+红石|jungle_pressure_plate|64|6
+红石|mangrove_pressure_plate|64|6
+红石|oak_pressure_plate|64|6
+红石|pale_oak_pressure_plate|64|6
+红石|spruce_pressure_plate|64|6
+红石|bamboo_button|64|9
+红石|bamboo_pressure_plate|16|5
+红石|trapped_chest|16|15
+红石|lightning_rod|16|16
+红石|tnt|4|6
+红石|heavy_weighted_pressure_plate|4|7
+红石|redstone_lamp|4|9
+红石|lectern|4|10
+红石|copper_bulb|4|11
+红石|light_weighted_pressure_plate|4|11
+红石|waxed_copper_bulb|4|14
+红石|crafter|4|23
+红石|calibrated_sculk_sensor|1|8|8
+装备|arrow|64|4
+装备|wooden_spear|64|6
+装备|copper_spear|16|6
+装备|spectral_arrow|16|11
+装备|iron_spear|16|15
+装备|bow|1|1
+装备|brush|1|1
+装备|copper_axe|1|1
+装备|copper_boots|1|1
+装备|copper_hoe|1|1
+装备|copper_pickaxe|1|1
+装备|copper_shovel|1|1
+装备|copper_sword|1|1
+装备|fishing_rod|1|1
+装备|flint_and_steel|1|1
+装备|golden_shovel|1|1
+装备|iron_shovel|1|1
+装备|shield|1|1
+装备|stone_axe|1|1
+装备|stone_hoe|1|1
+装备|stone_pickaxe|1|1
+装备|stone_shovel|1|1
+装备|stone_sword|1|1
+装备|wooden_axe|1|1
+装备|wooden_hoe|1|1
+装备|wooden_pickaxe|1|1
+装备|wooden_shovel|1|1
+装备|wooden_sword|1|1
+装备|golden_spear|4|6
+装备|black_harness|1|2
+装备|blue_harness|1|2
+装备|brown_harness|1|2
+装备|copper_helmet|1|2
+装备|copper_leggings|1|2
+装备|crossbow|1|2
+装备|cyan_harness|1|2
+装备|gray_harness|1|2
+装备|green_harness|1|2
+装备|iron_hoe|1|2
+装备|iron_sword|1|2
+装备|leather_boots|1|2
+装备|leather_helmet|1|2
+装备|light_blue_harness|1|2
+装备|light_gray_harness|1|2
+装备|lime_harness|1|2
+装备|magenta_harness|1|2
+装备|orange_harness|1|2
+装备|pink_harness|1|2
+装备|purple_harness|1|2
+装备|red_harness|1|2
+装备|shears|1|2
+装备|white_harness|1|2
+装备|yellow_harness|1|2
+装备|copper_chestplate|1|3
+装备|golden_hoe|1|3
+装备|golden_sword|1|3
+装备|iron_axe|1|3
+装备|iron_boots|1|3
+装备|iron_pickaxe|1|3
+装备|leather_chestplate|1|3
+装备|leather_horse_armor|1|3
+装备|leather_leggings|1|3
+装备|golden_axe|1|4
+装备|golden_pickaxe|1|4
+装备|iron_helmet|1|4
+装备|chainmail_boots|1|5
+装备|chainmail_helmet|1|6|8
+装备|golden_boots|1|6
+装备|iron_leggings|1|6|8
+装备|wolf_armor|1|6|8
+装备|golden_helmet|1|7|8
+装备|iron_chestplate|1|7|8
+装备|chainmail_leggings|1|8|8
+装备|iron_horse_armor|1|8|8
+装备|diamond_shovel|1|9|8
+装备|diamond_spear|1|9|8
+装备|chainmail_chestplate|1|10|8
+装备|golden_leggings|1|10|8
+装备|golden_chestplate|1|11|8
+装备|golden_horse_armor|1|12|8
+装备|turtle_helmet|1|16|8
+装备|diamond_hoe|1|17|8
+装备|diamond_sword|1|17|8
+装备|diamond_axe|1|26|15
+装备|diamond_pickaxe|1|26|15
+装备|bolt_armor_trim_smithing_template|1|30|15
+装备|coast_armor_trim_smithing_template|1|30|15
+装备|diamond_horse_armor|1|30|15
+装备|dune_armor_trim_smithing_template|1|30|15
+装备|eye_armor_trim_smithing_template|1|30|15
+装备|flow_armor_trim_smithing_template|1|30|15
+装备|host_armor_trim_smithing_template|1|30|15
+装备|raiser_armor_trim_smithing_template|1|30|15
+装备|rib_armor_trim_smithing_template|1|30|15
+装备|sentry_armor_trim_smithing_template|1|30|15
+装备|shaper_armor_trim_smithing_template|1|30|15
+装备|silence_armor_trim_smithing_template|1|30|15
+装备|snout_armor_trim_smithing_template|1|30|15
+装备|spire_armor_trim_smithing_template|1|30|15
+装备|tide_armor_trim_smithing_template|1|30|15
+装备|vex_armor_trim_smithing_template|1|30|15
+装备|ward_armor_trim_smithing_template|1|30|15
+装备|wayfinder_armor_trim_smithing_template|1|30|15
+装备|wild_armor_trim_smithing_template|1|30|15
+装备|diamond_boots|1|35|15
+装备|diamond_helmet|1|43|15
+装备|diamond_leggings|1|60|25
+装备|diamond_chestplate|1|69|25
+下界末地|crimson_slab|64|2
+下界末地|warped_slab|64|2
+下界末地|blackstone_slab|64|3
+下界末地|crimson_button|64|3
+下界末地|crimson_planks|64|3
+下界末地|crimson_roots|64|3
+下界末地|nether_sprouts|64|3
+下界末地|polished_blackstone_brick_slab|64|3
+下界末地|polished_blackstone_slab|64|3
+下界末地|warped_button|64|3
+下界末地|warped_planks|64|3
+下界末地|warped_roots|64|3
+下界末地|crimson_stairs|64|5
+下界末地|warped_stairs|64|5
+下界末地|blackstone_stairs|64|6
+下界末地|blackstone_wall|64|6
+下界末地|chiseled_polished_blackstone|64|6
+下界末地|crimson_fence|64|6
+下界末地|end_stone_brick_slab|64|6
+下界末地|nether_brick|64|6
+下界末地|polished_blackstone|64|6
+下界末地|polished_blackstone_brick_stairs|64|6
+下界末地|polished_blackstone_brick_wall|64|6
+下界末地|polished_blackstone_bricks|64|6
+下界末地|polished_blackstone_stairs|64|6
+下界末地|polished_blackstone_wall|64|6
+下界末地|warped_fence|64|6
+下界末地|crimson_door|64|7
+下界末地|crimson_pressure_plate|64|7
+下界末地|polished_blackstone_button|64|7
+下界末地|warped_door|64|7
+下界末地|warped_pressure_plate|64|7
+下界末地|soul_torch|64|8
+下界末地|cracked_polished_blackstone_bricks|64|10
+下界末地|crimson_fungus|64|10
+下界末地|crimson_trapdoor|64|10
+下界末地|soul_sand|64|10
+下界末地|soul_soil|64|10
+下界末地|warped_fungus|64|10
+下界末地|warped_trapdoor|64|10
+下界末地|crimson_fence_gate|16|3
+下界末地|crimson_stem|64|12
+下界末地|nether_brick_slab|16|3
+下界末地|polished_blackstone_pressure_plate|16|3
+下界末地|warped_fence_gate|16|3
+下界末地|warped_stem|64|12
+下界末地|crimson_nylium|64|13
+下界末地|end_stone_brick_stairs|64|13
+下界末地|end_stone_brick_wall|64|13
+下界末地|end_stone_bricks|64|13
+下界末地|warped_nylium|64|13
+下界末地|crimson_hyphae|16|4
+下界末地|warped_hyphae|16|4
+下界末地|chorus_fruit|16|5
+下界末地|nether_brick_fence|16|5
+下界末地|nether_wart_block|16|6
+下界末地|purpur_slab|16|6
+下界末地|warped_wart_block|16|6
+下界末地|nether_brick_stairs|16|7
+下界末地|nether_brick_wall|16|7
+下界末地|nether_bricks|16|7
+下界末地|magma_block|16|10
+下界末地|quartz_slab|16|10
+下界末地|soul_campfire|16|12
+下界末地|blaze_powder|16|13
+下界末地|magma_cream|16|13
+下界末地|purpur_block|16|13
+下界末地|purpur_pillar|16|13
+下界末地|purpur_stairs|16|13
+下界末地|warped_fungus_on_a_stick|1|1
+下界末地|glowstone|4|5
+下界末地|quartz_bricks|4|5
+下界末地|quartz_pillar|4|5
+下界末地|quartz_stairs|4|5
+下界末地|chorus_flower|4|8
+下界末地|gilded_blackstone|4|8
+下界末地|ender_eye|4|10
+下界末地|crying_obsidian|4|12
+下界末地|ghast_tear|4|16
+下界末地|respawn_anchor|1|24|15
+染料|magenta_dye|64|2
+染料|orange_dye|64|2
+染料|pink_dye|64|2
+染料|gray_dye|64|3
+染料|light_blue_dye|64|3
+染料|light_gray_dye|64|3
+染料|purple_dye|64|3
+染料|lime_dye|64|6
+染料|brown_dye|64|7
+染料|cyan_dye|64|7
+其他|stick|64|1
+其他|rotten_flesh|64|2
+其他|bowl|64|3
+其他|clay_ball|64|3
+其他|paper|64|3
+其他|poisonous_potato|64|3
+其他|snowball|16|1
+其他|bone|64|6
+其他|spider_eye|64|8
+其他|flint|64|10
+其他|podzol|64|10
+其他|sea_pickle|64|10
+其他|composter|64|11
+其他|grindstone|16|3
+其他|fermented_spider_eye|16|4
+其他|gunpowder|16|4
+其他|loom|16|4
+其他|azalea|16|5
+其他|big_dripleaf|16|5
+其他|cactus_flower|16|5
+其他|cartography_table|16|5
+其他|closed_eyeblossom|16|5
+其他|mycelium|16|5
+其他|open_eyeblossom|16|5
+其他|sculk_vein|16|5
+其他|small_dripleaf|16|5
+其他|black_cushion|16|6
+其他|blue_cushion|16|6
+其他|brown_cushion|16|6
+其他|cyan_cushion|16|6
+其他|flowering_azalea|16|6
+其他|glow_ink_sac|16|6
+其他|gray_cushion|16|6
+其他|green_cushion|16|6
+其他|light_blue_cushion|16|6
+其他|light_gray_cushion|16|6
+其他|lime_cushion|16|6
+其他|magenta_cushion|16|6
+其他|orange_cushion|16|6
+其他|pink_cushion|16|6
+其他|popped_chorus_fruit|16|6
+其他|purple_cushion|16|6
+其他|red_cushion|16|6
+其他|resin_clump|16|6
+其他|white_cushion|16|6
+其他|yellow_cushion|16|6
+其他|copper_lantern|16|7
+其他|exposed_copper_lantern|16|7
+其他|oxidized_copper_lantern|16|7
+其他|waxed_exposed_copper_lantern|16|7
+其他|waxed_oxidized_copper_lantern|16|7
+其他|waxed_weathered_copper_lantern|16|7
+其他|weathered_copper_lantern|16|7
+其他|fire_charge|16|8
+其他|fletching_table|16|8
+其他|cobweb|16|10
+其他|sculk|16|13
+其他|wind_charge|16|13
+其他|writable_book|16|14
+其他|activator_rail|16|15
+其他|campfire|16|15
+其他|detector_rail|16|15
+其他|acacia_boat|1|1
+其他|acacia_chest_boat|1|1
+其他|armadillo_scute|16|16
+其他|bamboo_chest_raft|1|1
+其他|bamboo_raft|1|1
+其他|birch_boat|1|1
+其他|birch_chest_boat|1|1
+其他|carrot_on_a_stick|1|1
+其他|cherry_boat|1|1
+其他|cherry_chest_boat|1|1
+其他|cod_bucket|1|1
+其他|dark_oak_boat|1|1
+其他|dark_oak_chest_boat|1|1
+其他|exposed_lightning_rod|4|4
+其他|jungle_boat|1|1
+其他|jungle_chest_boat|1|1
+其他|mangrove_boat|1|1
+其他|mangrove_chest_boat|1|1
+其他|oak_boat|1|1
+其他|oak_chest_boat|1|1
+其他|oxidized_lightning_rod|4|4
+其他|pale_oak_boat|1|1
+其他|pale_oak_chest_boat|1|1
+其他|powder_snow_bucket|1|1
+其他|pufferfish_bucket|1|1
+其他|salmon_bucket|1|1
+其他|small_amethyst_bud|16|16
+其他|spruce_boat|1|1
+其他|spruce_chest_boat|1|1
+其他|tropical_fish_bucket|1|1
+其他|waxed_exposed_lightning_rod|4|4
+其他|waxed_oxidized_lightning_rod|4|4
+其他|waxed_weathered_lightning_rod|4|4
+其他|weathered_lightning_rod|4|4
+其他|phantom_membrane|4|5
+其他|glistering_melon_slice|4|6
+其他|medium_amethyst_bud|4|6
+其他|brewing_stand|4|8
+其他|large_amethyst_bud|4|8
+其他|lava_bucket|1|2
+其他|pitcher_pod|4|8
+其他|smithing_table|4|8
+其他|spore_blossom|4|8
+其他|pitcher_plant|4|10
+其他|torchflower|4|10
+其他|amethyst_cluster|4|12
+其他|breeze_rod|4|12
+其他|copper_chest|4|12
+其他|exposed_copper_bulb|4|12
+其他|oxidized_copper_bulb|4|12
+其他|turtle_scute|4|12
+其他|waxed_exposed_copper_bulb|4|12
+其他|waxed_oxidized_copper_bulb|4|12
+其他|waxed_weathered_copper_bulb|4|12
+其他|weathered_copper_bulb|4|12
+其他|exposed_copper_chest|4|13
+其他|oxidized_copper_chest|4|13
+其他|waxed_exposed_copper_chest|4|13
+其他|waxed_oxidized_copper_chest|4|13
+其他|waxed_weathered_copper_chest|4|13
+其他|weathered_copper_chest|4|13
+其他|chest_minecart|1|5
+其他|furnace_minecart|1|5
+其他|beehive|4|24|8
+其他|cauldron|1|6|8
+其他|nautilus_shell|4|24|8
+其他|sculk_sensor|4|24|8
+其他|tnt_minecart|1|6|8
+其他|bee_nest|1|8|8
+其他|sponge|1|8|8
+其他|wet_sponge|1|8|8
+其他|jukebox|1|9|8
+其他|goat_horn|1|10|8
+其他|hopper_minecart|1|10|8
+其他|sculk_catalyst|1|10|8
+附魔书|book:aqua_affinity:1|1|18|0|附魔书·水下速掘 I
+附魔书|book:bane_of_arthropods:1|1|10|0|附魔书·节肢杀手 I
+附魔书|book:bane_of_arthropods:2|1|30|0|附魔书·节肢杀手 II
+附魔书|book:bane_of_arthropods:3|1|58|5|附魔书·节肢杀手 III
+附魔书|book:bane_of_arthropods:4|1|92|5|附魔书·节肢杀手 IV
+附魔书|book:bane_of_arthropods:5|1|131|15|附魔书·节肢杀手 V
+附魔书|book:blast_protection:1|1|18|0|附魔书·爆炸保护 I
+附魔书|book:blast_protection:2|1|55|5|附魔书·爆炸保护 II
+附魔书|book:blast_protection:3|1|104|15|附魔书·爆炸保护 III
+附魔书|book:blast_protection:4|1|165|15|附魔书·爆炸保护 IV
+附魔书|book:breach:1|1|18|0|附魔书·破甲 I
+附魔书|book:breach:2|1|55|5|附魔书·破甲 II
+附魔书|book:breach:3|1|104|15|附魔书·破甲 III
+附魔书|book:breach:4|1|165|15|附魔书·破甲 IV
+附魔书|book:channeling:1|1|30|0|附魔书·引雷 I
+附魔书|book:density:1|1|10|0|附魔书·致密 I
+附魔书|book:density:2|1|30|0|附魔书·致密 II
+附魔书|book:density:3|1|58|5|附魔书·致密 III
+附魔书|book:density:4|1|92|5|附魔书·致密 IV
+附魔书|book:density:5|1|131|15|附魔书·致密 V
+附魔书|book:depth_strider:1|1|18|0|附魔书·深海探索者 I
+附魔书|book:depth_strider:2|1|55|5|附魔书·深海探索者 II
+附魔书|book:depth_strider:3|1|104|15|附魔书·深海探索者 III
+附魔书|book:efficiency:1|1|6|0|附魔书·效率 I
+附魔书|book:efficiency:2|1|18|0|附魔书·效率 II
+附魔书|book:efficiency:3|1|35|0|附魔书·效率 III
+附魔书|book:efficiency:4|1|55|5|附魔书·效率 IV
+附魔书|book:efficiency:5|1|79|5|附魔书·效率 V
+附魔书|book:feather_falling:1|1|10|0|附魔书·摔落缓冲 I
+附魔书|book:feather_falling:2|1|30|0|附魔书·摔落缓冲 II
+附魔书|book:feather_falling:3|1|58|5|附魔书·摔落缓冲 III
+附魔书|book:feather_falling:4|1|92|5|附魔书·摔落缓冲 IV
+附魔书|book:fire_aspect:1|1|18|0|附魔书·火焰附加 I
+附魔书|book:fire_aspect:2|1|55|5|附魔书·火焰附加 II
+附魔书|book:fire_protection:1|1|10|0|附魔书·火焰保护 I
+附魔书|book:fire_protection:2|1|30|0|附魔书·火焰保护 II
+附魔书|book:fire_protection:3|1|58|5|附魔书·火焰保护 III
+附魔书|book:fire_protection:4|1|92|5|附魔书·火焰保护 IV
+附魔书|book:flame:1|1|18|0|附魔书·火矢 I
+附魔书|book:fortune:1|1|18|0|附魔书·时运 I
+附魔书|book:fortune:2|1|55|5|附魔书·时运 II
+附魔书|book:fortune:3|1|104|15|附魔书·时运 III
+附魔书|book:frost_walker:1|1|18|0|附魔书·冰霜行者 I
+附魔书|book:frost_walker:2|1|55|5|附魔书·冰霜行者 II
+附魔书|book:impaling:1|1|18|0|附魔书·穿刺 I
+附魔书|book:impaling:2|1|55|5|附魔书·穿刺 II
+附魔书|book:impaling:3|1|104|15|附魔书·穿刺 III
+附魔书|book:impaling:4|1|165|15|附魔书·穿刺 IV
+附魔书|book:impaling:5|1|236|25|附魔书·穿刺 V
+附魔书|book:infinity:1|1|30|0|附魔书·无限 I
+附魔书|book:knockback:1|1|10|0|附魔书·击退 I
+附魔书|book:knockback:2|1|30|0|附魔书·击退 II
+附魔书|book:looting:1|1|18|0|附魔书·抢夺 I
+附魔书|book:looting:2|1|55|5|附魔书·抢夺 II
+附魔书|book:looting:3|1|104|15|附魔书·抢夺 III
+附魔书|book:loyalty:1|1|10|0|附魔书·忠诚 I
+附魔书|book:loyalty:2|1|30|0|附魔书·忠诚 II
+附魔书|book:loyalty:3|1|58|5|附魔书·忠诚 III
+附魔书|book:luck_of_the_sea:1|1|18|0|附魔书·海之眷顾 I
+附魔书|book:luck_of_the_sea:2|1|55|5|附魔书·海之眷顾 II
+附魔书|book:luck_of_the_sea:3|1|104|15|附魔书·海之眷顾 III
+附魔书|book:lunge:1|1|10|0|附魔书·突进 I
+附魔书|book:lunge:2|1|30|0|附魔书·突进 II
+附魔书|book:lunge:3|1|58|5|附魔书·突进 III
+附魔书|book:lure:1|1|18|0|附魔书·饵钓 I
+附魔书|book:lure:2|1|55|5|附魔书·饵钓 II
+附魔书|book:lure:3|1|104|15|附魔书·饵钓 III
+附魔书|book:mending:1|1|150|15|附魔书·经验修补 I
+附魔书|book:multishot:1|1|18|0|附魔书·多重射击 I
+附魔书|book:piercing:1|1|6|0|附魔书·穿透 I
+附魔书|book:piercing:2|1|18|0|附魔书·穿透 II
+附魔书|book:piercing:3|1|35|0|附魔书·穿透 III
+附魔书|book:piercing:4|1|55|5|附魔书·穿透 IV
+附魔书|book:power:1|1|6|0|附魔书·力量 I
+附魔书|book:power:2|1|18|0|附魔书·力量 II
+附魔书|book:power:3|1|35|0|附魔书·力量 III
+附魔书|book:power:4|1|55|5|附魔书·力量 IV
+附魔书|book:power:5|1|79|5|附魔书·力量 V
+附魔书|book:projectile_protection:1|1|10|0|附魔书·弹射物保护 I
+附魔书|book:projectile_protection:2|1|30|0|附魔书·弹射物保护 II
+附魔书|book:projectile_protection:3|1|58|5|附魔书·弹射物保护 III
+附魔书|book:projectile_protection:4|1|92|5|附魔书·弹射物保护 IV
+附魔书|book:protection:1|1|6|0|附魔书·保护 I
+附魔书|book:protection:2|1|18|0|附魔书·保护 II
+附魔书|book:protection:3|1|35|0|附魔书·保护 III
+附魔书|book:protection:4|1|55|5|附魔书·保护 IV
+附魔书|book:punch:1|1|18|0|附魔书·冲击 I
+附魔书|book:punch:2|1|55|5|附魔书·冲击 II
+附魔书|book:quick_charge:1|1|10|0|附魔书·快速装填 I
+附魔书|book:quick_charge:2|1|30|0|附魔书·快速装填 II
+附魔书|book:quick_charge:3|1|58|5|附魔书·快速装填 III
+附魔书|book:respiration:1|1|18|0|附魔书·水下呼吸 I
+附魔书|book:respiration:2|1|55|5|附魔书·水下呼吸 II
+附魔书|book:respiration:3|1|104|15|附魔书·水下呼吸 III
+附魔书|book:riptide:1|1|18|0|附魔书·激流 I
+附魔书|book:riptide:2|1|55|5|附魔书·激流 II
+附魔书|book:riptide:3|1|104|15|附魔书·激流 III
+附魔书|book:sharpness:1|1|6|0|附魔书·锋利 I
+附魔书|book:sharpness:2|1|18|0|附魔书·锋利 II
+附魔书|book:sharpness:3|1|35|0|附魔书·锋利 III
+附魔书|book:sharpness:4|1|55|5|附魔书·锋利 IV
+附魔书|book:sharpness:5|1|79|5|附魔书·锋利 V
+附魔书|book:silk_touch:1|1|30|0|附魔书·精准采集 I
+附魔书|book:smite:1|1|10|0|附魔书·亡灵杀手 I
+附魔书|book:smite:2|1|30|0|附魔书·亡灵杀手 II
+附魔书|book:smite:3|1|58|5|附魔书·亡灵杀手 III
+附魔书|book:smite:4|1|92|5|附魔书·亡灵杀手 IV
+附魔书|book:smite:5|1|131|15|附魔书·亡灵杀手 V
+附魔书|book:soul_speed:1|1|30|0|附魔书·灵魂疾行 I
+附魔书|book:soul_speed:2|1|91|5|附魔书·灵魂疾行 II
+附魔书|book:soul_speed:3|1|174|15|附魔书·灵魂疾行 III
+附魔书|book:sweeping_edge:1|1|18|0|附魔书·横扫之刃 I
+附魔书|book:sweeping_edge:2|1|55|5|附魔书·横扫之刃 II
+附魔书|book:sweeping_edge:3|1|104|15|附魔书·横扫之刃 III
+附魔书|book:swift_sneak:1|1|30|0|附魔书·迅捷潜行 I
+附魔书|book:swift_sneak:2|1|91|5|附魔书·迅捷潜行 II
+附魔书|book:swift_sneak:3|1|174|15|附魔书·迅捷潜行 III
+附魔书|book:thorns:1|1|30|0|附魔书·荆棘 I
+附魔书|book:thorns:2|1|91|5|附魔书·荆棘 II
+附魔书|book:thorns:3|1|174|15|附魔书·荆棘 III
+附魔书|book:unbreaking:1|1|10|0|附魔书·耐久 I
+附魔书|book:unbreaking:2|1|30|0|附魔书·耐久 II
+附魔书|book:unbreaking:3|1|58|5|附魔书·耐久 III
+附魔书|book:wind_burst:1|1|18|0|附魔书·风爆 I
+附魔书|book:wind_burst:2|1|55|5|附魔书·风爆 II
+附魔书|book:wind_burst:3|1|104|15|附魔书·风爆 III

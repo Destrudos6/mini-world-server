@@ -91,6 +91,15 @@ final class ShopDialogs {
                         button("取消", null, 120, (v, x) -> {}))));
     }
 
+    /** 商店搜索：输入名字或关键词 */
+    void openSearch(Player p, String old) {
+        p.showDialog(dialog(Component.text("搜索商品"), List.of(DialogBody.plainMessage(head("输入物品名字的一部分，比如「钻石」「附魔书」「锋利」「橡木」"), 300)),
+                List.of(DialogInput.text("q", Component.text("关键词")).initial(old == null ? "" : old).maxLength(30).width(240).build()),
+                DialogType.confirmation(
+                        button("搜索", null, 120, (v, x) -> { if (plugin.webGui() != null) plugin.webGui().shopSearch(p, v.getText("q")); }),
+                        button("清除", null, 120, (v, x) -> { if (plugin.webGui() != null) plugin.webGui().shopSearch(p, ""); }))));
+    }
+
     void openTitle(Player p) {
         p.showDialog(dialog(Component.text("设置称号"), List.of(DialogBody.plainMessage(head("显示在名字后面，8 个字以内，留空就是清除"), 300)),
                 List.of(DialogInput.text("t", Component.text("称号")).maxLength(8).width(220).build()),

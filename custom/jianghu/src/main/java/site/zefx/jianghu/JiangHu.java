@@ -73,6 +73,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     Gameplay gameplay;
     WebGui webGui;
 
+    WebGui webGui() {
+        return webGui;
+    }
+
     /** 打开菜单：优先 MCGUI 界面，用不了就箱子界面 */
     void openMenu(Player p, String page) {
         if (webGui != null && webGui.open(p, page)) return;
@@ -329,6 +333,22 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     void give(Player p, String id, int amount) {
+        if (id.startsWith("book:")) { // 附魔书 book:<附魔>:<等级>
+            String[] b = id.split(":");
+            org.bukkit.enchantments.Enchantment en = org.bukkit.Registry.ENCHANTMENT.get(NamespacedKey.minecraft(b[1]));
+            if (en == null) {
+                getLogger().warning("未知附魔 " + id);
+                return;
+            }
+            for (int i = 0; i < amount; i++) {
+                ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
+                org.bukkit.inventory.meta.EnchantmentStorageMeta meta = (org.bukkit.inventory.meta.EnchantmentStorageMeta) book.getItemMeta();
+                meta.addStoredEnchant(en, Integer.parseInt(b[2]), true);
+                book.setItemMeta(meta);
+                for (ItemStack left : p.getInventory().addItem(book).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
+            }
+            return;
+        }
         Material m = Material.matchMaterial(id);
         if (m == null || !m.isItem()) {
             getLogger().warning("未知物品 " + id);
@@ -753,7 +773,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "shop" -> {
-                openMenu(p, "shop-0-0");
+                openMenu(p, "shop");
                 return true;
             }
             case "menu" -> {

@@ -26,6 +26,10 @@ final class Api {
         return base;
     }
 
+    String key() {
+        return key;
+    }
+
     CompletableFuture<JsonObject> post(String path, Object body) {
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + path))
                 .timeout(Duration.ofSeconds(15))

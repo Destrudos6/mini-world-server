@@ -70,6 +70,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private ShopDialogs dialogs;
     ShopGui shopGui;
     MenuGui menuGui;
+    WebGui webGui;
+
+    /** 打开菜单：优先 MCGUI 界面，用不了就箱子界面 */
+    void openMenu(Player p, String page) {
+        if (webGui != null && webGui.open(p, page)) return;
+        if (page.startsWith("shop")) shopGui.open(p, null, 0);
+        else menuGui.open(p);
+    }
 
     ShopDialogs dialogs() {
         return dialogs;
@@ -104,6 +112,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(shopGui, this);
         Bukkit.getPluginManager().registerEvents(menuGui, this);
+        Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
@@ -173,6 +182,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 cache.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject());
         }
         if (ranks.isEmpty()) loadConfig();
+        if (webGui != null) webGui.onSync();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();
@@ -447,6 +457,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onQuit(PlayerQuitEvent e) {
         bars.remove(e.getPlayer().getUniqueId());
         lastLoc.remove(e.getPlayer().getUniqueId());
+        if (webGui != null) webGui.quit(e.getPlayer());
     }
 
     // ---------- 命令 ----------
@@ -465,17 +476,17 @@ public final class JiangHu extends JavaPlugin implements Listener {
                         return;
                     }
                     String link = api.base() + "/login?c=" + r.get("code").getAsString();
-                    msg(p, Component.text("点这里登录番茄钟网页（10 分钟内有效）", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                    msg(p, Component.text("点这里登录番茄钟网页（5 分钟内有效，只能用一次）", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
                             .clickEvent(ClickEvent.openUrl(link)).hoverEvent(HoverEvent.showText(Component.text(link))));
                 });
                 return true;
             }
             case "shop" -> {
-                shopGui.open(p, null, 0);
+                openMenu(p, "shop-0");
                 return true;
             }
             case "menu" -> {
-                menuGui.open(p);
+                openMenu(p, "menu");
                 return true;
             }
             default -> {
@@ -488,7 +499,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         String uuid = p.getUniqueId().toString();
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
-            case "" -> menuGui.open(p);
+            case "" -> openMenu(p, "menu");
             case "me", "info" -> {
                 JsonObject c = cache.get(p.getUniqueId());
                 if (c == null) {

@@ -273,7 +273,14 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
-    private JsonObject viewOf(String name) {
+    void remember(String name, JsonObject pl) {
+        adminView.put(name.toLowerCase(), pl);
+        Player t = Bukkit.getPlayerExact(name);
+        JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
+        if (c != null) for (String k : List.of("coins", "level", "hours", "fly_claim", "fly_global")) c.add(k, pl.get(k));
+    }
+
+    JsonObject viewOf(String name) {
         Player t = Bukkit.getPlayerExact(name);
         JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
         return c != null ? c : adminView.get(name.toLowerCase());

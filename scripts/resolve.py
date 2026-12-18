@@ -68,6 +68,18 @@ def modrinth(slug, mc):
     return (f"plugins/{slug}.jar", f["url"], None, v["version_number"], v["version_type"])
 
 
+def hangar(slug, mc):
+    vers = json.loads(http(f"https://hangar.papermc.io/api/v1/projects/{slug}/versions?limit=25&platform=PAPER"))["result"]
+    ok = [v for v in vers if mc in v.get("platformDependencies", {}).get("PAPER", [])]
+    if not ok:
+        return None
+    rel = [v for v in ok if v["channel"]["name"].lower() == "release"]
+    v = rel[0] if rel else ok[0]
+    d = v["downloads"]["PAPER"]
+    return (f"plugins/{slug.lower()}.jar", d["downloadUrl"], d["fileInfo"]["sha256Hash"], v["name"],
+            "release" if rel else v["channel"]["name"].lower())
+
+
 JENKINS = "https://ci.ender.zone/job/EssentialsX/lastSuccessfulBuild"
 _jenkins_cache = None
 
@@ -105,6 +117,8 @@ def main():
         try:
             if n.startswith("jenkins:"):
                 r = jenkins(n[8:])
+            elif n.startswith("hangar:"):
+                r = hangar(n[7:], mc)
             elif n.startswith("custom:"):
                 r = custom(n[7:])
             else:

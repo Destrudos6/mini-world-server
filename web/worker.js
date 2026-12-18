@@ -304,7 +304,17 @@ export class Hub extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
     const path = url.pathname;
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const isZip = (req.headers.get("content-type") || "").includes("application/zip");
+    const body = req.method === "POST" && !isZip ? await req.json().catch(() => ({})) : {};
+
+    // 界面资源包（MCGUI 造的），玩家进服时下载
+    if (path === "/pack.zip" || path === "/pack.sha1") {
+      this.run("CREATE TABLE IF NOT EXISTS pack (id INTEGER PRIMARY KEY, sha TEXT, data BLOB)");
+      const row = this.one("SELECT sha, data FROM pack WHERE id = 1");
+      if (!row) return new Response("no pack", { status: 404 });
+      if (path === "/pack.sha1") return new Response(row.sha, { headers: { "content-type": "text/plain", "cache-control": "no-cache" } });
+      return new Response(row.data, { headers: { "content-type": "application/zip", "cache-control": "public, max-age=60" } });
+    }
 
     // 服务器接口
     if (path.startsWith("/api/server/")) {
@@ -318,6 +328,14 @@ export class Hub extends DurableObject {
       }
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
 
+      if (path === "/api/server/pack") {
+        const data = new Uint8Array(await req.arrayBuffer());
+        if (data.length < 100 || data.length > 1800000) return json({ error: "资源包大小不对" }, 400);
+        const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-1", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
+        this.run("CREATE TABLE IF NOT EXISTS pack (id INTEGER PRIMARY KEY, sha TEXT, data BLOB)");
+        this.run("INSERT OR REPLACE INTO pack VALUES (1, ?, ?)", sha, data);
+        return json({ ok: true, sha, size: data.length });
+      }
       if (path === "/api/server/sync") {
         for (const o of body.online || []) {
           this.ensurePlayer(o.uuid, o.name);
@@ -447,7 +465,7 @@ export default {
       }
       return res;
     }
-    if (url.pathname.startsWith("/api/") || url.pathname === "/login") {
+    if (url.pathname.startsWith("/api/") || url.pathname === "/login" || url.pathname === "/pack.zip" || url.pathname === "/pack.sha1") {
       const hub = env.HUB.get(env.HUB.idFromName("main"));
       try {
         return await hub.fetch(req);

@@ -4,7 +4,7 @@ main: site.zefx.jianghu.JiangHu
 api-version: '26.3'
 description: 专注计时 ↔ 游戏等级、金币、商店
 authors: [Destrudos6]
-softdepend: [LuckPerms, GriefPrevention, Essentials]
+softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]
 commands:
   web:
     description: 获取网页登录链接

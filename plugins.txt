@@ -3,6 +3,7 @@
 # 写法：
 #   luckperms                 Modrinth 插件，写 modrinth.com/plugin/ 后面那段
 #   jenkins:EssentialsX       EssentialsX 系列（从官方 Jenkins 拿开发版）
+#   hangar:MCGUI             Hangar（PaperMC 官方插件站）上的插件
 #   custom:模块名             本仓库 custom/ 文件夹里你自己写的插件
 #
 # 只有找不到正式版时才会用测试版，lock 文件里会标出来
@@ -35,6 +36,9 @@ magnetic
 simplebackpack
 
 # 江湖专注桥接插件（本仓库 custom/jianghu，Actions 自动编译）
+# 像网页一样的菜单界面（鼠标点，江湖插件的菜单/商店/管理用它画）
+hangar:MCGUI
+
 custom:jianghu
 
 # 想要再加：去掉前面的 #

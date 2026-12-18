@@ -1,0 +1,60 @@
+@font-face { font-family: "Noto Sans SC"; src: url(fonts/NotoSansSC-400.ttf); font-weight: 400; }
+@font-face { font-family: "Noto Sans SC"; src: url(fonts/NotoSansSC-700.ttf); font-weight: 700; }
+html, body { background: transparent; margin: 0; }
+body { font-family: "Noto Sans SC"; color: #ececec; font-size: 14px; padding: 28px 0; }
+.panel { width: 880px; margin: 0 auto; background: rgba(18, 18, 18, 0.92); border-radius: 16px; padding: 22px 26px 26px; }
+small { color: #8a8a8a; font-size: 12px; }
+b { font-weight: 700; }
+.top { display: flex; align-items: center; gap: 14px; }
+.face { width: 44px; height: 44px; image-rendering: pixelated; border-radius: 6px; }
+.who { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.who b { font-size: 18px; }
+.bar { height: 4px; background: #2a2a2a; border-radius: 2px; margin-top: 6px; width: 320px; }
+.bar i { display: block; height: 4px; background: #ececec; border-radius: 2px; }
+.coins { font-size: 22px; font-weight: 700; color: #f2c14e; text-align: right; display: flex; flex-direction: column; }
+.coins small { text-align: right; }
+.nav, .cats { display: flex; gap: 6px; align-items: center; margin-top: 16px; border-bottom: 1px solid #2a2a2a; padding-bottom: 10px; }
+.cats { border-bottom: none; padding-bottom: 0; flex-wrap: wrap; margin-top: 12px; }
+.nav a, .cats a { color: #9a9a9a; text-decoration: none; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+.nav a:hover, .cats a:hover { background: #242424; color: #fff; }
+.nav a.on, .cats a.on { background: #ececec; color: #111; font-weight: 700; }
+.hint { margin-left: auto; color: #666; font-size: 12px; }
+h3 { font-size: 12px; color: #777; font-weight: 400; margin: 16px 0 8px; letter-spacing: 1px; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.tile { background: #1f1f1f; border-radius: 10px; padding: 9px 11px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; color: #ececec; text-decoration: none; min-height: 38px; justify-content: center; }
+.tile:hover { background: #2e2e2e; }
+.tile.hi { background: #ececec; color: #111; }
+.tile.hi small { color: #555; }
+.tile.hi:hover { background: #ffffff; }
+.tile.off { background: #191919; color: #555; cursor: default; }
+.tile.off small { color: #555; }
+.tile.danger { background: #3a1d1d; color: #ffb4b4; }
+.tile.danger:hover { background: #522626; }
+.tile.person { flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tile.person img { width: 28px; height: 28px; image-rendering: pixelated; border-radius: 4px; }
+.tile.person small { width: 100%; }
+.toast { margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: #1e3324; color: #a8e6b8; }
+.toast.bad { background: #3a1d1d; color: #ffb4b4; }
+.items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.item { background: #1f1f1f; border-radius: 10px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; }
+.item img { width: 32px; height: 32px; image-rendering: pixelated; }
+.item .noimg { width: 32px; height: 32px; background: #2a2a2a; border-radius: 6px; }
+.item .info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.item .info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item.off { opacity: 0.45; }
+.buy { background: #2e2e2e; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-size: 12px; }
+.buy:hover { background: #ececec; color: #111; }
+.lock { color: #777; font-size: 12px; }
+.rows { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: 8px; background: #1b1b1b; }
+.row .lv { width: 44px; color: #777; }
+.row b { width: 96px; }
+.row .h { width: 70px; color: #9a9a9a; }
+.row small { flex: 1; }
+.row.done { color: #9a9a9a; }
+.row.cur { background: #ececec; color: #111; }
+.row.cur .lv, .row.cur .h, .row.cur small { color: #444; }
+.target { display: flex; align-items: center; gap: 12px; margin-top: 14px; background: #1b1b1b; border-radius: 10px; padding: 10px 12px; }
+.target div { flex: 1; display: flex; flex-direction: column; }
+.back { color: #ececec; background: #2e2e2e; padding: 6px 14px; border-radius: 8px; text-decoration: none; cursor: pointer; }
+.back:hover { background: #3a3a3a; }

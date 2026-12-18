@@ -75,6 +75,22 @@ final class ShopDialogs {
                         button("取消", null, 120, (v, a) -> {}))));
     }
 
+    /** 在游戏里设网页密码（对话框里输入，不会进聊天记录） */
+    void openWebPassword(Player p) {
+        p.showDialog(dialog(Component.text("设置网页密码"), List.of(DialogBody.plainMessage(head("设好后在网页上用游戏 ID「" + p.getName() + "」和这个密码登录，至少 6 位"), 300)),
+                List.of(DialogInput.text("a", Component.text("密码")).maxLength(64).width(240).build(),
+                        DialogInput.text("b", Component.text("再输一遍")).maxLength(64).width(240).build()),
+                DialogType.confirmation(
+                        button("保存", null, 120, (v, x) -> {
+                            String a = v.getText("a"), b = v.getText("b");
+                            if (a == null || a.length() < 6) { JiangHu.msg(p, "&c密码至少 6 位"); return; }
+                            if (!a.equals(b)) { JiangHu.msg(p, "&c两次输入不一样"); return; }
+                            plugin.api.post("/api/server/setpw", java.util.Map.of("uuid", p.getUniqueId().toString(), "password", a)).thenAccept(r ->
+                                    JiangHu.msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页密码已设置，网页上用游戏 ID 和这个密码登录"));
+                        }),
+                        button("取消", null, 120, (v, x) -> {}))));
+    }
+
     void openTitle(Player p) {
         p.showDialog(dialog(Component.text("设置称号"), List.of(DialogBody.plainMessage(head("显示在名字后面，8 个字以内，留空就是清除"), 300)),
                 List.of(DialogInput.text("t", Component.text("称号")).maxLength(8).width(220).build()),

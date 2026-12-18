@@ -19,6 +19,28 @@ const rand = (n = 24) => {
   const b = crypto.getRandomValues(new Uint8Array(n));
   return [...b].map((x) => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32]).join("");
 };
+// 网页密码：PBKDF2-SHA256（Workers 上限 10 万次）
+async function pwHash(pw, saltHex) {
+  const salt = saltHex || rand(16);
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256);
+  return `pbkdf2$100000$${salt}$${[...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+async function pwCheck(pw, stored) {
+  if (!stored) return false;
+  const salt = stored.split("$")[2];
+  const h = await pwHash(pw, salt);
+  if (h.length !== stored.length) return false;
+  let d = 0;
+  for (let i = 0; i < h.length; i++) d |= h.charCodeAt(i) ^ stored.charCodeAt(i);
+  return d === 0;
+}
+function pwProblem(pw) {
+  if (typeof pw !== "string" || pw.length < 6) return "密码至少 6 位";
+  if (pw.length > 64) return "密码太长";
+  return null;
+}
+
 async function sha256(s) {
   const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -59,7 +81,9 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY AUTOINCREMENT, uuid TEXT, delta INTEGER, reason TEXT, created INTEGER);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
     `);
-    for (const c of ["admin INTEGER DEFAULT 0", "claim_given INTEGER DEFAULT 0"]) {
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pw_pending(token TEXT PRIMARY KEY, uuid TEXT, pw TEXT, expires INTEGER);
+      CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);`);
+    for (const c of ["admin INTEGER DEFAULT 0", "claim_given INTEGER DEFAULT 0", "pw TEXT DEFAULT ''"]) {
       try { this.sql.exec("ALTER TABLE players ADD COLUMN " + c); } catch (e) {}
     }
   }
@@ -370,11 +394,21 @@ export class Hub extends DurableObject {
       const uuid = body.uuid;
       if (!uuid) return json({ error: "缺少玩家" }, 400);
       this.ensurePlayer(uuid, body.name);
-      if (path === "/api/server/login") {
-        const code = rand(20);
-        this.run("DELETE FROM codes WHERE uuid = ?", uuid);
-        this.run("INSERT INTO codes VALUES(?,?,?)", code, uuid, Date.now() + 5 * 60000);
-        return json({ ok: true, code });
+      if (path === "/api/server/setpw") { // 游戏里的对话框直接设网页密码
+        const bad = pwProblem(body.password);
+        if (bad) return json({ error: bad });
+        this.run("UPDATE players SET pw = ? WHERE uuid = ?", await pwHash(body.password), uuid);
+        this.run("DELETE FROM sessions WHERE uuid = ?", uuid);
+        return json({ ok: true });
+      }
+      if (path === "/api/server/pwconfirm") { // 玩家在游戏里点了「确认网页注册」
+        this.run("DELETE FROM pw_pending WHERE expires < ?", Date.now());
+        const pd = this.one("SELECT * FROM pw_pending WHERE token = ? AND uuid = ?", String(body.token || ""), uuid);
+        if (!pd) return json({ error: "确认已过期，请回网页重新注册" });
+        this.run("UPDATE players SET pw = ? WHERE uuid = ?", pd.pw, uuid);
+        this.run("DELETE FROM pw_pending WHERE uuid = ?", uuid);
+        this.run("DELETE FROM sessions WHERE uuid = ?", uuid);
+        return json({ ok: true });
       }
       if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
       if (path === "/api/server/charge") {
@@ -397,20 +431,6 @@ export class Hub extends DurableObject {
       return json({ error: "未知接口" }, 404);
     }
 
-    // 网页登录：游戏里 /web 拿到链接
-    if (path === "/login") {
-      const c = this.one("SELECT * FROM codes WHERE code = ?", url.searchParams.get("c") || "");
-      this.run("DELETE FROM codes WHERE expires < ?", Date.now());
-      if (!c || c.expires < Date.now()) return new Response("链接已过期，请回游戏重新输入 /web", { status: 400, headers: { "content-type": "text/plain; charset=utf-8" } });
-      this.run("DELETE FROM codes WHERE code = ?", c.code);
-      const token = rand(32);
-      this.run("INSERT INTO sessions VALUES(?,?,?)", token, c.uuid, Date.now() + SESSION_DAYS * 86400000);
-      return new Response(null, { status: 302, headers: {
-        location: "/",
-        "set-cookie": `jh=${token}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`,
-      } });
-    }
-
     if (path === "/api/board") return json(this.board());
     if (path === "/api/status") {
       const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
@@ -425,6 +445,38 @@ export class Hub extends DurableObject {
       const origin = req.headers.get("origin");
       if (origin && origin !== url.origin) return json({ error: "来源不对" }, 403);
       if (!(req.headers.get("content-type") || "").includes("application/json")) return json({ error: "格式不对" }, 415);
+    }
+    if (path === "/api/register" || path === "/api/login") {
+      const name = String(body.name || "").trim();
+      if (!/^[A-Za-z0-9_]{2,16}$/.test(name)) return json({ error: "游戏 ID 不对" });
+      const p = this.findPlayer(name);
+      if (path === "/api/register") {
+        const bad = pwProblem(body.password);
+        if (bad) return json({ error: bad });
+        if (!p) return json({ error: "没找到这个玩家，先进一次服务器" });
+        const st = JSON.parse(this.one("SELECT v FROM meta WHERE k = 'last_sync'")?.v || "null");
+        const online = st && Date.now() - st.t < 60000 ? st.online.map((n) => n.replace(/\*$/, "").toLowerCase()) : [];
+        if (!online.includes(p.name.toLowerCase())) return json({ error: "请先进服务器，注册要在游戏里点确认" });
+        const t = rand(16);
+        this.run("DELETE FROM pw_pending WHERE uuid = ?", p.uuid);
+        this.run("INSERT INTO pw_pending VALUES(?,?,?,?)", t, p.uuid, await pwHash(body.password), Date.now() + 300000);
+        this.event(p.uuid, "pwconfirm", { token: t });
+        return json({ ok: true, wait: true });
+      }
+      // 登录：连错 5 次锁 10 分钟
+      const key = name.toLowerCase();
+      const f = this.one("SELECT * FROM login_fail WHERE name = ?", key);
+      if (f && f.until > Date.now()) return json({ error: `错太多次了，${Math.ceil((f.until - Date.now()) / 60000)} 分钟后再试` });
+      if (!p || !p.pw || !(await pwCheck(String(body.password || ""), p.pw))) {
+        const n = (f && f.until <= Date.now() && f.count >= 5 ? 0 : f?.count || 0) + 1;
+        this.run("INSERT OR REPLACE INTO login_fail VALUES(?,?,?)", key, n, n >= 5 ? Date.now() + 600000 : 0);
+        return json({ error: p && !p.pw ? "这个账号还没设密码，先注册" : "游戏 ID 或密码不对" });
+      }
+      this.run("DELETE FROM login_fail WHERE name = ?", key);
+      this.run("DELETE FROM sessions WHERE expires < ?", Date.now());
+      const tk = rand(32);
+      this.run("INSERT INTO sessions VALUES(?,?,?)", tk, p.uuid, Date.now() + SESSION_DAYS * 86400000);
+      return json({ ok: true }, 200, { "set-cookie": `jh=${tk}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` });
     }
     const token = (req.headers.get("cookie") || "").match(/(?:^|;\s*)jh=([^;]+)/)?.[1] || "";
     const s = token && this.one("SELECT * FROM sessions WHERE token = ? AND expires > ?", token, Date.now());
@@ -493,7 +545,7 @@ export default {
       }
       return res;
     }
-    if (url.pathname.startsWith("/api/") || url.pathname === "/login" || url.pathname === "/pack.zip" || url.pathname === "/pack.sha1") {
+    if (url.pathname.startsWith("/api/") || url.pathname === "/pack.zip" || url.pathname === "/pack.sha1") {
       const hub = env.HUB.get(env.HUB.idFromName("main"));
       try {
         return await hub.fetch(req);

@@ -81,6 +81,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .hero{text-align:center;padding:60px 0 40px}
 .hero h1{font-size:28px;font-weight:600;margin-bottom:10px}
 .hero p{color:var(--dim);margin-bottom:22px}
+.auth{display:flex;flex-direction:column;gap:10px;max-width:300px;margin:0 auto}.auth .inp{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}.auth .note{margin:4px 0 0;font-size:13px;line-height:1.6}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:6px 14px;border-radius:8px;font-size:16px}
 /* 弹层 */
 .toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,10px);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw;z-index:9}
@@ -119,6 +120,25 @@ function beep() { try { const a = new AudioContext(); [0, .25, .5].forEach((d) =
 const icon = (s) => s.id.startsWith("ticket:") ? `<div class="emo">${s.id.endsWith("global") ? "🕊️" : "🪶"}</div>` : `<img loading="lazy" src="/icons/${s.id}.png" alt="">`;
 const price = (s) => Math.max(1, Math.round(s.price * (ME ? ME.discount : 1)));
 
+let authMode = "login";
+function switchAuth() { authMode = authMode === "login" ? "register" : "login"; render(); return false; }
+async function auth(e) {
+  e.preventDefault();
+  const name = $("#au-name").value.trim(), password = $("#au-pw").value;
+  if (authMode === "register") {
+    if (password !== $("#au-pw2").value) return toast("两次密码不一样"), false;
+    const r = await api("/api/register", { name, password });
+    if (r.error) return toast(r.error), false;
+    toast("已发到游戏里，点聊天栏的「确认」后回来登录");
+    authMode = "login"; render(); $("#au-name").value = name;
+    return false;
+  }
+  const r = await api("/api/login", { name, password });
+  if (r.error) return toast(r.error), false;
+  load();
+  return false;
+}
+
 async function load() {
   [CFG, ME, BOARD] = await Promise.all([api("/api/config"), api("/api/me"), api("/api/board")]);
   if (!ME || ME.error) ME = null;
@@ -129,7 +149,15 @@ async function load() {
 function render() {
   $("#who").innerHTML = ME ? `<span class="hide">${esc(ME.name)}</span><span><b>${ME.coins}</b> 金币</span><button class="link" onclick="logout()">退出</button>` : "";
   if (!ME) {
-    $("#app").innerHTML = `<div class="hero"><h1>专注换金币</h1><p>专注学习的时间会变成游戏里的等级和金币。<br>进服务器后在聊天框输入下面的命令，点链接登录。</p><code>/web</code><p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a></p></div>`;
+    $("#app").innerHTML = `<div class="hero"><h1>专注换金币</h1><p>专注学习的时间会变成游戏里的等级和金币</p>
+      <form class="auth" onsubmit="return auth(event)">
+        <input class="inp" id="au-name" maxlength="16" placeholder="游戏 ID" autocomplete="username" required>
+        <input class="inp" id="au-pw" type="password" maxlength="64" placeholder="密码" autocomplete="${authMode === "login" ? "current-password" : "new-password"}" required>
+        ${authMode === "login" ? "" : `<input class="inp" id="au-pw2" type="password" maxlength="64" placeholder="再输一遍密码" autocomplete="new-password" required>`}
+        <button class="btn" type="submit">${authMode === "login" ? "登录" : "注册"}</button>
+        <p class="note">${authMode === "login" ? `还没有账号？<a href="#" onclick="return switchAuth()">注册</a>` : `已经有账号？<a href="#" onclick="return switchAuth()">登录</a><br>注册时要在服务器里，游戏聊天栏会弹出确认，点一下就好。忘了密码也是在这里重新注册。`}</p>
+      </form>
+      <p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a></p></div>`;
     return;
   }
   $("#app").innerHTML = timer() + overview() + tabs();

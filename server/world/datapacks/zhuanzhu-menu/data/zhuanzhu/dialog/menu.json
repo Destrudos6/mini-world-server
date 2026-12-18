@@ -1,11 +1,18 @@
 {
-  "type": "minecraft:notice",
-  "title": "菜单",
+  "type": "minecraft:multi_action",
+  "title": "快捷",
   "external_title": "菜单",
+  "columns": 2,
   "can_close_with_escape": true,
   "body": {
     "type": "minecraft:plain_message",
-    "contents": {"text": "小技巧：蹲下按 F（Shift+F）能直接打开菜单，不用经过这一步", "color": "gray"}
+    "contents": {"text": "蹲下按 F（Shift+F）能直接打开完整菜单", "color": "gray"}
   },
-  "action": {"label": "打开菜单", "width": 200, "action": {"type": "minecraft:run_command", "command": "menu"}}
+  "actions": [
+    {"label": "打开菜单", "width": 150, "action": {"type": "minecraft:run_command", "command": "menu"}},
+    {"label": "随身背包", "width": 150, "action": {"type": "minecraft:run_command", "command": "bp"}},
+    {"label": "工作台", "width": 150, "action": {"type": "minecraft:run_command", "command": "wb"}},
+    {"label": "末影箱", "width": 150, "action": {"type": "minecraft:run_command", "command": "ec"}},
+    {"label": "铁砧", "width": 150, "action": {"type": "minecraft:run_command", "command": "anvil"}}
+  ]
 }

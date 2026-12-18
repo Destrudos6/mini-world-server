@@ -205,6 +205,16 @@ public final class JiangHu extends JavaPlugin implements Listener {
     /** 返回 true 表示处理完了，可以确认；玩家不在线的就留到上线 */
     private boolean handleEvent(String type, UUID uuid, Player p, JsonObject d) {
         switch (type) {
+            case "pwconfirm" -> { // 有人在网页上用这个游戏 ID 注册 / 重设密码
+                if (p == null) return true;
+                String t = d.get("token").getAsString();
+                msg(p, Component.text("有人在网页上用你的游戏 ID 注册或重设密码。", NamedTextColor.YELLOW)
+                        .append(Component.text("[是我，确认]", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD)
+                                .clickEvent(ClickEvent.runCommand("/web confirm " + t)))
+                        .append(Component.text("  不是你就别点，5 分钟后自动作废", NamedTextColor.GRAY)));
+                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.4f);
+                return true;
+            }
             case "give" -> {
                 if (p == null) return false;
                 give(p, d.get("item").getAsString(), d.get("amount").getAsInt());
@@ -511,6 +521,16 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return true;
     }
 
+    /** 网页入口：链接 + 在游戏里设密码 */
+    void sendWeb(Player p) {
+        String url = api.base();
+        msg(p, Component.text("专注网页：", NamedTextColor.GRAY)
+                .append(Component.text(url.replace("https://", ""), NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
+                        .clickEvent(ClickEvent.openUrl(url)))
+                .append(Component.text("  用游戏 ID 和网页密码登录  ", NamedTextColor.GRAY))
+                .append(Component.text("[设置网页密码]", NamedTextColor.GREEN).clickEvent(ClickEvent.runCommand("/jh password"))));
+    }
+
     void sendMap(Player p) {
         String url = getConfig().getString("map-url", "https://mc.zefx.site/map/");
         msg(p, Component.text("点这里打开网页地图", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
@@ -556,15 +576,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
         String uuid = p.getUniqueId().toString();
         switch (command.getName()) {
             case "web" -> {
-                api.post("/api/server/login", Map.of("uuid", uuid, "name", p.getName())).thenAccept(r -> {
-                    if (!r.has("code")) {
-                        msg(p, "&c获取登录链接失败：" + r.get("error"));
-                        return;
-                    }
-                    String link = api.base() + "/login?c=" + r.get("code").getAsString();
-                    msg(p, Component.text("点这里登录番茄钟网页（5 分钟内有效，只能用一次）", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
-                            .clickEvent(ClickEvent.openUrl(link)).hoverEvent(HoverEvent.showText(Component.text(link))));
-                });
+                if (args.length >= 2 && args[0].equalsIgnoreCase("confirm")) {
+                    api.post("/api/server/pwconfirm", Map.of("uuid", uuid, "token", args[1])).thenAccept(r ->
+                            msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页账号已确认，回网页用游戏 ID 和密码登录吧"));
+                    return true;
+                }
+                sendWeb(p);
                 return true;
             }
             case "shop" -> {
@@ -586,6 +603,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
             case "" -> openMenu(p, "menu");
+            case "password", "pw", "密码" -> dialogs.openWebPassword(p);
             case "me", "info" -> {
                 JsonObject c = cache.get(p.getUniqueId());
                 if (c == null) {

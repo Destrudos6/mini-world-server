@@ -127,7 +127,7 @@ export class Hub extends DurableObject {
       uuid: p.uuid, name: p.name, coins: p.coins, hours: +hours.toFixed(2), level: p.level,
       rank: cur, next, streak: p.streak, fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
       today: { minutes: Math.floor(today.focus_sec / 60), orders: today.orders, sessions: today.sessions },
-      discount: pk.discount, limit: pk.limit, running, admin: !!p.admin,
+      discount: pk.discount, limit: pk.limit, running, admin: !!p.admin || (DATA.admins || []).includes((p.name || "").toLowerCase()),
     };
   }
 
@@ -261,6 +261,7 @@ export class Hub extends DurableObject {
           this.ensurePlayer(o.uuid, o.name);
           if (o.op !== undefined) this.run("UPDATE players SET admin = ? WHERE uuid = ?", o.op ? 1 : 0, o.uuid);
         }
+        this.run("INSERT OR REPLACE INTO meta VALUES('last_sync', ?)", JSON.stringify({ t: Date.now(), online: (body.online || []).map((o) => o.name + (o.op ? "*" : "")), ops: (body.ops || []).length, v: body.ops ? 2 : 1 }));
         // OP 列表（不在线也算）：OP 自动成为网页管理员
         if (Array.isArray(body.ops)) {
           const online = new Set((body.online || []).filter((o) => o.op).map((o) => o.uuid));
@@ -320,6 +321,13 @@ export class Hub extends DurableObject {
     }
 
     if (path === "/api/board") return json(this.board());
+    if (path === "/api/status") {
+      const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
+      const st = m ? JSON.parse(m.v) : null;
+      return json({ registered: !!this.one("SELECT v FROM meta WHERE k = 'server_key'"), last_sync: st && st.t, ago_sec: st ? Math.round((Date.now() - st.t) / 1000) : null,
+        online: st ? st.online.map((n) => n.replace("*", "")) : [], admins: this.all("SELECT name FROM players WHERE admin = 1").map((r) => r.name),
+        players: this.all("SELECT name FROM players").map((r) => r.name), plugin: st && st.v });
+    }
 
     const token = (req.headers.get("cookie") || "").match(/(?:^|;\s*)jh=([^;]+)/)?.[1] || "";
     const s = token && this.one("SELECT * FROM sessions WHERE token = ? AND expires > ?", token, Date.now());
@@ -336,7 +344,7 @@ export class Hub extends DurableObject {
     if (path === "/api/title") return json(this.setTitle(uuid, body.text));
     if (path.startsWith("/api/admin")) {
       const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
-      if (!me || !me.admin) return json({ error: "不是管理员（在游戏里是 OP 才行）" }, 403);
+      if (!me || !(me.admin || (DATA.admins || []).includes((me.name || "").toLowerCase()))) return json({ error: "不是管理员（在游戏里是 OP 才行）" }, 403);
       return json(this.admin(me.name, body));
     }
     if (path === "/api/history") {

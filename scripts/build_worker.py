@@ -36,7 +36,8 @@ def main():
         })
     keys = [s["key"] for s in shop]
     assert len(keys) == len(set(keys)), "shop.txt 有重复物品"
-    data = {"ranks": ranks, "shop": shop, "names": {}, "repo": REPO, "test": os.environ.get("JH_TEST") == "1"}
+    data = {"ranks": ranks, "shop": shop, "names": {}, "repo": REPO, "test": os.environ.get("JH_TEST") == "1",
+        "admins": [l.strip().lower() for l in open(os.path.join(ROOT, "admins.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")] if os.path.exists(os.path.join(ROOT, "admins.txt")) else []}
     src = open(os.path.join(ROOT, "web", "worker.js"), encoding="utf-8").read()
     html = open(os.path.join(ROOT, "web", "app.html"), encoding="utf-8").read()
     src = src.replace('/*__DATA__*/ { ranks: [], shop: [], names: {}, repo: "" }', json.dumps(data, ensure_ascii=False), 1)

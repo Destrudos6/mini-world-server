@@ -1,0 +1,14 @@
+name: lv11
+permissions:
+- weight.11
+- essentials.sethome.multiple.home4
+parents:
+- lv10
+prefixes:
+- '&2[渐入佳境] ':
+    priority: 11
+meta:
+- jianghu-level:
+    value: '11'
+- jianghu-realm:
+    value: '初窥门径'

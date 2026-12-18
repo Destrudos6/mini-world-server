@@ -20,8 +20,19 @@ coreprotect
 # 网页 3D 地图
 bluemap
 
+# 聊天前缀
+jenkins:EssentialsXChat
+# Tab 列表和头顶显示境界
+placeholderapi
+tab-was-taken
+# 境界特权用的玩法插件
+claimfly
+veinminer
+treetimber
+axgraves
+gsit
+magnetic
+simplebackpack
+
 # 想要再加：去掉前面的 #
-# jenkins:EssentialsXChat
-# placeholderapi
-# tab-was-taken
 # geyser

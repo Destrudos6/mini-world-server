@@ -1,0 +1,14 @@
+name: lv19
+permissions:
+- weight.19
+- simplebackpack.size.27
+parents:
+- lv18
+prefixes:
+- '&9[渐悟其要] ':
+    priority: 19
+meta:
+- jianghu-level:
+    value: '19'
+- jianghu-realm:
+    value: '登堂入室'

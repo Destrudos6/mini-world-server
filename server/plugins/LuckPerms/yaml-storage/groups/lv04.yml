@@ -1,0 +1,16 @@
+name: lv04
+permissions:
+- weight.4
+- essentials.back
+- essentials.back.ondeath
+- essentials.sethome.multiple.home3
+parents:
+- lv03
+prefixes:
+- '&f[略知一二] ':
+    priority: 4
+meta:
+- jianghu-level:
+    value: '4'
+- jianghu-realm:
+    value: '略知一二'

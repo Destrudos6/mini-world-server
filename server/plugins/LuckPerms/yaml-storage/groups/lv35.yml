@@ -1,0 +1,13 @@
+name: lv35
+permissions:
+- weight.35
+parents:
+- lv34
+prefixes:
+- '&c[万法归一] ':
+    priority: 35
+meta:
+- jianghu-level:
+    value: '35'
+- jianghu-realm:
+    value: '返璞归真'

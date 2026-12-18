@@ -1,0 +1,13 @@
+name: lv06
+permissions:
+- weight.6
+parents:
+- lv05
+prefixes:
+- '&a[挑灯夜读] ':
+    priority: 6
+meta:
+- jianghu-level:
+    value: '6'
+- jianghu-realm:
+    value: '初学乍练'

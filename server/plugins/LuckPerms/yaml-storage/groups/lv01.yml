@@ -1,0 +1,13 @@
+name: lv01
+permissions:
+- weight.1
+parents:
+- default
+prefixes:
+- '&f[初开书卷] ':
+    priority: 1
+meta:
+- jianghu-level:
+    value: '1'
+- jianghu-realm:
+    value: '略知一二'

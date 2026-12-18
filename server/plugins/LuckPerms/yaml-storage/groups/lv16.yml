@@ -1,0 +1,15 @@
+name: lv16
+permissions:
+- weight.16
+- veinminer.use
+- essentials.enderchest
+parents:
+- lv15
+prefixes:
+- '&b[略有小成] ':
+    priority: 16
+meta:
+- jianghu-level:
+    value: '16'
+- jianghu-realm:
+    value: '略有小成'

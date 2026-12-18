@@ -1,0 +1,14 @@
+name: lv25
+permissions:
+- weight.25
+- simplebackpack.size.36
+parents:
+- lv24
+prefixes:
+- '&d[触类旁通] ':
+    priority: 25
+meta:
+- jianghu-level:
+    value: '25'
+- jianghu-realm:
+    value: '融会贯通'

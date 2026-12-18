@@ -21,6 +21,8 @@
 | 马上查新版本 | Actions → 更新插件版本 → Run workflow |
 | 换游戏版本 | 改 `server.conf` 里的 `MC_VERSION`，提交（新版本插件可能还没适配） |
 | 固定版本不升级 | `server.conf` 里 `AUTO_UPDATE=0` |
+| 改境界名称、门槛、权限 | 改 `ranks.txt`，提交；重启生效 |
+| 给玩家升级（桥接插件做好前） | 控制台 `lp user 玩家名 promote jianghu`，或 `lp user 玩家名 parent set lv05` |
 | 改服务器简介 | 改 `properties.txt` 里的 `motd` |
 | 改插件配置 | 把配置文件放进 `server/` 对应路径（每次启动覆盖），或 `server-init/`（只在没有时放一次） |
 
@@ -33,6 +35,8 @@
 | `server.conf` | 游戏版本、内存预留、是否自动升级 |
 | `plugins.txt` | 插件清单（你改这个） |
 | `plugins.lock` | 每个插件的具体版本和下载地址（Actions 自动生成，别手改） |
+| `ranks.txt` | 40 级江湖境界：名称、颜色、专注门槛、每级权限 |
+| `ranks.json` | 由 ranks.txt 生成，给桥接插件和网页用 |
 | `properties.txt` | 强制写进 `server.properties` 的项 |
 | `patches.txt` | 修补插件自动生成的配置（比如 BlueMap 同意下载） |
 | `server/` | 每次启动覆盖到服务器根目录的文件 |

@@ -1,0 +1,13 @@
+name: lv13
+permissions:
+- weight.13
+parents:
+- lv12
+prefixes:
+- '&b[学有所得] ':
+    priority: 13
+meta:
+- jianghu-level:
+    value: '13'
+- jianghu-realm:
+    value: '略有小成'

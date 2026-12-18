@@ -1,0 +1,14 @@
+name: lv17
+permissions:
+- weight.17
+- essentials.sethome.multiple.home5
+parents:
+- lv16
+prefixes:
+- '&9[穿堂过院] ':
+    priority: 17
+meta:
+- jianghu-level:
+    value: '17'
+- jianghu-realm:
+    value: '登堂入室'

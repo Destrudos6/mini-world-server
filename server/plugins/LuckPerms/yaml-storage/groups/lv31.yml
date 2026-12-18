@@ -1,0 +1,13 @@
+name: lv31
+permissions:
+- weight.31
+parents:
+- lv30
+prefixes:
+- '&6[独步当世] ':
+    priority: 31
+meta:
+- jianghu-level:
+    value: '31'
+- jianghu-realm:
+    value: '登峰造极'

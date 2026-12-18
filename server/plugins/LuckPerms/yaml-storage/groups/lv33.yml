@@ -1,0 +1,13 @@
+name: lv33
+permissions:
+- weight.33
+parents:
+- lv32
+prefixes:
+- '&c[大巧若拙] ':
+    priority: 33
+meta:
+- jianghu-level:
+    value: '33'
+- jianghu-realm:
+    value: '返璞归真'

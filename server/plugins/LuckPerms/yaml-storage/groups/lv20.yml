@@ -1,0 +1,13 @@
+name: lv20
+permissions:
+- weight.20
+parents:
+- lv19
+prefixes:
+- '&9[登堂入室] ':
+    priority: 20
+meta:
+- jianghu-level:
+    value: '20'
+- jianghu-realm:
+    value: '登堂入室'

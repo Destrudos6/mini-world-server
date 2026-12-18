@@ -1,0 +1,46 @@
+# 江湖境界表。改完提交，Actions 会重新生成 LuckPerms 分组，重启生效。
+# 每行：编号|大境界|小境界|颜色|累计专注小时|本级新增权限（逗号分隔，-开头表示禁止）|本级奖励说明
+# 每级自动继承前一级的全部权限；颜色用 & 代码（&7灰 &f白 &a浅绿 &2绿 &b浅蓝 &9蓝 &5紫 &d粉 &6橙 &c红 &e黄 &l粗体）
+# 说明里的金币、领地格、飞行券等由桥接插件在升级时发放
+
+0|初入江湖|初入江湖|&7|0|essentials.spawn,essentials.home,essentials.sethome,essentials.delhome,essentials.sethome.multiple,essentials.tpa,essentials.tpaccept,essentials.tpdeny,essentials.tpacancel,essentials.msg,essentials.reply,essentials.mail,essentials.mail.send,essentials.list,essentials.help,essentials.rules,essentials.motd,essentials.balance,essentials.balancetop,essentials.pay,essentials.afk,essentials.ignore,essentials.seen,essentials.near,essentials.depth,essentials.getpos,-axgraves.allowgraves,-GSit.Sit,-GSit.SitClick,-GSit.Lay,-GSit.Crawl,-GSit.PlayerSit,-simplebackpack.use|1 个家、/tpa、/spawn
+1|略知一二|初开书卷|&f|3||新手礼包
+2|略知一二|识文断字|&f|6|GSit.Sit,GSit.SitClick,GSit.Lay,GSit.Crawl,GSit.PlayerSit|坐下 /sit、躺下 /lay
+3|略知一二|粗通文墨|&f|10|essentials.sethome.multiple.home2,axgraves.allowgraves|+1 家、死亡墓碑
+4|略知一二|略知一二|&f|15|essentials.back,essentials.back.ondeath,essentials.sethome.multiple.home3|/back、+1 家
+5|初学乍练|闻鸡起舞|&a|21||领地 +200
+6|初学乍练|挑灯夜读|&a|28||领地飞行券×1
+7|初学乍练|勤学苦练|&a|36|simplebackpack.use|随身背包 9 格（/bp）
+8|初学乍练|初学乍练|&a|45|essentials.workbench|随身工作台 /wb、领地 +300
+9|初窥门径|叩门问道|&2|55||每日限购 +5
+10|初窥门径|拾级而上|&2|66|magnetic.ability.use|掉落自动入包
+11|初窥门径|渐入佳境|&2|78|essentials.sethome.multiple.home4|+1 家
+12|初窥门径|初窥门径|&2|90|timber.capitate|一斧砍树、领地 +500
+13|略有小成|学有所得|&b|105||领地飞行券×3
+14|略有小成|小试牛刀|&b|120|simplebackpack.size.18|背包 18 格
+15|略有小成|崭露头角|&b|135|essentials.nick,essentials.nick.color|名字变色 /nick
+16|略有小成|略有小成|&b|150|veinminer.use,essentials.enderchest|连锁挖矿、随身末影箱 /ec、商店 9 折
+17|登堂入室|穿堂过院|&9|170|essentials.sethome.multiple.home5|+1 家
+18|登堂入室|升堂入室|&9|190||传送冷却 -25%
+19|登堂入室|渐悟其要|&9|210|simplebackpack.size.27|背包 27 格
+20|登堂入室|登堂入室|&9|230||传送冷却减半、领地 +1500
+21|炉火纯青|百炼成钢|&5|255|essentials.anvil|随身铁砧 /anvil
+22|炉火纯青|千锤百炼|&5|280||每日限购 +10
+23|炉火纯青|火候渐足|&5|305||全图飞行券×1
+24|炉火纯青|炉火纯青|&5|330|essentials.keepxp,essentials.feed|死亡不掉经验、/feed
+25|融会贯通|触类旁通|&d|360|simplebackpack.size.36|背包 36 格
+26|融会贯通|举一反三|&d|390|essentials.sethome.multiple.home7|+2 家
+27|融会贯通|贯通百家|&d|420||粒子尾迹
+28|融会贯通|融会贯通|&d|450|essentials.repair|/repair 修手上装备、商店 8 折
+29|登峰造极|一览众山|&6|485||领地 +2000
+30|登峰造极|凌云直上|&6|520|simplebackpack.size.45|背包 45 格
+31|登峰造极|独步当世|&6|555||全图飞行券×3
+32|登峰造极|登峰造极|&6|590|simplebackpack.size.54,essentials.keepinv|背包 54 格、死亡不掉物品
+33|返璞归真|大巧若拙|&c|630||每日限购翻倍
+34|返璞归真|大道至简|&c|670||自定义称号
+35|返璞归真|万法归一|&c|710||高级粒子
+36|返璞归真|返璞归真|&c|750|essentials.heal|/heal、商店 7 折
+37|金榜题名|蟾宫在望|&e&l|805||领地 +3000
+38|金榜题名|鱼跃龙门|&e&l|865||全图飞行券×5
+39|金榜题名|金榜有名|&e&l|925||专属纪念品
+40|金榜题名|金榜题名|&e&l|985|claimfly.command|永久领地飞行 /cfly、金色头衔

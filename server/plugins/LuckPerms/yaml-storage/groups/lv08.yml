@@ -1,0 +1,14 @@
+name: lv08
+permissions:
+- weight.8
+- essentials.workbench
+parents:
+- lv07
+prefixes:
+- '&a[初学乍练] ':
+    priority: 8
+meta:
+- jianghu-level:
+    value: '8'
+- jianghu-realm:
+    value: '初学乍练'

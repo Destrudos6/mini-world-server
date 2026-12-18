@@ -1,0 +1,14 @@
+name: lv10
+permissions:
+- weight.10
+- magnetic.ability.use
+parents:
+- lv09
+prefixes:
+- '&2[拾级而上] ':
+    priority: 10
+meta:
+- jianghu-level:
+    value: '10'
+- jianghu-realm:
+    value: '初窥门径'

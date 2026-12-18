@@ -1,0 +1,13 @@
+name: lv29
+permissions:
+- weight.29
+parents:
+- lv28
+prefixes:
+- '&6[一览众山] ':
+    priority: 29
+meta:
+- jianghu-level:
+    value: '29'
+- jianghu-realm:
+    value: '登峰造极'

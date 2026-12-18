@@ -1,0 +1,13 @@
+name: lv18
+permissions:
+- weight.18
+parents:
+- lv17
+prefixes:
+- '&9[升堂入室] ':
+    priority: 18
+meta:
+- jianghu-level:
+    value: '18'
+- jianghu-realm:
+    value: '登堂入室'

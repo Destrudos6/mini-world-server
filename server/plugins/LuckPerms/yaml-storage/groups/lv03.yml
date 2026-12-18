@@ -1,0 +1,15 @@
+name: lv03
+permissions:
+- weight.3
+- essentials.sethome.multiple.home2
+- axgraves.allowgraves
+parents:
+- lv02
+prefixes:
+- '&f[粗通文墨] ':
+    priority: 3
+meta:
+- jianghu-level:
+    value: '3'
+- jianghu-realm:
+    value: '略知一二'

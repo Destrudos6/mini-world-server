@@ -1,0 +1,13 @@
+name: lv05
+permissions:
+- weight.5
+parents:
+- lv04
+prefixes:
+- '&a[闻鸡起舞] ':
+    priority: 5
+meta:
+- jianghu-level:
+    value: '5'
+- jianghu-realm:
+    value: '初学乍练'

@@ -1,0 +1,13 @@
+name: lv37
+permissions:
+- weight.37
+parents:
+- lv36
+prefixes:
+- '&e&l[蟾宫在望] ':
+    priority: 37
+meta:
+- jianghu-level:
+    value: '37'
+- jianghu-realm:
+    value: '金榜题名'

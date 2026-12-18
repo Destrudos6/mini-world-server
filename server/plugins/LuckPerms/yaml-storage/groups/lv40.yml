@@ -1,0 +1,14 @@
+name: lv40
+permissions:
+- weight.40
+- claimfly.command
+parents:
+- lv39
+prefixes:
+- '&e&l[金榜题名] ':
+    priority: 40
+meta:
+- jianghu-level:
+    value: '40'
+- jianghu-realm:
+    value: '金榜题名'

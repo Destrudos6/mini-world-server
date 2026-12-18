@@ -1,0 +1,15 @@
+name: lv24
+permissions:
+- weight.24
+- essentials.keepxp
+- essentials.feed
+parents:
+- lv23
+prefixes:
+- '&5[炉火纯青] ':
+    priority: 24
+meta:
+- jianghu-level:
+    value: '24'
+- jianghu-realm:
+    value: '炉火纯青'

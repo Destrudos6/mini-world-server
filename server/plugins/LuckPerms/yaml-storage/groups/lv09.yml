@@ -1,0 +1,13 @@
+name: lv09
+permissions:
+- weight.9
+parents:
+- lv08
+prefixes:
+- '&2[叩门问道] ':
+    priority: 9
+meta:
+- jianghu-level:
+    value: '9'
+- jianghu-realm:
+    value: '初窥门径'

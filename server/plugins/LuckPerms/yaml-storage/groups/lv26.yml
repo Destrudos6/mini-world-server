@@ -1,0 +1,14 @@
+name: lv26
+permissions:
+- weight.26
+- essentials.sethome.multiple.home7
+parents:
+- lv25
+prefixes:
+- '&d[举一反三] ':
+    priority: 26
+meta:
+- jianghu-level:
+    value: '26'
+- jianghu-realm:
+    value: '融会贯通'

@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - plugins.txt
+      - ranks.txt
       - server.conf
       - custom/**
       - scripts/**
@@ -66,13 +67,17 @@ jobs:
       - name: 查找最新版本
         run: python3 scripts/resolve.py
 
+      - name: 生成境界分组
+        run: python3 scripts/gen_ranks.py
+
       - name: 有变化就提交
         run: |
-          if git diff --quiet plugins.lock; then echo "没有新版本"; exit 0; fi
+          git add -A plugins.lock ranks.json server/plugins/LuckPerms
+          if git diff --cached --quiet; then echo "没有变化"; exit 0; fi
           date -u +"%Y-%m-%d %H:%M UTC" > .version
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add plugins.lock .version
+          git add .version
           git commit -m "自动更新插件版本 $(date -u +%F)"
           git push
 

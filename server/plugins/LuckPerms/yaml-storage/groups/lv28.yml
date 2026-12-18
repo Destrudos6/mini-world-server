@@ -1,0 +1,14 @@
+name: lv28
+permissions:
+- weight.28
+- essentials.repair
+parents:
+- lv27
+prefixes:
+- '&d[融会贯通] ':
+    priority: 28
+meta:
+- jianghu-level:
+    value: '28'
+- jianghu-realm:
+    value: '融会贯通'

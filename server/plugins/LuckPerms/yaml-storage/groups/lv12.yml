@@ -1,0 +1,14 @@
+name: lv12
+permissions:
+- weight.12
+- timber.capitate
+parents:
+- lv11
+prefixes:
+- '&2[初窥门径] ':
+    priority: 12
+meta:
+- jianghu-level:
+    value: '12'
+- jianghu-realm:
+    value: '初窥门径'

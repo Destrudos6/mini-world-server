@@ -1,0 +1,14 @@
+name: lv21
+permissions:
+- weight.21
+- essentials.anvil
+parents:
+- lv20
+prefixes:
+- '&5[百炼成钢] ':
+    priority: 21
+meta:
+- jianghu-level:
+    value: '21'
+- jianghu-realm:
+    value: '炉火纯青'

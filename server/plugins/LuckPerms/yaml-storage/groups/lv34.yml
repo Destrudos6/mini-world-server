@@ -1,0 +1,13 @@
+name: lv34
+permissions:
+- weight.34
+parents:
+- lv33
+prefixes:
+- '&c[大道至简] ':
+    priority: 34
+meta:
+- jianghu-level:
+    value: '34'
+- jianghu-realm:
+    value: '返璞归真'

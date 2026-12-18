@@ -1,5 +1,28 @@
-# 修补插件首次启动生成的配置。每行：文件|要找的文字|换成的文字
-# 纯文字替换，文件存在才改；插件第一次生成文件后，下次重启就会改好
+# 修补插件首次启动生成的配置。每行：文件|整行原文|换成的内容
+# 整行完全相同才替换（不会重复改），\n 表示换行；插件第一次生成文件后，下次重启就会改好
 
-# BlueMap：同意下载 Minecraft 客户端资源，不然地图不工作
+# BlueMap：同意下载 Minecraft 客户端资源
 plugins/BlueMap/core.conf|accept-download: false|accept-download: true
+
+# LuckPerms：改成文本存储，分组由仓库 server/plugins/LuckPerms/yaml-storage 管理
+plugins/LuckPerms/config.yml|storage-method: h2|storage-method: yaml
+
+# EssentialsX：家的数量按境界给（权限 essentials.sethome.multiple.homeN）
+plugins/Essentials/config.yml|  default: 3|  default: 1
+plugins/Essentials/config.yml|  vip: 5|  home2: 2\n  home3: 3\n  home4: 4
+plugins/Essentials/config.yml|  staff: 10|  home5: 5\n  home7: 7
+# EssentialsX：中文
+plugins/Essentials/config.yml|#locale: en|locale: zh
+# EssentialsX：聊天显示境界前缀
+plugins/Essentials/config.yml|  format: '<{DISPLAYNAME}> {MESSAGE}'|  format: '{PREFIX}&f{DISPLAYNAME}&7: &f{MESSAGE}'
+
+# 连锁挖矿：需要权限 veinminer.use
+plugins/Veinminer/settings.json|    "permissionRestricted": false,|    "permissionRestricted": true,
+# 一斧砍树：需要权限 timber.capitate
+plugins/Timber/config.yml|needsperms: false|needsperms: true
+# 自动入包：有权限 magnetic.ability.use 就生效；玩家死亡掉落不吸（给墓碑）
+plugins/magnetic/magnetic.json|            "raw": "ENCHANTMENT"|            "raw": "ENCHANTMENT || PERMISSION"
+plugins/magnetic/magnetic.json|            "minecraft:ender_dragon"|            "minecraft:ender_dragon",\n            "minecraft:player"
+# 随身背包：按境界给容量
+plugins/SimpleBackpack/config.yml|  size: 27                    # Possible values: 9, 18, 27, 36, 45, 54|  size: 9
+plugins/SimpleBackpack/config.yml|  permission-sizes: []         # Optional size tiers; highest granted tier wins over backpack.size|  permission-sizes:\n    - permission: "simplebackpack.size.18"\n      size: 18\n    - permission: "simplebackpack.size.27"\n      size: 27\n    - permission: "simplebackpack.size.36"\n      size: 36\n    - permission: "simplebackpack.size.45"\n      size: 45\n    - permission: "simplebackpack.size.54"\n      size: 54

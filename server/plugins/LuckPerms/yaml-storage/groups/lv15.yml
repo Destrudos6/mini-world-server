@@ -1,0 +1,15 @@
+name: lv15
+permissions:
+- weight.15
+- essentials.nick
+- essentials.nick.color
+parents:
+- lv14
+prefixes:
+- '&b[崭露头角] ':
+    priority: 15
+meta:
+- jianghu-level:
+    value: '15'
+- jianghu-realm:
+    value: '略有小成'

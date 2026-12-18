@@ -1,0 +1,371 @@
+[
+ {
+  "level": 0,
+  "realm": "初入江湖",
+  "name": "初入江湖",
+  "color": "&7",
+  "hours": 0.0,
+  "group": "default",
+  "reward": "1 个家、/tpa、/spawn"
+ },
+ {
+  "level": 1,
+  "realm": "略知一二",
+  "name": "初开书卷",
+  "color": "&f",
+  "hours": 3.0,
+  "group": "lv01",
+  "reward": "新手礼包"
+ },
+ {
+  "level": 2,
+  "realm": "略知一二",
+  "name": "识文断字",
+  "color": "&f",
+  "hours": 6.0,
+  "group": "lv02",
+  "reward": "坐下 /sit、躺下 /lay"
+ },
+ {
+  "level": 3,
+  "realm": "略知一二",
+  "name": "粗通文墨",
+  "color": "&f",
+  "hours": 10.0,
+  "group": "lv03",
+  "reward": "+1 家、死亡墓碑"
+ },
+ {
+  "level": 4,
+  "realm": "略知一二",
+  "name": "略知一二",
+  "color": "&f",
+  "hours": 15.0,
+  "group": "lv04",
+  "reward": "/back、+1 家"
+ },
+ {
+  "level": 5,
+  "realm": "初学乍练",
+  "name": "闻鸡起舞",
+  "color": "&a",
+  "hours": 21.0,
+  "group": "lv05",
+  "reward": "领地 +200"
+ },
+ {
+  "level": 6,
+  "realm": "初学乍练",
+  "name": "挑灯夜读",
+  "color": "&a",
+  "hours": 28.0,
+  "group": "lv06",
+  "reward": "领地飞行券×1"
+ },
+ {
+  "level": 7,
+  "realm": "初学乍练",
+  "name": "勤学苦练",
+  "color": "&a",
+  "hours": 36.0,
+  "group": "lv07",
+  "reward": "随身背包 9 格（/bp）"
+ },
+ {
+  "level": 8,
+  "realm": "初学乍练",
+  "name": "初学乍练",
+  "color": "&a",
+  "hours": 45.0,
+  "group": "lv08",
+  "reward": "随身工作台 /wb、领地 +300"
+ },
+ {
+  "level": 9,
+  "realm": "初窥门径",
+  "name": "叩门问道",
+  "color": "&2",
+  "hours": 55.0,
+  "group": "lv09",
+  "reward": "每日限购 +5"
+ },
+ {
+  "level": 10,
+  "realm": "初窥门径",
+  "name": "拾级而上",
+  "color": "&2",
+  "hours": 66.0,
+  "group": "lv10",
+  "reward": "掉落自动入包"
+ },
+ {
+  "level": 11,
+  "realm": "初窥门径",
+  "name": "渐入佳境",
+  "color": "&2",
+  "hours": 78.0,
+  "group": "lv11",
+  "reward": "+1 家"
+ },
+ {
+  "level": 12,
+  "realm": "初窥门径",
+  "name": "初窥门径",
+  "color": "&2",
+  "hours": 90.0,
+  "group": "lv12",
+  "reward": "一斧砍树、领地 +500"
+ },
+ {
+  "level": 13,
+  "realm": "略有小成",
+  "name": "学有所得",
+  "color": "&b",
+  "hours": 105.0,
+  "group": "lv13",
+  "reward": "领地飞行券×3"
+ },
+ {
+  "level": 14,
+  "realm": "略有小成",
+  "name": "小试牛刀",
+  "color": "&b",
+  "hours": 120.0,
+  "group": "lv14",
+  "reward": "背包 18 格"
+ },
+ {
+  "level": 15,
+  "realm": "略有小成",
+  "name": "崭露头角",
+  "color": "&b",
+  "hours": 135.0,
+  "group": "lv15",
+  "reward": "名字变色 /nick"
+ },
+ {
+  "level": 16,
+  "realm": "略有小成",
+  "name": "略有小成",
+  "color": "&b",
+  "hours": 150.0,
+  "group": "lv16",
+  "reward": "连锁挖矿、随身末影箱 /ec、商店 9 折"
+ },
+ {
+  "level": 17,
+  "realm": "登堂入室",
+  "name": "穿堂过院",
+  "color": "&9",
+  "hours": 170.0,
+  "group": "lv17",
+  "reward": "+1 家"
+ },
+ {
+  "level": 18,
+  "realm": "登堂入室",
+  "name": "升堂入室",
+  "color": "&9",
+  "hours": 190.0,
+  "group": "lv18",
+  "reward": "传送冷却 -25%"
+ },
+ {
+  "level": 19,
+  "realm": "登堂入室",
+  "name": "渐悟其要",
+  "color": "&9",
+  "hours": 210.0,
+  "group": "lv19",
+  "reward": "背包 27 格"
+ },
+ {
+  "level": 20,
+  "realm": "登堂入室",
+  "name": "登堂入室",
+  "color": "&9",
+  "hours": 230.0,
+  "group": "lv20",
+  "reward": "传送冷却减半、领地 +1500"
+ },
+ {
+  "level": 21,
+  "realm": "炉火纯青",
+  "name": "百炼成钢",
+  "color": "&5",
+  "hours": 255.0,
+  "group": "lv21",
+  "reward": "随身铁砧 /anvil"
+ },
+ {
+  "level": 22,
+  "realm": "炉火纯青",
+  "name": "千锤百炼",
+  "color": "&5",
+  "hours": 280.0,
+  "group": "lv22",
+  "reward": "每日限购 +10"
+ },
+ {
+  "level": 23,
+  "realm": "炉火纯青",
+  "name": "火候渐足",
+  "color": "&5",
+  "hours": 305.0,
+  "group": "lv23",
+  "reward": "全图飞行券×1"
+ },
+ {
+  "level": 24,
+  "realm": "炉火纯青",
+  "name": "炉火纯青",
+  "color": "&5",
+  "hours": 330.0,
+  "group": "lv24",
+  "reward": "死亡不掉经验、/feed"
+ },
+ {
+  "level": 25,
+  "realm": "融会贯通",
+  "name": "触类旁通",
+  "color": "&d",
+  "hours": 360.0,
+  "group": "lv25",
+  "reward": "背包 36 格"
+ },
+ {
+  "level": 26,
+  "realm": "融会贯通",
+  "name": "举一反三",
+  "color": "&d",
+  "hours": 390.0,
+  "group": "lv26",
+  "reward": "+2 家"
+ },
+ {
+  "level": 27,
+  "realm": "融会贯通",
+  "name": "贯通百家",
+  "color": "&d",
+  "hours": 420.0,
+  "group": "lv27",
+  "reward": "粒子尾迹"
+ },
+ {
+  "level": 28,
+  "realm": "融会贯通",
+  "name": "融会贯通",
+  "color": "&d",
+  "hours": 450.0,
+  "group": "lv28",
+  "reward": "/repair 修手上装备、商店 8 折"
+ },
+ {
+  "level": 29,
+  "realm": "登峰造极",
+  "name": "一览众山",
+  "color": "&6",
+  "hours": 485.0,
+  "group": "lv29",
+  "reward": "领地 +2000"
+ },
+ {
+  "level": 30,
+  "realm": "登峰造极",
+  "name": "凌云直上",
+  "color": "&6",
+  "hours": 520.0,
+  "group": "lv30",
+  "reward": "背包 45 格"
+ },
+ {
+  "level": 31,
+  "realm": "登峰造极",
+  "name": "独步当世",
+  "color": "&6",
+  "hours": 555.0,
+  "group": "lv31",
+  "reward": "全图飞行券×3"
+ },
+ {
+  "level": 32,
+  "realm": "登峰造极",
+  "name": "登峰造极",
+  "color": "&6",
+  "hours": 590.0,
+  "group": "lv32",
+  "reward": "背包 54 格、死亡不掉物品"
+ },
+ {
+  "level": 33,
+  "realm": "返璞归真",
+  "name": "大巧若拙",
+  "color": "&c",
+  "hours": 630.0,
+  "group": "lv33",
+  "reward": "每日限购翻倍"
+ },
+ {
+  "level": 34,
+  "realm": "返璞归真",
+  "name": "大道至简",
+  "color": "&c",
+  "hours": 670.0,
+  "group": "lv34",
+  "reward": "自定义称号"
+ },
+ {
+  "level": 35,
+  "realm": "返璞归真",
+  "name": "万法归一",
+  "color": "&c",
+  "hours": 710.0,
+  "group": "lv35",
+  "reward": "高级粒子"
+ },
+ {
+  "level": 36,
+  "realm": "返璞归真",
+  "name": "返璞归真",
+  "color": "&c",
+  "hours": 750.0,
+  "group": "lv36",
+  "reward": "/heal、商店 7 折"
+ },
+ {
+  "level": 37,
+  "realm": "金榜题名",
+  "name": "蟾宫在望",
+  "color": "&e&l",
+  "hours": 805.0,
+  "group": "lv37",
+  "reward": "领地 +3000"
+ },
+ {
+  "level": 38,
+  "realm": "金榜题名",
+  "name": "鱼跃龙门",
+  "color": "&e&l",
+  "hours": 865.0,
+  "group": "lv38",
+  "reward": "全图飞行券×5"
+ },
+ {
+  "level": 39,
+  "realm": "金榜题名",
+  "name": "金榜有名",
+  "color": "&e&l",
+  "hours": 925.0,
+  "group": "lv39",
+  "reward": "专属纪念品"
+ },
+ {
+  "level": 40,
+  "realm": "金榜题名",
+  "name": "金榜题名",
+  "color": "&e&l",
+  "hours": 985.0,
+  "group": "lv40",
+  "reward": "永久领地飞行 /cfly、金色头衔"
+ }
+]

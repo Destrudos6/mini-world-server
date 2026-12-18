@@ -1,0 +1,13 @@
+name: lv27
+permissions:
+- weight.27
+parents:
+- lv26
+prefixes:
+- '&d[贯通百家] ':
+    priority: 27
+meta:
+- jianghu-level:
+    value: '27'
+- jianghu-realm:
+    value: '融会贯通'

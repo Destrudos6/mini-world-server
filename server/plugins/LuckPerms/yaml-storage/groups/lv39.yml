@@ -1,0 +1,13 @@
+name: lv39
+permissions:
+- weight.39
+parents:
+- lv38
+prefixes:
+- '&e&l[金榜有名] ':
+    priority: 39
+meta:
+- jianghu-level:
+    value: '39'
+- jianghu-realm:
+    value: '金榜题名'

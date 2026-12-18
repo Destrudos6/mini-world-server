@@ -1,0 +1,13 @@
+name: lv23
+permissions:
+- weight.23
+parents:
+- lv22
+prefixes:
+- '&5[火候渐足] ':
+    priority: 23
+meta:
+- jianghu-level:
+    value: '23'
+- jianghu-realm:
+    value: '炉火纯青'

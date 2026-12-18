@@ -1,0 +1,14 @@
+name: lv07
+permissions:
+- weight.7
+- simplebackpack.use
+parents:
+- lv06
+prefixes:
+- '&a[勤学苦练] ':
+    priority: 7
+meta:
+- jianghu-level:
+    value: '7'
+- jianghu-realm:
+    value: '初学乍练'

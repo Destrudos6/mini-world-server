@@ -1,0 +1,14 @@
+name: lv36
+permissions:
+- weight.36
+- essentials.heal
+parents:
+- lv35
+prefixes:
+- '&c[返璞归真] ':
+    priority: 36
+meta:
+- jianghu-level:
+    value: '36'
+- jianghu-realm:
+    value: '返璞归真'

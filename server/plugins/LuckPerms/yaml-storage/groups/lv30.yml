@@ -1,0 +1,14 @@
+name: lv30
+permissions:
+- weight.30
+- simplebackpack.size.45
+parents:
+- lv29
+prefixes:
+- '&6[凌云直上] ':
+    priority: 30
+meta:
+- jianghu-level:
+    value: '30'
+- jianghu-realm:
+    value: '登峰造极'

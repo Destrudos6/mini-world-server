@@ -1,0 +1,14 @@
+name: lv14
+permissions:
+- weight.14
+- simplebackpack.size.18
+parents:
+- lv13
+prefixes:
+- '&b[小试牛刀] ':
+    priority: 14
+meta:
+- jianghu-level:
+    value: '14'
+- jianghu-realm:
+    value: '略有小成'

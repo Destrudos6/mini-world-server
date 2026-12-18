@@ -1,0 +1,13 @@
+name: lv38
+permissions:
+- weight.38
+parents:
+- lv37
+prefixes:
+- '&e&l[鱼跃龙门] ':
+    priority: 38
+meta:
+- jianghu-level:
+    value: '38'
+- jianghu-realm:
+    value: '金榜题名'

@@ -1,0 +1,15 @@
+name: lv32
+permissions:
+- weight.32
+- simplebackpack.size.54
+- essentials.keepinv
+parents:
+- lv31
+prefixes:
+- '&6[登峰造极] ':
+    priority: 32
+meta:
+- jianghu-level:
+    value: '32'
+- jianghu-realm:
+    value: '登峰造极'

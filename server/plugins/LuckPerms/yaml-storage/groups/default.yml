@@ -1,0 +1,51 @@
+name: default
+permissions:
+- weight.0
+- essentials.spawn
+- essentials.home
+- essentials.sethome
+- essentials.delhome
+- essentials.sethome.multiple
+- essentials.tpa
+- essentials.tpaccept
+- essentials.tpdeny
+- essentials.tpacancel
+- essentials.msg
+- essentials.reply
+- essentials.mail
+- essentials.mail.send
+- essentials.list
+- essentials.help
+- essentials.rules
+- essentials.motd
+- essentials.balance
+- essentials.balancetop
+- essentials.pay
+- essentials.afk
+- essentials.ignore
+- essentials.seen
+- essentials.near
+- essentials.depth
+- essentials.getpos
+- axgraves.allowgraves:
+    value: false
+- GSit.Sit:
+    value: false
+- GSit.SitClick:
+    value: false
+- GSit.Lay:
+    value: false
+- GSit.Crawl:
+    value: false
+- GSit.PlayerSit:
+    value: false
+- simplebackpack.use:
+    value: false
+prefixes:
+- '&7[初入江湖] ':
+    priority: 0
+meta:
+- jianghu-level:
+    value: '0'
+- jianghu-realm:
+    value: '初入江湖'

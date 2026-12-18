@@ -69,14 +69,14 @@ if [ -f "$SRC/properties.txt" ] && [ -f server.properties ]; then
 fi
 
 # ---------- 3. 修补插件生成的配置 ----------
-# patches.txt 每行：文件|要找的文字|换成的文字（纯文字替换，文件存在才改）
+# patches.txt 每行：文件|整行原文|换成的内容（\n 表示换行；整行完全相同才换，文件存在才改）
 if [ -f "$SRC/patches.txt" ]; then
   grep -v '^[[:space:]]*#' "$SRC/patches.txt" | sed 's/\r//' | while IFS='|' read -r file from to; do
     [ -z "$file" ] && continue
     [ -f "$file" ] || continue
-    if grep -qF "$from" "$file"; then
-      awk -v a="$from" -v b="$to" '{ while ((i = index($0, a)) > 0) { $0 = substr($0, 1, i-1) b substr($0, i+length(a)) } print }' \
-        "$file" > "$file.tmp" && mv "$file.tmp" "$file" && echo "[部署] 已修补 $file"
+    if grep -qxF "$from" "$file"; then
+      awk -v a="$from" -v b="$to" '{ if ($0 == a) print b; else print }' \
+        "$file" > "$file.tmp" && mv "$file.tmp" "$file" && echo "[部署] 已修补 $file：$from"
     fi
   done
 fi

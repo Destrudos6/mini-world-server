@@ -28,7 +28,9 @@ body.focusing header{display:none}
 .zlabel{color:var(--dim);margin-top:14px;font-size:17px}
 .ztrack{height:2px;width:min(60vw,360px);background:var(--line);margin:28px auto 0;border-radius:2px;overflow:hidden}
 .ztrack i{display:block;height:100%;background:var(--fg);opacity:.5;transition:width 1s linear}
-.zctl{margin-top:34px;display:flex;gap:28px;justify-content:center;transition:opacity .6s}
+.zquote{margin-top:40px;max-width:min(80vw,560px);color:var(--dim);font-size:15px;line-height:1.8;min-height:54px;transition:opacity .8s}
+.zquote small{display:block;font-size:12px;opacity:.7;margin-top:4px}
+.zctl{margin-top:24px;display:flex;gap:28px;justify-content:center;transition:opacity .6s}
 .zctl .link{color:var(--dim);font-size:14px}.zctl .sure{color:#c33}
 .zhint{position:fixed;bottom:22px;left:0;right:0;color:var(--dim);font-size:12px;opacity:.6;transition:opacity .6s}
 body.zidle .zctl,body.zidle .zhint{opacity:0}body.zidle .zen{cursor:none}
@@ -253,9 +255,10 @@ function render() {
       <div class="zclock" id="clock">--:--</div>
       <div class="zlabel">${esc(run.label || "专注中")}</div>
       <div class="ztrack"><i id="prog" style="width:0"></i></div>
+      <div class="zquote" id="quote"></div>
       <div class="zctl"><button class="link" onclick="zenFull()">全屏</button><button class="link" id="giveup" onclick="giveUp()">放弃</button></div>
       <div class="zhint">关掉网页也会继续计时</div></div>`;
-    keepAwake(); zenWake(); startTick();
+    keepAwake(); zenWake(); startTick(); nextQuote(); clearInterval(quoteT); quoteT = setInterval(nextQuote, 300000);
     return;
   }
   $("#app").innerHTML = timer() + overview() + tabs();
@@ -402,7 +405,13 @@ async function startFocus() {
   if (r.error) return toast(r.error);
   await load();
 }
-let zenT, wake, giveT;
+const QUOTES = [["不积跬步，无以至千里；不积小流，无以成江海。", "荀子《劝学》"], ["锲而舍之，朽木不折；锲而不舍，金石可镂。", "荀子《劝学》"], ["骐骥一跃，不能十步；驽马十驾，功在不舍。", "荀子《劝学》"], ["路漫漫其修远兮，吾将上下而求索。", "屈原《离骚》"], ["千里之行，始于足下。", "《老子》"], ["合抱之木，生于毫末；九层之台，起于累土。", "《老子》"], ["天下难事，必作于易；天下大事，必作于细。", "《老子》"], ["学而不思则罔，思而不学则殆。", "《论语》"], ["知之者不如好之者，好之者不如乐之者。", "《论语》"], ["士不可以不弘毅，任重而道远。", "《论语》"], ["业精于勤，荒于嬉；行成于思，毁于随。", "韩愈《进学解》"], ["书山有路勤为径，学海无涯苦作舟。", "韩愈（传）"], ["少壮不努力，老大徒伤悲。", "《长歌行》"], ["黑发不知勤学早，白首方悔读书迟。", "颜真卿《劝学》"], ["纸上得来终觉浅，绝知此事要躬行。", "陆游《冬夜读书示子聿》"], ["问渠那得清如许？为有源头活水来。", "朱熹《观书有感》"], ["长风破浪会有时，直挂云帆济沧海。", "李白《行路难》"], ["宝剑锋从磨砺出，梅花香自苦寒来。", "《警世贤文》"], ["古之立大事者，不惟有超世之才，亦必有坚忍不拔之志。", "苏轼《晁错论》"], ["博观而约取，厚积而薄发。", "苏轼《稼说送张琥》"], ["不经一番寒彻骨，怎得梅花扑鼻香。", "黄檗禅师"], ["咬定青山不放松，立根原在破岩中。", "郑燮《竹石》"], ["千磨万击还坚劲，任尔东西南北风。", "郑燮《竹石》"], ["天行健，君子以自强不息。", "《周易》"], ["苟日新，日日新，又日新。", "《礼记·大学》"], ["凡事豫则立，不豫则废。", "《礼记·中庸》"], ["人一能之，己百之；人十能之，己千之。", "《礼记·中庸》"], ["盛年不重来，一日难再晨。及时当勉励，岁月不待人。", "陶渊明《杂诗》"], ["莫等闲，白了少年头，空悲切。", "岳飞《满江红》"], ["会当凌绝顶，一览众山小。", "杜甫《望岳》"], ["沉舟侧畔千帆过，病树前头万木春。", "刘禹锡《酬乐天扬州初逢席上见赠》"], ["千淘万漉虽辛苦，吹尽狂沙始到金。", "刘禹锡《浪淘沙》"], ["世上无难事，只要肯登攀。", "毛泽东《水调歌头·重上井冈山》"], ["哪里有天才，我是把别人喝咖啡的工夫都用在工作上的。", "鲁迅"], ["此时此刻，只管眼前这一页。", ""], ["现在多坐一会儿，以后少求一个人。", ""], ["今天的每一个番茄，都会算数。", ""], ["慢一点没关系，别停下来就好。", ""], ["你不必很厉害才能开始，但必须开始才能很厉害。", ""], ["想要的东西都很贵，好在专注不花钱。", ""]];
+let zenT, wake, giveT, quoteT;
+function nextQuote() { // 每 5 分钟换一句，淡入淡出
+  const el = $("#quote"); if (!el) return clearInterval(quoteT);
+  el.style.opacity = 0;
+  setTimeout(() => { const [q, a] = QUOTES[Math.floor(Math.random() * QUOTES.length)]; el.innerHTML = esc(q) + (a ? `<small>${esc(a)}</small>` : ""); el.style.opacity = 1; }, 800);
+}
 function zenWake() { // 动一下鼠标才显示按钮，3 秒后自动隐去
   document.body.classList.remove("zidle"); clearTimeout(zenT);
   zenT = setTimeout(() => document.body.classList.add("zidle"), 3000);

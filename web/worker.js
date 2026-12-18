@@ -362,7 +362,6 @@ export class Hub extends DurableObject {
       if (path === "/api/server/fly") return json(this.useTicket(uuid, body.kind));
       if (path === "/api/server/title") return json(this.setTitle(uuid, body.text));
       if (path === "/api/server/focus") {
-        if (body.action === "start") return json(this.focusStart(uuid, body.minutes, "游戏内"));
         if (body.action === "finish") return json(this.focusFinish(uuid));
         if (body.action === "cancel") return json(this.focusCancel(uuid));
       }

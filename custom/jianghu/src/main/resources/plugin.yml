@@ -13,7 +13,6 @@ commands:
     aliases: [菜单, cd]
   jh:
     description: /jh help 看全部用法
-    aliases: [focus]
   shop:
     description: 打开商店
     aliases: [商店]

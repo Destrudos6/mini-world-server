@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:multi_action",
+  "title": "菜单",
+  "external_title": "菜单",
+  "columns": 2,
+  "can_close_with_escape": true,
+  "body": {
+    "type": "minecraft:plain_message",
+    "contents": {"text": "常用功能都在「打开菜单」里", "color": "gray"}
+  },
+  "actions": [
+    {"label": "打开菜单", "width": 150, "action": {"type": "minecraft:run_command", "command": "menu"}},
+    {"label": "商店", "width": 150, "action": {"type": "minecraft:run_command", "command": "shop"}},
+    {"label": "回城", "width": 150, "action": {"type": "minecraft:run_command", "command": "spawn"}},
+    {"label": "回家", "width": 150, "action": {"type": "minecraft:run_command", "command": "home"}}
+  ]
+}

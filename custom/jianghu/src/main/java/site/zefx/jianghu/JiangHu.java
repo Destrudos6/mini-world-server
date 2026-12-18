@@ -396,22 +396,32 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 传送冷却 ----------
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
-        Player p = e.getPlayer();
-        if (p.isOp()) return;
-        String label = e.getMessage().substring(1).split(" ")[0].toLowerCase(Locale.ROOT);
+        String label = e.getMessage().substring(1).split(" ")[0];
+        if (!tpAllowed(e.getPlayer(), label)) e.setCancelled(true);
+    }
+
+    /** 传送类命令的冷却：返回 false 表示还在冷却 */
+    boolean tpAllowed(Player p, String label) {
+        if (p.isOp()) return true;
+        label = label.toLowerCase(Locale.ROOT);
         if (label.startsWith("essentials:")) label = label.substring(11);
-        if (!getConfig().getStringList("teleport-commands").contains(label)) return;
+        if (!getConfig().getStringList("teleport-commands").contains(label)) return true;
         double base = getConfig().getDouble("teleport-cooldown", 20);
         if (p.hasPermission("jianghu.tpcd.50")) base *= 0.5;
         else if (p.hasPermission("jianghu.tpcd.75")) base *= 0.75;
         long now = System.currentTimeMillis();
         Long last = lastTp.get(p.getUniqueId());
         if (last != null && now - last < base * 1000) {
-            e.setCancelled(true);
             msg(p, "&7传送冷却中，还要 " + (int) Math.ceil((base * 1000 - (now - last)) / 1000) + " 秒（等级越高冷却越短）");
-            return;
+            return false;
         }
         lastTp.put(p.getUniqueId(), now);
+        return true;
+    }
+
+    /** 菜单按钮执行命令（走同样的冷却） */
+    void run(Player p, String command) {
+        if (tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
     }
 
     @EventHandler
@@ -492,21 +502,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
                 msg(p, "&e/web &7网页登录链接");
                 msg(p, "&e/shop &7商店");
-                msg(p, "&e/jh focus 25 &7在游戏里开一个 25 分钟番茄（/jh focus stop 放弃）");
+                msg(p, "&7专注计时只能在网页上开（/web），游戏里会显示进度条");
                 msg(p, "&e/jh fly 领地 &7或 &e/jh fly 全图 &7使用飞行券（1 小时）");
                 msg(p, "&e/jh trail &7开关粒子尾迹（需等级）");
                 msg(p, "&e/jh title 文字 &7设置自定义称号（需等级）");
-            }
-            case "focus" -> {
-                String a = args.length > 1 ? args[1] : "25";
-                Map<String, Object> body = new HashMap<>(Map.of("uuid", uuid, "name", p.getName()));
-                if (a.equals("stop")) body.put("action", "cancel");
-                else {
-                    body.put("action", "start");
-                    body.put("minutes", a.replaceAll("\\D", "").isEmpty() ? 25 : Integer.parseInt(a.replaceAll("\\D", "")));
-                }
-                api.post("/api/server/focus", body).thenAccept(r -> msg(p, r.has("error") ? "&c" + r.get("error").getAsString()
-                        : a.equals("stop") ? "&7已放弃这个番茄" : "&a番茄开始，专心学习吧！到点自动结算"));
             }
             case "fly" -> {
                 String kind = args.length > 1 && (args[1].contains("全") || args[1].equalsIgnoreCase("global")) ? "global" : "claim";
@@ -551,7 +550,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
                 String act = args[1].toLowerCase(Locale.ROOT);
                 api.post("/api/server/admin", Map.of("by", p.getName(), "action", act, "target", args[2], "amount", args[3],
-                                "mode", act.equals("level") || (args.length > 4 && args[4].equals("set")) ? "set" : "add", "rewards", args.length > 4 && args[4].equals("reward")))
+                                "mode", act.equals("level") || args.length > 4 ? "set" : "add", "rewards", args.length > 4 && args[4].equals("reward")))
                         .thenAccept(r -> {
                             if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
                             else {
@@ -569,11 +568,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
-        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "focus", "fly", "trail", "title", "admin") : List.of("help", "info", "focus", "fly", "trail", "title");
+        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "fly", "trail", "title", "admin") : List.of("help", "info", "fly", "trail", "title");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
-        if (args.length == 2 && args[0].equals("focus")) return List.of("25", "45", "60", "stop");
         return List.of();
     }
 

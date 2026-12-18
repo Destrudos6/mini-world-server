@@ -1,0 +1,7 @@
+{
+  "pack": {
+    "description": "专注菜单：按 G（快捷操作）或 Esc 菜单里打开",
+    "min_format": 121,
+    "max_format": 999
+  }
+}

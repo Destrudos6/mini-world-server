@@ -236,13 +236,14 @@ export class Hub extends DurableObject {
     const now = Date.now();
     if (now < f.start + f.minutes * 60000 - 5000) return { error: "还没到时间" };
     const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
-    const d = day(now);
+    const endAt = f.start + f.minutes * 60000; // 按结束那一刻算日期（关掉页面第二天才打开也不会算错天）
+    const d = day(endAt);
     const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, d);
     const firstToday = !today || today.sessions === 0;
 
     // 连续打卡：昨天有专注就 +1，断了从 1 开始
     let streak = p.streak;
-    if (p.last_day !== d) streak = p.last_day === day(now - 86400000) ? streak + 1 : 1;
+    if (p.last_day !== d) streak = p.last_day === day(endAt - 86400000) ? streak + 1 : 1;
     let mult = 1;
     if (streak >= 30) mult = 1.3; else if (streak >= 7) mult = 1.2; else if (streak >= 3) mult = 1.1;
     let gain = Math.round(f.minutes * COIN_PER_MIN * mult);

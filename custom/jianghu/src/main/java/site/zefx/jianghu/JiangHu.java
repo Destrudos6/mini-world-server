@@ -68,6 +68,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final Map<UUID, Location> lastLoc = new HashMap<>();
     private NamespacedKey trailKey;
     private ShopDialogs dialogs;
+    ShopGui shopGui;
+
+    ShopDialogs dialogs() {
+        return dialogs;
+    }
     private boolean registered;
 
     @Override
@@ -87,6 +92,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         api = new Api(getConfig().getString("api", "https://mc.zefx.site"), key);
         dialogs = new ShopDialogs(this);
+        shopGui = new ShopGui(this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -94,6 +100,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             });
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getPluginManager().registerEvents(shopGui, this);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
@@ -461,7 +468,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "shop" -> {
-                dialogs.openMain(p);
+                shopGui.open(p, null, 0);
                 return true;
             }
             case "menu" -> {

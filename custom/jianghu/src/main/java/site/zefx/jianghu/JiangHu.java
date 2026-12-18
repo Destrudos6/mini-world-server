@@ -427,7 +427,46 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
         String cmd = e.getMessage().substring(1);
+        if (!unlocked(e.getPlayer(), cmd)) {
+            e.setCancelled(true);
+            return;
+        }
         if (!paidGate(e.getPlayer(), cmd) || !tpAllowed(e.getPlayer(), cmd.split(" ")[0])) e.setCancelled(true);
+    }
+
+    // ---------- 等级没到的功能：给出「几级解锁」提示，而不是「没有权限」 ----------
+    private static final Map<String, String[]> LOCKED = Map.ofEntries(
+            Map.entry("bp", new String[]{"simplebackpack.use", "随身背包"}), Map.entry("backpack", new String[]{"simplebackpack.use", "随身背包"}),
+            Map.entry("wb", new String[]{"essentials.workbench", "随身工作台"}), Map.entry("workbench", new String[]{"essentials.workbench", "随身工作台"}),
+            Map.entry("craft", new String[]{"essentials.workbench", "随身工作台"}), Map.entry("ewb", new String[]{"essentials.workbench", "随身工作台"}),
+            Map.entry("ec", new String[]{"essentials.enderchest", "随身末影箱"}), Map.entry("enderchest", new String[]{"essentials.enderchest", "随身末影箱"}),
+            Map.entry("echest", new String[]{"essentials.enderchest", "随身末影箱"}), Map.entry("eec", new String[]{"essentials.enderchest", "随身末影箱"}),
+            Map.entry("anvil", new String[]{"essentials.anvil", "随身铁砧"}), Map.entry("eanvil", new String[]{"essentials.anvil", "随身铁砧"}),
+            Map.entry("back", new String[]{"essentials.back", "返回上个位置"}), Map.entry("eback", new String[]{"essentials.back", "返回上个位置"}),
+            Map.entry("repair", new String[]{"essentials.repair", "修理"}), Map.entry("fix", new String[]{"essentials.repair", "修理"}),
+            Map.entry("feed", new String[]{"essentials.feed", "吃饱"}), Map.entry("eat", new String[]{"essentials.feed", "吃饱"}),
+            Map.entry("heal", new String[]{"essentials.heal", "回血"}),
+            Map.entry("sit", new String[]{"GSit.Sit", "坐下"}), Map.entry("gsit", new String[]{"GSit.Sit", "坐下"}),
+            Map.entry("lay", new String[]{"GSit.Lay", "躺下"}), Map.entry("glay", new String[]{"GSit.Lay", "躺下"}),
+            Map.entry("crawl", new String[]{"GSit.Crawl", "爬行"}), Map.entry("gcrawl", new String[]{"GSit.Crawl", "爬行"}));
+
+    /** 没解锁就提示几级解锁、还差多少小时，返回 false */
+    boolean unlocked(Player p, String cmd) {
+        String label = cmd.trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
+        if (label.contains(":")) label = label.substring(label.indexOf(':') + 1);
+        String[] f = LOCKED.get(label);
+        if (f == null || p.hasPermission(f[0])) return true;
+        int lv = menuGui.unlockLevel(f[0]);
+        if (lv <= 0) return true;
+        JsonObject r = rank(lv), c = cache.get(p.getUniqueId());
+        String more = "";
+        if (r != null && c != null) {
+            double left = r.get("hours").getAsDouble() - c.get("hours").getAsDouble();
+            if (left > 0) more = String.format("，还差 %.1f 小时专注", left);
+        }
+        msg(p, "&7" + f[1] + "还没解锁：&f" + (r == null ? "Lv." + lv : "Lv." + lv + " " + r.get("name").getAsString()) + " &7解锁" + more);
+        p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1f);
+        return false;
     }
 
     // ---------- 收费功能：修理、吃饱、回血（满级免费，OP 免费） ----------
@@ -539,7 +578,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     /** 菜单按钮执行命令（走同样的冷却） */
     void run(Player p, String command) {
-        if (paidGate(p, command) && tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
+        if (unlocked(p, command) && paidGate(p, command) && tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
     }
 
     @EventHandler

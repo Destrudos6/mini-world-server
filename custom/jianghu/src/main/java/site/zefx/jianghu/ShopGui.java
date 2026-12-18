@@ -182,7 +182,11 @@ final class ShopGui implements Listener {
             plugin.dialogs().openBuy(p, it, h.cat, h.page);
             return;
         }
-        buy(p, it, e.getClick().isShiftClick() ? 8 : 1, h.cat, h.page);
+        int count = e.getClick().isShiftClick() ? 8 : 1;
+        double d = me == null ? 1 : me.get("discount").getAsDouble();
+        long cost = Math.max(1, Math.round(it.get("price").getAsDouble() * d)) * count;
+        plugin.menuGui.confirm(p, "花 " + cost + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * count + "？",
+                () -> buy(p, it, count, h.cat, h.page), () -> open(p, h.cat, h.page));
     }
 
     private static void click(Player p) {

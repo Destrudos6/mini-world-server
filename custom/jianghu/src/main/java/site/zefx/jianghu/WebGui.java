@@ -218,6 +218,17 @@ final class WebGui implements Listener {
 
     // ---------- 点击 ----------
     private void handle(Player p, String act) {
+        if (!act.startsWith("confirm|")) { // 可能敏感的操作一律点两次
+            String why = sensitive(p, act);
+            if (why != null) {
+                if (!act.equals(armed.get(p.getUniqueId()))) {
+                    armed.put(p.getUniqueId(), act);
+                    say(p, "再点一次确认：" + why, false);
+                    return;
+                }
+                armed.remove(p.getUniqueId());
+            }
+        }
         if (act.startsWith("confirm|")) { // 危险操作要点两次
             String[] c = act.split("\\|", 3);
             if (!c[1].equals(armed.get(p.getUniqueId()))) {
@@ -285,6 +296,34 @@ final class WebGui implements Listener {
             default -> {
             }
         }
+    }
+
+    /** 需要二次确认的操作，返回提示文字；不需要返回 null */
+    private String sensitive(Player p, String act) {
+        if (act.startsWith("buy:")) {
+            String[] a = act.split(":");
+            for (JsonElement el : plugin.shop) {
+                JsonObject it = el.getAsJsonObject();
+                if (it.get("key").getAsString().equals(a[1]))
+                    return "花约 " + Math.round(it.get("price").getAsDouble() * Integer.parseInt(a[2])) + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * Integer.parseInt(a[2]);
+            }
+            return "购买";
+        }
+        if (act.startsWith("adm:")) return "修改玩家数据";
+        if (act.startsWith("here:trust+")) return "让 " + act.substring(11) + " 能在你的领地里建造";
+        if (act.startsWith("here:untrust+")) return "取消 " + act.substring(13) + " 的领地权限";
+        if (act.equals("here:claimexplosions")) return "切换领地爆炸";
+        if (act.startsWith("here:remove+")) return "清掉附近掉落物";
+        if (act.startsWith("here:gamemode+creative") || act.startsWith("here:gamemode+spectator")) return "切换游戏模式";
+        if (act.startsWith("here:time+") || act.startsWith("here:weather+")) return "改全服时间/天气";
+        if (act.equals("here:jh+bloodmoon")) return "开启或结束血月（全服）";
+        if (act.startsWith("here:repair") || act.startsWith("here:feed") || act.startsWith("here:heal")) {
+            String kind = act.startsWith("here:repair") ? "repair" : act.startsWith("here:feed") ? "feed" : "heal";
+            int price = plugin.utilityPrice(p, kind);
+            return price > 0 ? "花 " + price + " 金币" : null;
+        }
+        if (act.startsWith("cmd:sethome") || act.startsWith("here:sethome")) return "把家设在脚下";
+        return null;
     }
 
     private void buy(Player p, String key, int count) {
@@ -398,7 +437,8 @@ final class WebGui implements Listener {
         if (run > System.currentTimeMillis())
             s.append("<div class=\"tile hi\"><b>专注中</b><small>还剩 ").append((run - System.currentTimeMillis() + 59999) / 60000).append(" 分钟</small></div>");
         else s.append(btn("开始专注", "在网页上计时", "web", "hi"));
-        s.append(btn("网页登录", "排行、记录", "web", "")).append(btn("地图", "网页 3D 地图", "map", ""));
+        s.append(btn("飞行速度 " + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍", "点击切换 · 上限 " + Gameplay.fmt(plugin.gameplay.maxFlyMultiplier(p)) + " 倍", "here:jh+speed", ""))
+                .append(btn("地图", "网页 3D 地图", "map", ""));
         int fc = c == null ? 0 : c.get("fly_claim").getAsInt(), fg = c == null ? 0 : c.get("fly_global").getAsInt();
         s.append(fc > 0 ? btn("领地飞行 ×" + fc, "用一张，1 小时", "fly:claim", "") : "<div class=\"tile off\"><b>领地飞行 ×0</b><small>商店可买</small></div>");
         s.append(fg > 0 ? btn("全图飞行 ×" + fg, "用一张，1 小时", "fly:global", "") : "<div class=\"tile off\"><b>全图飞行 ×0</b><small>商店可买</small></div>");
@@ -616,7 +656,7 @@ final class WebGui implements Listener {
         s.append("</div><h3>服务器</h3><div class=\"grid\">");
         s.append(btn("白天", "", "here:time+set+day", "")).append(btn("夜晚", "", "here:time+set+night", ""))
                 .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""))
-                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("保存世界", "", "here:save-all", ""))
+                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("保存世界", "", "here:save-all", ""))
                 .append(btn("网页管理", "看所有玩家", "web", ""));
         return s.append("</div></div>").append(END).toString();
     }

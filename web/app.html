@@ -262,8 +262,13 @@ function drawAdmin() {
     <p class="note" style="margin-top:14px">往下调等级会收回对应的领地格；已经发出去的金币和物品不收回。每次调整都会记进对方的记录。</p>`;
 }
 function admLv(lv) { $("#v_level").value = Math.max(0, Math.min(CFG.ranks.length - 1, lv)); adm("level", "set"); }
-async function adm(action, mode) {
+async function adm(action, mode, ok) {
   const v = $("#v_" + action);
+  const names = { level: "等级", hours: "专注小时", coins: "金币", fly_claim: "领地飞行券", fly_global: "全图飞行券", orders: "今日下单次数" };
+  if (!ok && action !== "reset") {
+    const what = action === "orders" ? `把 ${admWho} 的今日下单次数清零？` : `把 ${admWho} 的${names[action] || action}设为 ${v ? v.value : ""}？`;
+    if (!confirm(what)) return;
+  }
   const r = await api("/api/admin", { action, mode, target: admWho, amount: v ? +v.value : 0, rewards: !!$("#rw")?.checked });
   if (r.error) return toast(r.error);
   toast(`${r.player.name}：Lv.${r.player.level} · ${r.player.hours} 小时 · ${r.player.coins} 金币`);

@@ -70,6 +70,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private ShopDialogs dialogs;
     ShopGui shopGui;
     MenuGui menuGui;
+    Gameplay gameplay;
     WebGui webGui;
 
     /** 打开菜单：优先 MCGUI 界面，用不了就箱子界面 */
@@ -103,6 +104,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         dialogs = new ShopDialogs(this);
         shopGui = new ShopGui(this);
         menuGui = new MenuGui(this);
+        gameplay = new Gameplay(this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -112,6 +114,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(shopGui, this);
         Bukkit.getPluginManager().registerEvents(menuGui, this);
+        Bukkit.getPluginManager().registerEvents(gameplay, this);
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
@@ -643,6 +646,19 @@ public final class JiangHu extends JavaPlugin implements Listener {
         switch (sub) {
             case "" -> openMenu(p, "menu");
             case "password", "pw", "密码" -> dialogs.openWebPassword(p);
+            case "speed", "速度" -> gameplay.cycleFly(p);
+            case "bloodmoon", "血月" -> {
+                if (!p.hasPermission("jianghu.admin")) {
+                    msg(p, "&c只有管理员能用");
+                    return true;
+                }
+                if (gameplay.isBloodMoon()) gameplay.endBlood();
+                else {
+                    org.bukkit.World w = Bukkit.getWorlds().get(0);
+                    if (w.getTime() < 13000 || w.getTime() >= 23000) w.setTime(13000);
+                    gameplay.startBlood(w);
+                }
+            }
             case "me", "info" -> {
                 JsonObject c = cache.get(p.getUniqueId());
                 if (c == null) {

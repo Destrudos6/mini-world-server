@@ -38,6 +38,10 @@ simplebackpack
 # 江湖专注桥接插件（本仓库 custom/jianghu，Actions 自动编译）
 # 像网页一样的菜单界面（鼠标点，江湖插件的菜单/商店/管理用它画）
 hangar:MCGUI
+# 玩法：技能等级（挖矿/种田/战斗等越练越强）、双击整理箱子、耕地不被踩坏
+auraskills
+chestsort
+farmprotect
 
 custom:jianghu
 

@@ -35,3 +35,5 @@ plugins/Essentials/config.yml|update-check: true|update-check: false
 plugins/Essentials/config.yml|heal-cooldown: 60|heal-cooldown: 0
 # BlueMap 网页地图：面板额外开放的端口
 plugins/BlueMap/webserver.conf|port: 8100|port: 14318
+# AuraSkills 技能插件用中文
+plugins/AuraSkills/config.yml|default_language: en|default_language: zh-CN

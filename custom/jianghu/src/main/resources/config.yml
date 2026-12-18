@@ -16,3 +16,5 @@ costs:
   heal: 10
 # 网页地图（BlueMap）地址，菜单里「地图」按钮发这个链接
 map-url: https://mc.zefx.site/map/
+# 每晚变成血月的概率（0.14 ≈ 一周一次）
+blood-moon-chance: 0.14

@@ -173,6 +173,8 @@ final class MenuGui implements Listener {
         int fc = c == null ? 0 : c.get("fly_claim").getAsInt(), fgl = c == null ? 0 : c.get("fly_global").getAsInt();
         set(g, 12, item(Material.FEATHER, "领地飞行券 ×" + fc, fc > 0 ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY, fc > 0 ? "点一下用一张：1 小时，只能在自己领地飞" : "没有了，可以在商店买"),
                 fc > 0 ? run(p, "jh fly 领地") : null);
+        set(g, 9, item(Material.ELYTRA, "飞行速度：" + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍", NamedTextColor.WHITE,
+                "点击切换，你的上限 " + Gameplay.fmt(plugin.gameplay.maxFlyMultiplier(p)) + " 倍", "每 10 级 +0.5 倍，满级 3 倍"), e -> { plugin.gameplay.cycleFly(p); open(p); });
         set(g, 13, item(Material.PHANTOM_MEMBRANE, "全图飞行券 ×" + fgl, fgl > 0 ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY, fgl > 0 ? "点一下用一张：1 小时，到处都能飞" : "没有了，可以在商店买"),
                 fgl > 0 ? run(p, "jh fly 全图") : null);
         if (p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced"))
@@ -298,35 +300,35 @@ final class MenuGui implements Listener {
         int max = Math.max(0, plugin.ranks.size() - 1);
 
         set(g, 9, item(Material.EXPERIENCE_BOTTLE, "等级", NamedTextColor.AQUA, "右边几个按钮改等级", "降级会收回对应的领地格"), null);
-        set(g, 10, item(Material.RED_CONCRETE, "设为 Lv.0", NamedTextColor.WHITE), e -> admin(p, name, "level", 0, "set", false));
-        set(g, 11, item(Material.ORANGE_CONCRETE, "降 1 级", NamedTextColor.WHITE), e -> admin(p, name, "level", Math.max(0, lv - 1), "set", false));
-        set(g, 12, item(Material.LIME_CONCRETE, "升 1 级（发奖励）", NamedTextColor.WHITE), e -> admin(p, name, "level", lv + 1, "set", true));
-        set(g, 13, item(Material.GREEN_CONCRETE, "升 1 级（不发奖励）", NamedTextColor.WHITE), e -> admin(p, name, "level", lv + 1, "set", false));
-        set(g, 14, item(Material.BEACON, "满级（不发奖励）", NamedTextColor.WHITE, "直接到 Lv." + max), e -> admin(p, name, "level", max, "set", false));
-        set(g, 15, item(Material.NETHER_STAR, "满级（发全部奖励）", NamedTextColor.GOLD, "一路升上去，金币物品都会发"), e -> admin(p, name, "level", max, "set", true));
+        set(g, 10, item(Material.RED_CONCRETE, "设为 Lv.0", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", 0, "set", false), () -> openAdminPlayer(p, name)));
+        set(g, 11, item(Material.ORANGE_CONCRETE, "降 1 级", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", Math.max(0, lv - 1), "set", false), () -> openAdminPlayer(p, name)));
+        set(g, 12, item(Material.LIME_CONCRETE, "升 1 级（发奖励）", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", lv + 1, "set", true), () -> openAdminPlayer(p, name)));
+        set(g, 13, item(Material.GREEN_CONCRETE, "升 1 级（不发奖励）", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", lv + 1, "set", false), () -> openAdminPlayer(p, name)));
+        set(g, 14, item(Material.BEACON, "满级（不发奖励）", NamedTextColor.WHITE, "直接到 Lv." + max), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", max, "set", false), () -> openAdminPlayer(p, name)));
+        set(g, 15, item(Material.NETHER_STAR, "满级（发全部奖励）", NamedTextColor.GOLD, "一路升上去，金币物品都会发"), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "level", max, "set", true), () -> openAdminPlayer(p, name)));
         set(g, 16, item(Material.WRITABLE_BOOK, "自定义数值…", NamedTextColor.WHITE, "填任意数"), e -> { p.closeInventory(); plugin.dialogs().openAdminData(p, name); });
 
         set(g, 18, item(Material.GOLD_INGOT, "金币", NamedTextColor.GOLD), null);
-        set(g, 19, item(Material.GOLD_NUGGET, "+100", NamedTextColor.WHITE), e -> admin(p, name, "coins", 100, "add", false));
-        set(g, 20, item(Material.GOLD_INGOT, "+1000", NamedTextColor.WHITE), e -> admin(p, name, "coins", 1000, "add", false));
-        set(g, 21, item(Material.GOLD_BLOCK, "+10000", NamedTextColor.WHITE), e -> admin(p, name, "coins", 10000, "add", false));
-        set(g, 22, item(Material.IRON_NUGGET, "−1000", NamedTextColor.WHITE), e -> admin(p, name, "coins", -1000, "add", false));
-        set(g, 23, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> admin(p, name, "coins", 0, "set", false));
+        set(g, 19, item(Material.GOLD_NUGGET, "+100", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "coins", 100, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 20, item(Material.GOLD_INGOT, "+1000", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "coins", 1000, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 21, item(Material.GOLD_BLOCK, "+10000", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "coins", 10000, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 22, item(Material.IRON_NUGGET, "−1000", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "coins", -1000, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 23, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "coins", 0, "set", false), () -> openAdminPlayer(p, name)));
 
         set(g, 27, item(Material.FEATHER, "领地飞行券", NamedTextColor.WHITE), null);
-        set(g, 28, item(Material.FEATHER, "+1", NamedTextColor.WHITE), e -> admin(p, name, "fly_claim", 1, "add", false));
-        set(g, 29, item(Material.FEATHER, "+3", NamedTextColor.WHITE), e -> admin(p, name, "fly_claim", 3, "add", false));
-        set(g, 30, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> admin(p, name, "fly_claim", 0, "set", false));
+        set(g, 28, item(Material.FEATHER, "+1", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_claim", 1, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 29, item(Material.FEATHER, "+3", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_claim", 3, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 30, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_claim", 0, "set", false), () -> openAdminPlayer(p, name)));
         set(g, 31, item(Material.PHANTOM_MEMBRANE, "全图飞行券", NamedTextColor.WHITE), null);
-        set(g, 32, item(Material.PHANTOM_MEMBRANE, "+1", NamedTextColor.WHITE), e -> admin(p, name, "fly_global", 1, "add", false));
-        set(g, 33, item(Material.PHANTOM_MEMBRANE, "+3", NamedTextColor.WHITE), e -> admin(p, name, "fly_global", 3, "add", false));
-        set(g, 34, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> admin(p, name, "fly_global", 0, "set", false));
+        set(g, 32, item(Material.PHANTOM_MEMBRANE, "+1", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_global", 1, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 33, item(Material.PHANTOM_MEMBRANE, "+3", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_global", 3, "add", false), () -> openAdminPlayer(p, name)));
+        set(g, 34, item(Material.BUCKET, "清零", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "fly_global", 0, "set", false), () -> openAdminPlayer(p, name)));
 
         set(g, 37, item(Material.ENDER_PEARL, "传送过去", NamedTextColor.WHITE), run(p, "tp " + name));
         set(g, 38, item(Material.LEAD, "拉过来", NamedTextColor.WHITE), run(p, "tp " + name + " " + p.getName()));
         set(g, 39, item(Material.CHEST, "看背包", NamedTextColor.WHITE), run(p, "invsee " + name));
         set(g, 40, item(Material.ENDER_CHEST, "看末影箱", NamedTextColor.WHITE), run(p, "enderchest " + name));
-        set(g, 41, item(Material.CLOCK, "清零今日下单次数", NamedTextColor.WHITE), e -> admin(p, name, "orders", 0, "set", false));
+        set(g, 41, item(Material.CLOCK, "清零今日下单次数", NamedTextColor.WHITE), e -> confirm(p, "确认修改 " + name + " 的数据？", () -> admin(p, name, "orders", 0, "set", false), () -> openAdminPlayer(p, name)));
         set(g, 43, item(Material.TNT, "重置这个玩家", NamedTextColor.RED, "等级、金币、时长、飞行券全部清零"), e -> confirm(p, "重置 " + name + "？",
                 () -> admin(p, name, "reset", 0, "set", false), () -> openAdminPlayer(p, name)));
 

@@ -1,2 +1,3 @@
 build-out/
 jar_*.txt
+__pycache__/

@@ -69,6 +69,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private NamespacedKey trailKey;
     private ShopDialogs dialogs;
     ShopGui shopGui;
+    MenuGui menuGui;
 
     ShopDialogs dialogs() {
         return dialogs;
@@ -93,6 +94,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         api = new Api(getConfig().getString("api", "https://mc.zefx.site"), key);
         dialogs = new ShopDialogs(this);
         shopGui = new ShopGui(this);
+        menuGui = new MenuGui(this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -101,6 +103,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(shopGui, this);
+        Bukkit.getPluginManager().registerEvents(menuGui, this);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
@@ -436,7 +439,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (e.getPlayer().isOnline())
                 msg(e.getPlayer(), Component.text("[打开菜单]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/menu"))
-                        .append(Component.text(" 专注计时、商店、飞行券都在里面，也可以输入 /menu", NamedTextColor.GRAY)));
+                        .append(Component.text(" 也可以按 G 键或 Esc 菜单里打开，或输入 /menu", NamedTextColor.GRAY)));
         }, 60L);
     }
 
@@ -472,7 +475,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "menu" -> {
-                dialogs.openMenu(p);
+                menuGui.open(p);
                 return true;
             }
             default -> {
@@ -485,7 +488,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         String uuid = p.getUniqueId().toString();
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
-            case "" -> dialogs.openMenu(p);
+            case "" -> menuGui.open(p);
             case "me", "info" -> {
                 JsonObject c = cache.get(p.getUniqueId());
                 if (c == null) {

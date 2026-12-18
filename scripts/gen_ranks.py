@@ -93,7 +93,7 @@ def main():
         f.write("name: jianghu\ngroups:\n" + "".join(f"- {r['group']}\n" for r in ranks))
 
     with open(os.path.join(ROOT, "ranks.json"), "w", encoding="utf-8") as f:
-        json.dump([{k: v for k, v in r.items() if k != "perms"} for r in ranks], f, ensure_ascii=False, indent=1)
+        json.dump(ranks, f, ensure_ascii=False, indent=1)
     print(f"已生成 {len(ranks)} 个境界")
 
 

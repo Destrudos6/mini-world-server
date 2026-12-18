@@ -165,7 +165,7 @@ final class ShopGui implements Listener {
         switch (s) {
             case 45 -> { if (h.page > 0) { open(p, h.cat, h.page - 1); click(p); } return; }
             case 53 -> { open(p, h.cat, h.page + 1); click(p); return; }
-            case 48 -> { p.closeInventory(); plugin.dialogs().openMenu(p); return; }
+            case 48 -> { p.closeInventory(); plugin.menuGui.open(p); return; }
             case 50 -> { p.closeInventory(); return; }
             default -> { }
         }

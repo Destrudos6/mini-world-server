@@ -6,6 +6,41 @@
   "color": "&7",
   "hours": 0.0,
   "group": "default",
+  "perms": [
+   "essentials.spawn",
+   "essentials.home",
+   "essentials.sethome",
+   "essentials.delhome",
+   "essentials.sethome.multiple",
+   "essentials.tpa",
+   "essentials.tpaccept",
+   "essentials.tpdeny",
+   "essentials.tpacancel",
+   "essentials.msg",
+   "essentials.reply",
+   "essentials.mail",
+   "essentials.mail.send",
+   "essentials.list",
+   "essentials.help",
+   "essentials.rules",
+   "essentials.motd",
+   "essentials.balance",
+   "essentials.balancetop",
+   "essentials.pay",
+   "essentials.afk",
+   "essentials.ignore",
+   "essentials.seen",
+   "essentials.near",
+   "essentials.depth",
+   "essentials.getpos",
+   "-axgraves.allowgraves",
+   "-GSit.Sit",
+   "-GSit.SitClick",
+   "-GSit.Lay",
+   "-GSit.Crawl",
+   "-GSit.PlayerSit",
+   "-simplebackpack.use"
+  ],
   "reward": "1 个家、/tpa、/spawn",
   "coins": 0,
   "claim": 0,
@@ -23,6 +58,7 @@
   "color": "&f",
   "hours": 3.0,
   "group": "lv01",
+  "perms": [],
   "reward": "新手礼包",
   "coins": 20,
   "claim": 0,
@@ -65,6 +101,13 @@
   "color": "&f",
   "hours": 6.0,
   "group": "lv02",
+  "perms": [
+   "GSit.Sit",
+   "GSit.SitClick",
+   "GSit.Lay",
+   "GSit.Crawl",
+   "GSit.PlayerSit"
+  ],
   "reward": "坐下 /sit、躺下 /lay",
   "coins": 40,
   "claim": 0,
@@ -82,6 +125,10 @@
   "color": "&f",
   "hours": 10.0,
   "group": "lv03",
+  "perms": [
+   "essentials.sethome.multiple.home2",
+   "axgraves.allowgraves"
+  ],
   "reward": "+1 家、死亡墓碑",
   "coins": 60,
   "claim": 0,
@@ -99,6 +146,11 @@
   "color": "&f",
   "hours": 15.0,
   "group": "lv04",
+  "perms": [
+   "essentials.back",
+   "essentials.back.ondeath",
+   "essentials.sethome.multiple.home3"
+  ],
   "reward": "/back、+1 家",
   "coins": 80,
   "claim": 0,
@@ -116,6 +168,7 @@
   "color": "&a",
   "hours": 21.0,
   "group": "lv05",
+  "perms": [],
   "reward": "领地 +200",
   "coins": 100,
   "claim": 200,
@@ -133,6 +186,7 @@
   "color": "&a",
   "hours": 28.0,
   "group": "lv06",
+  "perms": [],
   "reward": "领地飞行券×1",
   "coins": 120,
   "claim": 0,
@@ -150,6 +204,9 @@
   "color": "&a",
   "hours": 36.0,
   "group": "lv07",
+  "perms": [
+   "simplebackpack.use"
+  ],
   "reward": "随身背包 9 格（/bp）",
   "coins": 140,
   "claim": 0,
@@ -167,6 +224,9 @@
   "color": "&a",
   "hours": 45.0,
   "group": "lv08",
+  "perms": [
+   "essentials.workbench"
+  ],
   "reward": "随身工作台 /wb、领地 +300",
   "coins": 160,
   "claim": 300,
@@ -184,6 +244,7 @@
   "color": "&2",
   "hours": 55.0,
   "group": "lv09",
+  "perms": [],
   "reward": "每日限购 +5",
   "coins": 180,
   "claim": 0,
@@ -201,6 +262,9 @@
   "color": "&2",
   "hours": 66.0,
   "group": "lv10",
+  "perms": [
+   "magnetic.ability.use"
+  ],
   "reward": "掉落自动入包",
   "coins": 200,
   "claim": 0,
@@ -218,6 +282,9 @@
   "color": "&2",
   "hours": 78.0,
   "group": "lv11",
+  "perms": [
+   "essentials.sethome.multiple.home4"
+  ],
   "reward": "+1 家",
   "coins": 220,
   "claim": 0,
@@ -235,6 +302,9 @@
   "color": "&2",
   "hours": 90.0,
   "group": "lv12",
+  "perms": [
+   "timber.capitate"
+  ],
   "reward": "一斧砍树、领地 +500",
   "coins": 240,
   "claim": 500,
@@ -252,6 +322,7 @@
   "color": "&b",
   "hours": 105.0,
   "group": "lv13",
+  "perms": [],
   "reward": "领地飞行券×3",
   "coins": 260,
   "claim": 0,
@@ -269,6 +340,9 @@
   "color": "&b",
   "hours": 120.0,
   "group": "lv14",
+  "perms": [
+   "simplebackpack.size.18"
+  ],
   "reward": "背包 18 格",
   "coins": 280,
   "claim": 0,
@@ -286,6 +360,10 @@
   "color": "&b",
   "hours": 135.0,
   "group": "lv15",
+  "perms": [
+   "essentials.nick",
+   "essentials.nick.color"
+  ],
   "reward": "名字变色 /nick",
   "coins": 300,
   "claim": 0,
@@ -303,6 +381,10 @@
   "color": "&b",
   "hours": 150.0,
   "group": "lv16",
+  "perms": [
+   "veinminer.use",
+   "essentials.enderchest"
+  ],
   "reward": "连锁挖矿、随身末影箱 /ec、商店 9 折",
   "coins": 320,
   "claim": 0,
@@ -320,6 +402,9 @@
   "color": "&9",
   "hours": 170.0,
   "group": "lv17",
+  "perms": [
+   "essentials.sethome.multiple.home5"
+  ],
   "reward": "+1 家",
   "coins": 340,
   "claim": 0,
@@ -337,6 +422,9 @@
   "color": "&9",
   "hours": 190.0,
   "group": "lv18",
+  "perms": [
+   "jianghu.tpcd.75"
+  ],
   "reward": "传送冷却 -25%",
   "coins": 360,
   "claim": 0,
@@ -354,6 +442,9 @@
   "color": "&9",
   "hours": 210.0,
   "group": "lv19",
+  "perms": [
+   "simplebackpack.size.27"
+  ],
   "reward": "背包 27 格",
   "coins": 380,
   "claim": 0,
@@ -371,6 +462,9 @@
   "color": "&9",
   "hours": 230.0,
   "group": "lv20",
+  "perms": [
+   "jianghu.tpcd.50"
+  ],
   "reward": "传送冷却减半、领地 +1500",
   "coins": 400,
   "claim": 1500,
@@ -388,6 +482,9 @@
   "color": "&5",
   "hours": 255.0,
   "group": "lv21",
+  "perms": [
+   "essentials.anvil"
+  ],
   "reward": "随身铁砧 /anvil",
   "coins": 420,
   "claim": 0,
@@ -405,6 +502,7 @@
   "color": "&5",
   "hours": 280.0,
   "group": "lv22",
+  "perms": [],
   "reward": "每日限购 +10",
   "coins": 440,
   "claim": 0,
@@ -422,6 +520,7 @@
   "color": "&5",
   "hours": 305.0,
   "group": "lv23",
+  "perms": [],
   "reward": "全图飞行券×1",
   "coins": 460,
   "claim": 0,
@@ -439,6 +538,10 @@
   "color": "&5",
   "hours": 330.0,
   "group": "lv24",
+  "perms": [
+   "essentials.keepxp",
+   "essentials.feed"
+  ],
   "reward": "死亡不掉经验、/feed",
   "coins": 480,
   "claim": 0,
@@ -456,6 +559,9 @@
   "color": "&d",
   "hours": 360.0,
   "group": "lv25",
+  "perms": [
+   "simplebackpack.size.36"
+  ],
   "reward": "背包 36 格",
   "coins": 500,
   "claim": 0,
@@ -473,6 +579,9 @@
   "color": "&d",
   "hours": 390.0,
   "group": "lv26",
+  "perms": [
+   "essentials.sethome.multiple.home7"
+  ],
   "reward": "+2 家",
   "coins": 520,
   "claim": 0,
@@ -490,6 +599,9 @@
   "color": "&d",
   "hours": 420.0,
   "group": "lv27",
+  "perms": [
+   "jianghu.trail.basic"
+  ],
   "reward": "粒子尾迹",
   "coins": 540,
   "claim": 0,
@@ -507,6 +619,9 @@
   "color": "&d",
   "hours": 450.0,
   "group": "lv28",
+  "perms": [
+   "essentials.repair"
+  ],
   "reward": "/repair 修手上装备、商店 8 折",
   "coins": 560,
   "claim": 0,
@@ -524,6 +639,7 @@
   "color": "&6",
   "hours": 485.0,
   "group": "lv29",
+  "perms": [],
   "reward": "领地 +2000",
   "coins": 580,
   "claim": 2000,
@@ -541,6 +657,9 @@
   "color": "&6",
   "hours": 520.0,
   "group": "lv30",
+  "perms": [
+   "simplebackpack.size.45"
+  ],
   "reward": "背包 45 格",
   "coins": 600,
   "claim": 0,
@@ -558,6 +677,7 @@
   "color": "&6",
   "hours": 555.0,
   "group": "lv31",
+  "perms": [],
   "reward": "全图飞行券×3",
   "coins": 620,
   "claim": 0,
@@ -575,6 +695,10 @@
   "color": "&6",
   "hours": 590.0,
   "group": "lv32",
+  "perms": [
+   "simplebackpack.size.54",
+   "essentials.keepinv"
+  ],
   "reward": "背包 54 格、死亡不掉物品",
   "coins": 640,
   "claim": 0,
@@ -592,6 +716,7 @@
   "color": "&c",
   "hours": 630.0,
   "group": "lv33",
+  "perms": [],
   "reward": "每日限购翻倍",
   "coins": 660,
   "claim": 0,
@@ -609,6 +734,9 @@
   "color": "&c",
   "hours": 670.0,
   "group": "lv34",
+  "perms": [
+   "jianghu.title"
+  ],
   "reward": "自定义称号",
   "coins": 680,
   "claim": 0,
@@ -626,6 +754,9 @@
   "color": "&c",
   "hours": 710.0,
   "group": "lv35",
+  "perms": [
+   "jianghu.trail.advanced"
+  ],
   "reward": "高级粒子",
   "coins": 700,
   "claim": 0,
@@ -643,6 +774,9 @@
   "color": "&c",
   "hours": 750.0,
   "group": "lv36",
+  "perms": [
+   "essentials.heal"
+  ],
   "reward": "/heal、商店 7 折",
   "coins": 720,
   "claim": 0,
@@ -660,6 +794,7 @@
   "color": "&e&l",
   "hours": 805.0,
   "group": "lv37",
+  "perms": [],
   "reward": "领地 +3000",
   "coins": 740,
   "claim": 3000,
@@ -677,6 +812,7 @@
   "color": "&e&l",
   "hours": 865.0,
   "group": "lv38",
+  "perms": [],
   "reward": "全图飞行券×5",
   "coins": 760,
   "claim": 0,
@@ -694,6 +830,7 @@
   "color": "&e&l",
   "hours": 925.0,
   "group": "lv39",
+  "perms": [],
   "reward": "专属纪念品",
   "coins": 780,
   "claim": 0,
@@ -724,6 +861,9 @@
   "color": "&e&l",
   "hours": 985.0,
   "group": "lv40",
+  "perms": [
+   "jianghu.fly.claim"
+  ],
   "reward": "永久领地飞行、金色头衔",
   "coins": 800,
   "claim": 0,

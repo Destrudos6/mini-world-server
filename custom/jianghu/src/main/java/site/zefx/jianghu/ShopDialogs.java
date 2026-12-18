@@ -64,77 +64,6 @@ final class ShopDialogs {
         return Component.text(t, NamedTextColor.GRAY);
     }
 
-    /** 主菜单：/menu、按 G（快捷操作）或 Esc 菜单里打开 */
-    void openMenu(Player p) {
-        JsonObject c = me(p);
-        List<DialogBody> body = new ArrayList<>();
-        List<ActionButton> btns = new ArrayList<>();
-        if (c == null) {
-            body.add(DialogBody.plainMessage(head("正在和网页同步，几秒后再打开"), 300));
-        } else {
-            JsonObject r = plugin.rank(c.get("level").getAsInt());
-            String rn = r == null ? "" : r.get("name").getAsString();
-            body.add(DialogBody.plainMessage(Component.text("Lv." + c.get("level").getAsInt() + " " + rn, NamedTextColor.WHITE)
-                    .append(Component.text(String.format("   累计 %.1f 小时   ", c.get("hours").getAsDouble()), NamedTextColor.GRAY))
-                    .append(Component.text(c.get("coins").getAsInt() + " 金币", NamedTextColor.GOLD)), 300));
-            long run = c.has("running") ? c.get("running").getAsLong() : 0;
-            String line;
-            if (run > System.currentTimeMillis()) {
-                long left = run - System.currentTimeMillis();
-                line = String.format("网页上正在专注，还剩 %02d:%02d", left / 60000, (left % 60000) / 1000);
-            } else {
-                line = c.has("next") && !c.get("next").isJsonNull()
-                        ? String.format("今天专注 %d 分钟 · 还差 %.1f 小时升级", c.get("today").getAsInt(),
-                        c.getAsJsonObject("next").get("hours").getAsDouble() - c.get("hours").getAsDouble())
-                        : "今天专注 " + c.get("today").getAsInt() + " 分钟 · 已满级";
-            }
-            body.add(DialogBody.plainMessage(head(line), 300));
-        }
-        // 第一排：专注相关
-        btns.add(button("商店", null, 100, (v, a) -> plugin.shopGui.open(p, null, 0)));
-        btns.add(cmd(p, "网页登录", "专注计时在网页上开", "web"));
-        btns.add(cmd(p, "我的数据", null, "jh info"));
-        if (c != null) {
-            int fc = c.get("fly_claim").getAsInt(), fg = c.get("fly_global").getAsInt();
-            if (fc > 0) btns.add(cmd(p, "领地飞行券 ×" + fc, "用一张，1 小时", "jh fly 领地"));
-            if (fg > 0) btns.add(cmd(p, "全图飞行券 ×" + fg, "用一张，1 小时", "jh fly 全图"));
-        }
-        // 常用命令
-        btns.add(cmd(p, "回城", null, "spawn"));
-        btns.add(cmd(p, "回家", null, "home"));
-        btns.add(cmd(p, "设为家", "把这里设成家", "sethome"));
-        if (p.hasPermission("essentials.back")) btns.add(cmd(p, "返回上个位置", null, "back"));
-        btns.add(button("传送到玩家", "发送传送请求", 100, (v, a) -> openTpa(p)));
-        btns.add(cmd(p, "接受传送", null, "tpaccept"));
-        if (p.hasPermission("simplebackpack.use")) btns.add(cmd(p, "随身背包", null, "bp"));
-        if (p.hasPermission("essentials.workbench")) btns.add(cmd(p, "工作台", null, "wb"));
-        if (p.hasPermission("essentials.enderchest")) btns.add(cmd(p, "末影箱", null, "ec"));
-        if (p.hasPermission("essentials.anvil")) btns.add(cmd(p, "铁砧", null, "anvil"));
-        if (p.hasPermission("essentials.repair")) btns.add(cmd(p, "修手上的", null, "repair"));
-        if (p.hasPermission("essentials.feed")) btns.add(cmd(p, "吃饱", null, "feed"));
-        if (p.hasPermission("essentials.heal")) btns.add(cmd(p, "回血", null, "heal"));
-        if (p.hasPermission("GSit.Sit")) btns.add(cmd(p, "坐下", null, "sit"));
-        if (p.hasPermission("GSit.Lay")) btns.add(cmd(p, "躺下", null, "lay"));
-        if (p.hasPermission("GSit.Crawl")) btns.add(cmd(p, "爬行", null, "crawl"));
-        if (p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced")) btns.add(cmd(p, "粒子尾迹", "开/关", "jh trail"));
-        if (p.hasPermission("jianghu.title")) btns.add(button("设置称号", null, 100, (v, a) -> openTitle(p)));
-        if (p.hasPermission("jianghu.admin")) btns.add(button("管理员", null, 100, (v, a) -> openAdmin(p)));
-        p.showDialog(dialog(Component.text("菜单"), body, List.of(),
-                DialogType.multiAction(btns).columns(3).exitAction(button("关闭", null, 100, (v, a) -> {})).build()));
-    }
-
-    void openTpa(Player p) {
-        List<ActionButton> btns = new ArrayList<>();
-        for (Player o : Bukkit.getOnlinePlayers()) {
-            if (o.equals(p)) continue;
-            btns.add(button(o.getName(), "请求传送到 " + o.getName(), 150, (v, a) -> plugin.run(p, "tpa " + o.getName())));
-        }
-        List<DialogBody> body = List.of(DialogBody.plainMessage(head(btns.isEmpty() ? "现在没有其他玩家在线" : "点一个玩家，对方接受后传送过去"), 300));
-        if (btns.isEmpty()) btns.add(button("返回", null, 150, (v, a) -> openMenu(p)));
-        p.showDialog(dialog(Component.text("传送到玩家"), body, List.of(),
-                DialogType.multiAction(btns).columns(2).exitAction(button("返回", null, 100, (v, a) -> openMenu(p))).build()));
-    }
-
     void openTitle(Player p) {
         p.showDialog(dialog(Component.text("设置称号"), List.of(DialogBody.plainMessage(head("显示在名字后面，8 个字以内，留空就是清除"), 300)),
                 List.of(DialogInput.text("t", Component.text("称号")).maxLength(8).width(220).build()),
@@ -143,73 +72,7 @@ final class ShopDialogs {
                             String t = v.getText("t");
                             p.performCommand(("jh title " + (t == null ? "" : t.trim())).trim());
                         }),
-                        button("返回", null, 120, (v, a) -> openMenu(p)))));
-    }
-
-    // ---------- 管理员面板 ----------
-    void openAdmin(Player p) {
-        if (!p.hasPermission("jianghu.admin")) return;
-        List<ActionButton> btns = new ArrayList<>();
-        for (Player o : Bukkit.getOnlinePlayers())
-            btns.add(button(o.getName(), "管理这个玩家", 100, (v, a) -> openAdminPlayer(p, o.getName())));
-        btns.add(button("输入玩家名…", "不在线的玩家", 100, (v, a) -> openAdminData(p, "")));
-        btns.add(cmd(p, "生存", null, "gamemode survival"));
-        btns.add(cmd(p, "创造", null, "gamemode creative"));
-        btns.add(cmd(p, "旁观", null, "gamemode spectator"));
-        btns.add(cmd(p, "白天", null, "time set day"));
-        btns.add(cmd(p, "夜晚", null, "time set night"));
-        btns.add(cmd(p, "晴天", null, "weather clear"));
-        btns.add(cmd(p, "下雨", null, "weather rain"));
-        btns.add(cmd(p, "飞行开关", null, "fly"));
-        btns.add(cmd(p, "回满血", null, "heal"));
-        btns.add(cmd(p, "网页管理", "网页上管理更方便", "web"));
-        p.showDialog(dialog(Component.text("管理员"), List.of(DialogBody.plainMessage(head("上面一排是在线玩家，点进去调数据；下面是常用操作"), 300)), List.of(),
-                DialogType.multiAction(btns).columns(3).exitAction(button("返回", null, 100, (v, a) -> openMenu(p))).build()));
-    }
-
-    void openAdminPlayer(Player p, String name) {
-        List<ActionButton> btns = new ArrayList<>();
-        btns.add(button("等级 Lv.0", null, 100, (v, a) -> adminCmd(p, "level " + name + " 0", name)));
-        btns.add(button("等级 −1", null, 100, (v, a) -> adminStep(p, name, -1)));
-        btns.add(button("等级 +1", "发升级奖励", 100, (v, a) -> adminStep(p, name, 1)));
-        btns.add(button("满级", "不发奖励", 100, (v, a) -> adminCmd(p, "level " + name + " 999", name)));
-        btns.add(button("满级+奖励", "发所有升级奖励", 100, (v, a) -> adminCmd(p, "level " + name + " 999 reward", name)));
-        btns.add(button("+1000 金币", null, 100, (v, a) -> adminCmd(p, "coins " + name + " 1000", name)));
-        btns.add(button("金币清零", null, 100, (v, a) -> adminCmd(p, "coins " + name + " 0 set", name)));
-        btns.add(button("+3 领地券", null, 100, (v, a) -> adminCmd(p, "fly_claim " + name + " 3", name)));
-        btns.add(button("+3 全图券", null, 100, (v, a) -> adminCmd(p, "fly_global " + name + " 3", name)));
-        btns.add(button("自定义数值…", null, 100, (v, a) -> openAdminData(p, name)));
-        btns.add(cmd(p, "传送过去", null, "tp " + name));
-        btns.add(cmd(p, "拉过来", null, "tp " + name + " " + p.getName()));
-        btns.add(button("重置玩家", "全部清零", 100, (v, a) -> openConfirm(p, "把 " + name + " 的等级、金币、时长、飞行券全部清零？", () -> adminCmd(p, "reset " + name + " 0", name))));
-        p.showDialog(dialog(Component.text("管理 " + name), List.of(DialogBody.plainMessage(statusOf(name), 300)), List.of(),
-                DialogType.multiAction(btns).columns(3).exitAction(button("返回", null, 100, (v, a) -> openAdmin(p))).build()));
-    }
-
-    private Component statusOf(String name) {
-        Player t = Bukkit.getPlayerExact(name);
-        JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
-        if (c == null) return head("改完会在聊天栏显示结果");
-        return Component.text(String.format("Lv.%d · %.1f 小时 · %d 金币 · 飞行券 %d/%d", c.get("level").getAsInt(), c.get("hours").getAsDouble(),
-                c.get("coins").getAsInt(), c.get("fly_claim").getAsInt(), c.get("fly_global").getAsInt()), NamedTextColor.WHITE);
-    }
-
-    private void adminStep(Player p, String name, int d) {
-        Player t = Bukkit.getPlayerExact(name);
-        JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
-        int lv = Math.max(0, (c == null ? 0 : c.get("level").getAsInt()) + d);
-        adminCmd(p, "level " + name + " " + lv + (d > 0 ? " reward" : ""), name);
-    }
-
-    private void adminCmd(Player p, String args, String name) {
-        p.performCommand("jh admin " + args);
-        // 等网页返回、同步一下再刷新面板
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openAdminPlayer(p, name); }, 140L);
-    }
-
-    void openConfirm(Player p, String text, Runnable yes) {
-        p.showDialog(dialog(Component.text("确认"), List.of(DialogBody.plainMessage(Component.text(text), 300)), List.of(),
-                DialogType.confirmation(button("确定", null, 120, (v, a) -> yes.run()), button("取消", null, 120, (v, a) -> openAdmin(p)))));
+                        button("返回", null, 120, (v, a) -> plugin.menuGui.open(p)))));
     }
 
     void openAdminData(Player p, String name) {
@@ -228,11 +91,13 @@ final class ShopDialogs {
                 DialogType.confirmation(
                         button("确定", null, 120, (v, a) -> {
                             String who = v.getText("who"), act = v.getText("act"), amt = v.getText("amt");
-                            who = who == null || who.isBlank() ? p.getName() : who.trim();
-                            String extra = Boolean.TRUE.equals(v.getBoolean("rw")) ? " reward" : " set";
-                            adminCmd(p, act + " " + who + " " + (amt == null ? "0" : amt.trim()) + extra, who);
+                            String target = who == null || who.isBlank() ? p.getName() : who.trim();
+                            int n;
+                            try { n = (int) Math.round(Double.parseDouble(amt == null ? "0" : amt.trim())); } catch (NumberFormatException ex) { JiangHu.msg(p, "&c数量要填数字"); return; }
+                            plugin.menuGui.admin(p, target, act, n, "set", Boolean.TRUE.equals(v.getBoolean("rw")));
+                            Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.menuGui.openAdminPlayer(p, target), 2L);
                         }),
-                        button("返回", null, 120, (v, a) -> openAdmin(p)))));
+                        button("返回", null, 120, (v, a) -> plugin.menuGui.openAdmin(p)))));
     }
 
     private ItemStack icon(JsonObject it) {

@@ -264,7 +264,7 @@ function buyDlg(key) {
   window._buy = async () => { const r = await api("/api/shop/buy", { item: key, count: n }); closeModal(); if (r.error) return toast(r.error); toast(s.id.startsWith("ticket:") ? "已买到飞行券" : "已下单，几秒内送到游戏背包"); await load(); };
   draw();
 }
-async function fly(kind) { const r = await api("/api/fly", { kind }); if (r.error) return toast(r.error); toast(kind === "global" ? "全图飞行 1 小时，游戏里输入 /fly" : "领地飞行 1 小时，在自己领地输入 /cfly"); await load(); }
+async function fly(kind) { const r = await api("/api/fly", { kind }); if (r.error) return toast(r.error); toast(kind === "global" ? "全图飞行 1 小时，游戏里输入 /fly" : "领地飞行 1 小时，在自己领地里双击空格起飞"); await load(); }
 async function logout() { await api("/api/logout", {}); ME = null; render(); }
 load();
 setInterval(async () => { if (ME && !ME.running && page === "board") { BOARD = await api("/api/board"); renderPage(); } }, 60000);

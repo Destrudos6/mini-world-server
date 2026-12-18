@@ -30,5 +30,7 @@ permissions:
     default: false
   jianghu.trail.advanced:
     default: false
+  jianghu.fly.claim:
+    default: false
   jianghu.title:
     default: false

@@ -97,7 +97,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
-        Bukkit.getScheduler().runTaskTimer(this, this::flyGuard, 40L, 40L);
+        Bukkit.getScheduler().runTaskTimer(this, this::flyGuard, 40L, 10L);
         Bukkit.getScheduler().runTaskTimer(this, this::trails, 20L, 5L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::loadConfig, 20L, 20L * 60 * 30);
     }
@@ -220,8 +220,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "fly" -> {
                 if (p == null) return false;
                 boolean global = "global".equals(d.get("kind").getAsString());
-                cmd("lp user " + uuid + " permission settemp " + (global ? "essentials.fly" : "claimfly.command") + " true 1h accumulate");
-                msg(p, global ? "&b全图飞行券已生效 1 小时，输入 &f/fly &b起飞" : "&b领地飞行券已生效 1 小时，在自己的领地输入 &f/cfly &b起飞");
+                cmd("lp user " + uuid + " permission settemp " + (global ? "essentials.fly" : "jianghu.fly.claim") + " true 1h accumulate");
+                msg(p, global ? "&b全图飞行券已生效 1 小时，输入 &f/fly &b起飞" : "&b领地飞行券已生效 1 小时，在自己的领地里双击空格起飞");
                 return true;
             }
             case "title" -> {
@@ -299,19 +299,72 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
     }
 
-    // ---------- 飞行券到期后自动落地 ----------
-    private void flyGuard() {
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            if (p.isOp() || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) continue;
-            if (!p.getAllowFlight()) continue;
-            if (p.hasPermission("essentials.fly") || p.hasPermission("claimfly.command")) continue;
-            boolean wasFlying = p.isFlying();
-            p.setFlying(false);
-            p.setAllowFlight(false);
-            if (wasFlying) {
-                p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 20 * 20, 0));
-                msg(p, "&7飞行券到期，已为你加上缓降");
+    // ---------- 飞行：领地飞行只在自己领地；券到期自动落地 ----------
+    private final Map<UUID, Long> claimGrace = new HashMap<>();
+    private java.lang.reflect.Method gpGetClaimAt, gpOwner;
+    private Object gpStore;
+    private boolean gpTried;
+
+    /** 脚下是不是自己的领地（GriefPrevention，用反射免得编译依赖） */
+    boolean inOwnClaim(Player p) {
+        try {
+            if (!gpTried) {
+                gpTried = true;
+                Class<?> gp = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
+                Class<?> claim = Class.forName("me.ryanhamshire.GriefPrevention.Claim");
+                Object inst = gp.getField("instance").get(null);
+                gpStore = gp.getField("dataStore").get(inst);
+                gpGetClaimAt = gpStore.getClass().getMethod("getClaimAt", Location.class, boolean.class, claim);
+                gpOwner = claim.getMethod("getOwnerID");
             }
+            if (gpStore == null) return false;
+            Object c = gpGetClaimAt.invoke(gpStore, p.getLocation(), true, null);
+            return c != null && p.getUniqueId().equals(gpOwner.invoke(c));
+        } catch (Throwable t) {
+            if (gpStore == null && gpTried) return false;
+            getLogger().warning("读取领地失败：" + t);
+            gpStore = null;
+            return false;
+        }
+    }
+
+    private void land(Player p, String why) {
+        boolean wasFlying = p.isFlying();
+        p.setFlying(false);
+        p.setAllowFlight(false);
+        if (wasFlying) {
+            p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 20 * 20, 0));
+            msg(p, why);
+        }
+    }
+
+    private void flyGuard() {
+        long now = System.currentTimeMillis();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) continue;
+            if (p.hasPermission("essentials.fly")) { claimGrace.remove(p.getUniqueId()); continue; } // 全图飞行，交给 /fly
+            if (p.hasPermission("jianghu.fly.claim")) {
+                if (inOwnClaim(p)) {
+                    claimGrace.remove(p.getUniqueId());
+                    if (!p.getAllowFlight()) {
+                        p.setAllowFlight(true);
+                        p.sendActionBar(Component.text("在自己领地里，双击空格可以飞", NamedTextColor.AQUA));
+                    }
+                } else if (p.getAllowFlight()) {
+                    Long g = claimGrace.get(p.getUniqueId());
+                    if (g == null) {
+                        claimGrace.put(p.getUniqueId(), now + 3000);
+                        if (p.isFlying()) msg(p, "&e离开了自己的领地，3 秒后停止飞行");
+                    } else if (now >= g) {
+                        claimGrace.remove(p.getUniqueId());
+                        land(p, "&7已离开领地，飞行关闭（加了缓降）");
+                    }
+                }
+                continue;
+            }
+            claimGrace.remove(p.getUniqueId());
+            if (p.isOp() || !p.getAllowFlight()) continue;
+            land(p, "&7飞行券到期，已为你加上缓降");
         }
     }
 

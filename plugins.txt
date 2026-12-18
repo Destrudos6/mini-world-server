@@ -26,7 +26,7 @@ jenkins:EssentialsXChat
 placeholderapi
 tab-was-taken
 # 境界特权用的玩法插件
-claimfly
+# claimfly  已停用：它会拦掉全图飞行，领地飞行改由 jianghu 插件自己做
 veinminer
 treetimber
 axgraves

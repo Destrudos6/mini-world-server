@@ -1,7 +1,7 @@
 name: lv40
 permissions:
 - weight.40
-- claimfly.command
+- jianghu.fly.claim
 parents:
 - lv39
 prefixes:

@@ -459,7 +459,7 @@ final class WebGui implements Listener {
                 .append(locked(p, "essentials.feed", "吃饱", plugin.utilityHint(p, "feed"), "here:feed"))
                 .append(locked(p, "essentials.heal", "回血", plugin.utilityHint(p, "heal"), "here:heal")).append(locked(p, "GSit.Sit", "坐下", "", "cmd:sit"))
                 .append(locked(p, "GSit.Lay", "躺下", "", "cmd:lay")).append(locked(p, "GSit.Crawl", "爬行", "", "cmd:crawl"))
-                .append(btn("看邮件", "", "cmd:mail+read", ""));
+                .append(btn("技能", "挖矿种田战斗等级", "cmd:skills", "")).append(btn("看邮件", "", "cmd:mail+read", ""));
         s.append("</div></div>");
         return s.append(END).toString();
     }

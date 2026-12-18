@@ -4,7 +4,7 @@
 # 说明里这些写法会被自动识别并发放：领地 +N、领地飞行券×N、全图飞行券×N、商店 N 折、每日限购 +N、每日限购翻倍、新手礼包、专属纪念品
 # 另外每升一级统一送 等级×20 金币
 
-0|初入江湖|初入江湖|&7|0|essentials.spawn,essentials.home,essentials.sethome,essentials.delhome,essentials.sethome.multiple,essentials.tpa,essentials.tpaccept,essentials.tpdeny,essentials.tpacancel,essentials.msg,essentials.reply,essentials.mail,essentials.mail.send,essentials.list,essentials.help,essentials.rules,essentials.motd,essentials.balance,essentials.balancetop,essentials.pay,essentials.afk,essentials.ignore,essentials.seen,essentials.near,essentials.depth,essentials.getpos,-axgraves.allowgraves,-GSit.Sit,-GSit.SitClick,-GSit.Lay,-GSit.Crawl,-GSit.PlayerSit,-simplebackpack.use|1 个家、/tpa、/spawn
+0|初入江湖|初入江湖|&7|0|essentials.spawn,essentials.home,essentials.sethome,essentials.delhome,essentials.sethome.multiple,essentials.tpa,essentials.tpaccept,essentials.tpdeny,essentials.tpacancel,essentials.msg,essentials.reply,essentials.mail,essentials.mail.send,essentials.list,essentials.help,essentials.rules,essentials.motd,essentials.balance,essentials.balancetop,essentials.pay,essentials.afk,essentials.ignore,essentials.seen,essentials.near,essentials.depth,essentials.getpos,-axgraves.allowgraves,-GSit.Sit,-GSit.SitClick,-GSit.Lay,-GSit.Crawl,-GSit.PlayerSit,-simplebackpack.use,chestsort.use|1 个家、/tpa、/spawn
 1|略知一二|初开书卷|&f|3||新手礼包
 2|略知一二|识文断字|&f|6|GSit.Sit,GSit.SitClick,GSit.Lay,GSit.Crawl,GSit.PlayerSit|坐下 /sit、躺下 /lay
 3|略知一二|粗通文墨|&f|10|essentials.sethome.multiple.home2,axgraves.allowgraves|+1 家、死亡墓碑

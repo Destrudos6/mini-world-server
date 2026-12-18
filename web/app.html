@@ -81,6 +81,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 .hero{text-align:center;padding:60px 0 40px}
 .hero h1{font-size:28px;font-weight:600;margin-bottom:10px}
 .hero p{color:var(--dim);margin-bottom:22px}
+.guide{line-height:1.75;font-size:15px}.guide .note{margin-bottom:10px}.gd{border-bottom:1px solid var(--line);padding:4px 0}.gd summary{cursor:pointer;padding:10px 0;font-weight:500;list-style:none}.gd summary::-webkit-details-marker{display:none}.gd summary::before{content:"›";display:inline-block;width:18px;color:var(--dim);transition:transform .15s}.gd[open] summary::before{transform:rotate(90deg)}.gd div{padding:0 0 12px 18px;color:var(--fg)}.gd ul,.gd ol{margin:0;padding-left:18px}.gd li{margin:4px 0}
 .auth{display:flex;flex-direction:column;gap:10px;max-width:300px;margin:0 auto}.auth .inp{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}.auth .note{margin:4px 0 0;font-size:13px;line-height:1.6}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:6px 14px;border-radius:8px;font-size:16px}
 /* 弹层 */
@@ -121,6 +122,7 @@ const icon = (s) => s.id.startsWith("ticket:") ? `<div class="emo">${s.id.endsWi
 const price = (s) => Math.max(1, Math.round(s.price * (ME ? ME.discount : 1)));
 
 let authMode = "login";
+function showGuide() { $("#app").innerHTML = `<p><a href="#" onclick="render();return false">← 返回登录</a></p>` + guide(); }
 function switchAuth() { authMode = authMode === "login" ? "register" : "login"; render(); return false; }
 async function auth(e) {
   e.preventDefault();
@@ -137,6 +139,76 @@ async function auth(e) {
   if (r.error) return toast(r.error), false;
   load();
   return false;
+}
+
+
+// ---------- 攻略 ----------
+function unlockLv(perm) {
+  const r = (CFG.ranks || []).find((x) => (x.perms || []).includes(perm));
+  return r ? (r.level === 0 ? "一开始就有" : `Lv.${r.level} 解锁`) : "";
+}
+function guide() {
+  const L = unlockLv;
+  const sec = (t, body) => `<details class="gd"><summary>${t}</summary><div>${body}</div></details>`;
+  return `<div class="guide">
+  <p class="note">点标题展开。几乎所有操作都在游戏菜单里，不用记命令。</p>
+  ${sec("怎么开始", `<ol>
+    <li>进服务器：<b>play.simpfun.cn:43057</b>，第一次会问要不要下载资源包（约 160 KB），点「是」，菜单界面要用它。</li>
+    <li>蹲下按 F（Shift+F）打开菜单；按 G 打开快捷栏（菜单、随身背包、工作台、末影箱、铁砧）。</li>
+    <li>在菜单「常用」里点「网页密码」设个密码，回这个网页用游戏 ID + 密码登录。</li>
+    <li>在网页上开始专注计时，专注完的时间会变成等级和金币。</li></ol>`)}
+  ${sec("专注、等级和金币", `<ul>
+    <li>专注 25 分钟 = 10 金币；每天第一次专注双倍；连续专注 3 / 7 / 30 天分别多给 10% / 20% / 30%。</li>
+    <li>累计专注时长决定等级，一共 ${(CFG.ranks || []).length - 1} 级，满级要 ${(CFG.ranks || []).at(-1)?.hours || 985} 小时。每升一级另送 等级×20 金币和奖励，详细看「等级」页。</li>
+    <li>金币在「商店」买东西，几秒内送进游戏背包。打怪也能拿一点零花（普通怪平均 5 只 1 个，每天最多 20；Boss 另算）。</li>
+    <li>修理手上的东西、吃饱、回血要花金币（修理按损耗算），满级免费。</li></ul>`)}
+  ${sec("等级解锁的便利功能", `<ul>
+    <li>随身背包：${L("simplebackpack.use")}，等级越高格子越多。</li>
+    <li>随身工作台 ${L("essentials.workbench")}；随身末影箱 ${L("essentials.enderchest")}；随身铁砧 ${L("essentials.anvil")}。</li>
+    <li>死亡墓碑：${L("axgraves.allowgraves")}。死了东西进墓碑，回去右键拿回。</li>
+    <li>返回上个位置（含死亡点）：${L("essentials.back")}。</li>
+    <li>自动入包：${L("magnetic.ability.use")}，挖的方块和打怪掉落直接进背包。</li>
+    <li>一斧砍树：${L("timber.capitate")}，用斧头砍树根整棵倒。</li>
+    <li>连锁挖矿：${L("veinminer.use")}，用镐挖一块矿，整条矿脉一起挖掉。</li>
+    <li>坐下 / 躺下 / 爬行：${L("GSit.Sit")} 起，菜单「工具」里点。</li>
+    <li>粒子尾迹 ${L("jianghu.trail.basic")}；自定义称号 ${L("jianghu.title")}。</li>
+    <li>没解锁时点了会提示几级解锁、还差多少小时。</li></ul>`)}
+  ${sec("飞行", `<ul>
+    <li>领地飞行券：一小时内只能在自己领地飞；全图飞行券：一小时到处飞。商店可买。</li>
+    <li>满级后在自己领地永久能飞。</li>
+    <li>飞行速度：每 10 级 +0.5 倍，满级 3 倍；菜单「专注」里点「飞行速度」切换。</li></ul>`)}
+  ${sec("领地（防熊孩子）", `<ul>
+    <li>拿金铲子右键选两个对角，就圈好一块领地，别人动不了里面的东西。</li>
+    <li>领地格数决定能圈多大，升级会送格子；剩多少格在菜单「领地」页看。</li>
+    <li>菜单「玩家」页可以给朋友信任（让他能在你领地建造），「领地」页能看信任列表、开关爆炸、放弃领地。</li>
+    <li>拿木棍右键能看附近的领地边界。</li></ul>`)}
+  ${sec("家和传送", `<ul>
+    <li>菜单「家」页：设家、回家、改到脚下、删除。家的数量随等级增加。</li>
+    <li>菜单「玩家」页：请求传送到朋友身边，或请朋友过来，对方同意后生效。</li>
+    <li>回城：菜单「常用」里。传送有冷却，等级越高冷却越短。</li></ul>`)}
+  ${sec("血月和打怪", `<ul>
+    <li>每晚大约 1/7 的概率变成血月：怪物血更厚、攻击更痛、跑得更快、还会成群；打怪金币翻倍；这一夜不能睡觉。</li>
+    <li>平时一个人睡觉就能跳过夜晚。</li>
+    <li>刷怪笼刷出来的怪不给金币。</li></ul>`)}
+  ${sec("技能（越练越强）", `<ul>
+    <li>挖矿、种田、砍树、战斗、钓鱼等各有技能等级，做对应的事就涨经验。</li>
+    <li>技能升级会提高属性（血量、力量、幸运等），还能解锁能力。</li>
+    <li>菜单「工具」里点「技能」查看。</li></ul>`)}
+  ${sec("其他小功能", `<ul>
+    <li>右键成熟的庄稼：直接收割并自动补种。</li>
+    <li>箱子或背包里双击空格子：自动整理。</li>
+    <li>耕地不会被踩坏；末影人不会搬走方块；盔甲架放下就带手臂。</li>
+    <li>蹲下右键村民：把村民抱进背包，放下他的头就放回去，搬家很方便。</li>
+    <li>马：驯服并起名后，拿山羊角蹲下看着它绑定，之后吹角就能把马叫过来。</li>
+    <li>怪物有小概率掉头颅，可以收藏。</li>
+    <li>末影珍珠能在水面弹跳；船能爬上一格台阶。</li></ul>`)}
+  ${sec("地图和网页", `<ul>
+    <li>「地图」页是服务器的 3D 地图，能看到在线玩家的位置。</li>
+    <li>网页密码忘了：在游戏菜单里重新设，或网页上重新注册（要在游戏里点确认）。</li></ul>`)}
+  ${sec("安全", `<ul>
+    <li>花金币、设家/覆盖家、删家、放弃领地、给别人权限，都要再点一次确认。</li>
+    <li>服务器会记录所有方块改动，被破坏了找管理员可以回滚。</li></ul>`)}
+  </div>`;
 }
 
 async function load() {
@@ -157,7 +229,7 @@ function render() {
         <button class="btn" type="submit">${authMode === "login" ? "登录" : "注册"}</button>
         <p class="note">${authMode === "login" ? `还没有账号？<a href="#" onclick="return switchAuth()">注册</a>` : `已经有账号？<a href="#" onclick="return switchAuth()">登录</a><br>注册时要在服务器里，游戏聊天栏会弹出确认，点一下就好。忘了密码也是在这里重新注册。`}</p>
       </form>
-      <p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a></p></div>`;
+      <p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a> · <a href="#" onclick="showGuide();return false">新手攻略 →</a></p></div>`;
     return;
   }
   $("#app").innerHTML = timer() + overview() + tabs();
@@ -198,7 +270,7 @@ function overview() {
 }
 
 function tabs() {
-  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"], ["map", "地图"]];
+  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"], ["map", "地图"], ["guide", "攻略"]];
   if (ME.admin) t.push(["admin", "管理"]);
   return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}</div><div id="page"></div>`;
 }
@@ -206,6 +278,7 @@ function go(k) { page = k; document.querySelectorAll(".tabs button").forEach((b)
 
 async function renderPage() {
   const el = $("#page");
+  if (page === "guide") { el.innerHTML = guide(); return; }
   if (page === "map") {
     el.innerHTML = `<iframe src="/map/" title="地图" style="width:100%;height:72vh;border:1px solid var(--line);border-radius:10px;background:#000"></iframe>
       <p class="note" style="margin-top:10px"><a href="/map/" target="_blank" rel="noopener">全屏打开 ↗</a> · 地图是慢慢渲染的，没去过的地方会是空白</p>`;

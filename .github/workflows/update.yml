@@ -73,6 +73,19 @@ jobs:
       - name: 查找最新版本
         run: python3 scripts/resolve.py
 
+      - name: 备份插件到 GitHub（国内下载原站失败时用）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build-out/mirror
+          grep -v '^#' plugins.lock | while IFS='|' read -r path url rest; do
+            [ -z "$url" ] && continue
+            case "$url" in https://github.com/*) continue ;; esac
+            curl -sfL --retry 3 -o "build-out/mirror/$(basename "$path")" "$url" || echo "备份失败 $url"
+          done
+          gh release view plugins-mirror >/dev/null 2>&1 || gh release create plugins-mirror --title "插件备份（自动）" --notes "国内服务器下载原站失败时用，Actions 自动更新" --latest=false
+          gh release upload plugins-mirror build-out/mirror/*.jar --clobber
+
       - name: 生成境界分组
         run: python3 scripts/gen_ranks.py
 

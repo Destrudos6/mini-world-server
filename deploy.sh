@@ -32,7 +32,12 @@ download() {  # download URL 输出文件（github.com 地址会自动走加速�
         fetch "${p}$1" "$2" && [ -s "$2" ] && return 0
       done
       return 1 ;;
-    *) fetch "$1" "$2" && [ -s "$2" ] ;;
+    *)
+      fetch "$1" "$2" && [ -s "$2" ] && return 0
+      # 国内连不上原站时，用仓库 Actions 备份到 GitHub 的同一个文件（再走加速）
+      [ -n "$MIRROR_NAME" ] || return 1
+      echo "[部署] 原站下载失败，改用仓库备份：$MIRROR_NAME"
+      download "https://github.com/${REPO:-Destrudos6/mini-world-server}/releases/download/plugins-mirror/$MIRROR_NAME" "$2" ;;
   esac
 }
 sha_of() {
@@ -93,6 +98,7 @@ grep -v '^#' "$SRC/plugins.lock" | while IFS='|' read -r path url sha ver kind; 
     continue
   fi
   mkdir -p "$(dirname "$path")"
+  MIRROR_NAME=$(basename "$path")
   if download "$url" "$path.tmp"; then
     got=$(sha_of "$path.tmp")
     if [ "$got" != "skip" ] && [ "$got" != "$sha" ]; then
@@ -106,7 +112,7 @@ grep -v '^#' "$SRC/plugins.lock" | while IFS='|' read -r path url sha ver kind; 
     echo "[部署] 已安装 $path $ver$tag"
   else
     rm -f "$path.tmp"
-    echo "[部署] $path 下载失败，保留旧版"
+    if [ -f "$path" ]; then echo "[部署] $path 下载失败，保留旧版"; else echo "[部署] $path 下载失败，这次先不装，下次启动再试"; fi
     [ -n "$old" ] && echo "$path|$old" >> "$STATE/installed.new"
   fi
 done

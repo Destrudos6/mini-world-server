@@ -51,7 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class JiangHu extends JavaPlugin implements Listener {
     static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
-    static final Component PREFIX = Component.text("[江湖] ", NamedTextColor.GOLD);
+    static final Component PREFIX = Component.text("[专注] ", NamedTextColor.GOLD);
 
     Api api;
     /** 最近一次同步拿到的在线玩家数据 */
@@ -204,17 +204,17 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
                 String color = d.get("color").getAsString();
                 String name = d.get("name").getAsString();
-                Bukkit.broadcast(PREFIX.append(LEGACY.deserialize("&f" + p.getName() + " 专注突破，晋升 " + color + "[" + name + "]&f！")));
-                p.showTitle(Title.title(LEGACY.deserialize(color + name), LEGACY.deserialize("&7境界突破 · " + d.get("reward").getAsString()),
+                Bukkit.broadcast(PREFIX.append(LEGACY.deserialize("&f" + p.getName() + " 升到了 " + color + "Lv." + d.get("level").getAsInt() + " " + name)));
+                p.showTitle(Title.title(LEGACY.deserialize(color + name), LEGACY.deserialize("&7升级 · " + d.get("reward").getAsString()),
                         Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(3), Duration.ofMillis(800))));
-                msg(p, "&e晋升奖励：" + d.get("reward").getAsString() + "，另得 " + d.get("coins").getAsInt() + " 金币");
+                msg(p, "&e升级奖励：" + d.get("reward").getAsString() + "，另得 " + d.get("coins").getAsInt() + " 金币");
                 p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
                 firework(p.getLocation());
                 return true;
             }
             case "setlevel" -> {
                 cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
-                if (p != null) msg(p, "&7管理员把你的境界调整为「" + d.get("name").getAsString() + "」");
+                if (p != null) msg(p, "&7管理员把你的等级调整为「" + d.get("name").getAsString() + "」");
                 return true;
             }
             case "fly" -> {
@@ -348,7 +348,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Long last = lastTp.get(p.getUniqueId());
         if (last != null && now - last < base * 1000) {
             e.setCancelled(true);
-            msg(p, "&7传送冷却中，还要 " + (int) Math.ceil((base * 1000 - (now - last)) / 1000) + " 秒（境界越高冷却越短）");
+            msg(p, "&7传送冷却中，还要 " + (int) Math.ceil((base * 1000 - (now - last)) / 1000) + " 秒（等级越高冷却越短）");
             return;
         }
         lastTp.put(p.getUniqueId(), now);
@@ -358,10 +358,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onJoin(PlayerJoinEvent e) {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (e.getPlayer().isOnline())
-                msg(e.getPlayer(), Component.text("输入 ", NamedTextColor.GRAY).append(Component.text("/web", NamedTextColor.YELLOW)
-                        .clickEvent(ClickEvent.runCommand("/web"))).append(Component.text(" 打开番茄钟网页，专注换境界和金币；", NamedTextColor.GRAY))
-                        .append(Component.text("/jh", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/jh")))
-                        .append(Component.text(" 看自己的境界", NamedTextColor.GRAY)));
+                msg(e.getPlayer(), Component.text("[打开菜单]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/menu"))
+                        .append(Component.text(" 专注计时、商店、飞行券都在里面，也可以输入 /menu", NamedTextColor.GRAY)));
         }, 60L);
     }
 
@@ -396,6 +394,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 dialogs.openMain(p);
                 return true;
             }
+            case "menu" -> {
+                dialogs.openMenu(p);
+                return true;
+            }
             default -> {
                 return jh(p, args);
             }
@@ -406,7 +408,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         String uuid = p.getUniqueId().toString();
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
-            case "", "me", "info" -> {
+            case "" -> dialogs.openMenu(p);
+            case "me", "info" -> {
                 JsonObject c = cache.get(p.getUniqueId());
                 if (c == null) {
                     msg(p, "&7还在和网页同步，几秒后再试");
@@ -414,24 +417,25 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
                 JsonObject r = rank(c.get("level").getAsInt());
                 String rn = r == null ? "?" : r.get("color").getAsString() + r.get("name").getAsString();
-                msg(p, "&f境界：" + rn + " &7(第 " + c.get("level").getAsInt() + " 级)");
+                msg(p, "&f等级：" + rn + " &7(第 " + c.get("level").getAsInt() + " 级)");
                 msg(p, String.format("&f累计专注 &e%.1f&f 小时 · 今日 &e%d&f 分钟 · 连续 &e%d&f 天", c.get("hours").getAsDouble(), c.get("today").getAsInt(), c.get("streak").getAsInt()));
                 msg(p, "&f金币 &e" + c.get("coins").getAsInt() + " &f· 领地飞行券 &e" + c.get("fly_claim").getAsInt() + " &f· 全图飞行券 &e" + c.get("fly_global").getAsInt());
                 if (c.has("next") && !c.get("next").isJsonNull()) {
                     JsonObject n = c.getAsJsonObject("next");
                     msg(p, String.format("&7距「%s」还差 %.1f 小时", n.get("name").getAsString(), n.get("hours").getAsDouble() - c.get("hours").getAsDouble()));
                 }
-                msg(p, Component.text("[打开商城]", NamedTextColor.GOLD).clickEvent(ClickEvent.runCommand("/shop"))
-                        .append(Component.text("  ")).append(Component.text("[网页番茄钟]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/web")))
+                msg(p, Component.text("[打开菜单]", NamedTextColor.GOLD).clickEvent(ClickEvent.runCommand("/menu")).append(Component.text("  ")).append(Component.text("[商店]", NamedTextColor.GOLD).clickEvent(ClickEvent.runCommand("/shop")))
+                        .append(Component.text("  ")).append(Component.text("[网页]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/web")))
                         .append(Component.text("  ")).append(Component.text("[全部用法]", NamedTextColor.GRAY).clickEvent(ClickEvent.runCommand("/jh help"))));
             }
             case "help" -> {
-                msg(p, "&e/web &7网页登录链接（番茄钟、商城、排行榜）");
-                msg(p, "&e/shop &7游戏内商城");
+                msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
+                msg(p, "&e/web &7网页登录链接");
+                msg(p, "&e/shop &7商店");
                 msg(p, "&e/jh focus 25 &7在游戏里开一个 25 分钟番茄（/jh focus stop 放弃）");
                 msg(p, "&e/jh fly 领地 &7或 &e/jh fly 全图 &7使用飞行券（1 小时）");
-                msg(p, "&e/jh trail &7开关粒子尾迹（需境界）");
-                msg(p, "&e/jh title 文字 &7设置自定义称号（需境界）");
+                msg(p, "&e/jh trail &7开关粒子尾迹（需等级）");
+                msg(p, "&e/jh title 文字 &7设置自定义称号（需等级）");
             }
             case "focus" -> {
                 String a = args.length > 1 ? args[1] : "25";
@@ -453,7 +457,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "title" -> {
                 if (!p.hasPermission("jianghu.title")) {
-                    msg(p, "&c境界不够，晋升「大道至简」后解锁");
+                    msg(p, "&c等级不够，还没解锁");
                     return true;
                 }
                 String text = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
@@ -464,7 +468,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "trail" -> {
                 if (!p.hasPermission("jianghu.trail.basic") && !p.hasPermission("jianghu.trail.advanced")) {
-                    msg(p, "&c境界不够，晋升「贯通百家」后解锁");
+                    msg(p, "&c等级不够，还没解锁");
                     return true;
                 }
                 byte on = p.getPersistentDataContainer().getOrDefault(trailKey, PersistentDataType.BYTE, (byte) 0);
@@ -501,7 +505,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
-        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "focus", "fly", "trail", "title", "admin") : List.of("help", "focus", "fly", "trail", "title");
+        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "focus", "fly", "trail", "title", "admin") : List.of("help", "info", "focus", "fly", "trail", "title");
         if (args.length == 2 && args[0].equals("admin")) return List.of("coins", "hours", "fly_claim", "fly_global");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");

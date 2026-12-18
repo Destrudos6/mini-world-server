@@ -1,4 +1,4 @@
-// 迷你世界 · 江湖专注 —— Cloudflare Worker
+// 迷你世界 · 专注 —— Cloudflare Worker
 // 网页（番茄钟、境界、金币、商城、排行榜）+ 给服务器桥接插件用的接口
 // 数据放在一个 Durable Object（SQLite）里，强一致，不会重复扣钱
 import { DurableObject } from "cloudflare:workers";

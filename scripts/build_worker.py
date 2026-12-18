@@ -31,7 +31,7 @@ def main():
         parts = (line.split("|") + [""] * 6)[:6]
         cat, item, amount, price, min_level, name = [p.strip() for p in parts]
         shop.append({
-            "key": item, "id": item, "cat": cat, "amount": int(amount), "price": int(price),
+            "key": item, "id": "enchanted_book" if item.startswith("book:") else item, "cat": cat, "amount": int(amount), "price": int(price),
             "min_level": int(min_level or 0), "name": name or names.get(item, item),
         })
     keys = [s["key"] for s in shop]
@@ -40,6 +40,8 @@ def main():
         "admins": [l.strip().lower() for l in open(os.path.join(ROOT, "admins.txt"), encoding="utf-8") if l.strip() and not l.startswith("#")] if os.path.exists(os.path.join(ROOT, "admins.txt")) else []}
     src = open(os.path.join(ROOT, "web", "worker.js"), encoding="utf-8").read()
     html = open(os.path.join(ROOT, "web", "app.html"), encoding="utf-8").read()
+    import hashlib  # 配置变了就换地址，浏览器不会用旧缓存
+    html = html.replace("__BUILD__", hashlib.sha1(json.dumps([ranks, shop], ensure_ascii=False).encode()).hexdigest()[:10])
     src = src.replace('/*__DATA__*/ { ranks: [], shop: [], names: {}, repo: "" }', json.dumps(data, ensure_ascii=False), 1)
     src = src.replace('/*__HTML__*/ ""', json.dumps(html, ensure_ascii=False), 1)
     os.makedirs(os.path.join(ROOT, "build-out"), exist_ok=True)

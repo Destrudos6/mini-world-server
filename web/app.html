@@ -216,7 +216,7 @@ function guide() {
 }
 
 async function load() {
-  [CFG, ME, BOARD] = await Promise.all([api("/api/config"), api("/api/me"), api("/api/board")]);
+  [CFG, ME, BOARD] = await Promise.all([api("/api/config?v=__BUILD__"), api("/api/me"), api("/api/board")]);
   if (!ME || ME.error) ME = null;
   cat = cat || CFG.shop[0]?.cat;
   render();

@@ -64,6 +64,17 @@ final class ShopDialogs {
         return Component.text(t, NamedTextColor.GRAY);
     }
 
+    void openMsg(Player p, String to) {
+        p.showDialog(dialog(Component.text("私聊 " + to), List.of(),
+                List.of(DialogInput.text("t", Component.text("说点什么")).maxLength(200).width(300).build()),
+                DialogType.confirmation(
+                        button("发送", null, 120, (v, a) -> {
+                            String t = v.getText("t");
+                            if (t != null && !t.isBlank()) p.performCommand("msg " + to + " " + t.trim());
+                        }),
+                        button("取消", null, 120, (v, a) -> {}))));
+    }
+
     void openTitle(Player p) {
         p.showDialog(dialog(Component.text("设置称号"), List.of(DialogBody.plainMessage(head("显示在名字后面，8 个字以内，留空就是清除"), 300)),
                 List.of(DialogInput.text("t", Component.text("称号")).maxLength(8).width(220).build()),

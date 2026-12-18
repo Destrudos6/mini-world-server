@@ -218,15 +218,26 @@ final class WebGui implements Listener {
 
     // ---------- 点击 ----------
     private void handle(Player p, String act) {
+        if (act.startsWith("confirm|")) { // 危险操作要点两次
+            String[] c = act.split("\\|", 3);
+            if (!c[1].equals(armed.get(p.getUniqueId()))) {
+                armed.put(p.getUniqueId(), c[1]);
+                say(p, "再点一次确认", false);
+                return;
+            }
+            armed.remove(p.getUniqueId());
+            act = c[2];
+        }
         String[] a = act.split(":");
         switch (a[0]) {
-            case "cmd" -> { // 留在界面里执行（回城、坐下等先关界面）
+            case "cmd" -> { // 先关界面再执行（回城、打开背包等）
                 close(p);
-                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.run(p, a[1].replace('+', ' ')), 2L);
+                String cmd = act.substring(4).replace('+', ' ');
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.run(p, cmd), 2L);
             }
-            case "here" -> { // 不关界面执行，比如接受传送、时间天气
-                plugin.run(p, a[1].replace('+', ' '));
-                say(p, "已执行", true);
+            case "here" -> { // 不关界面执行，结果看聊天栏
+                plugin.run(p, act.substring(5).replace('+', ' '));
+                say(p, "已执行，结果看聊天栏", true);
             }
             case "buy" -> buy(p, a[1], Integer.parseInt(a[2]));
             case "fly" -> {
@@ -257,7 +268,15 @@ final class WebGui implements Listener {
             }
             case "tpa" -> {
                 plugin.run(p, "tpa " + a[1]);
-                say(p, "已向 " + a[1] + " 发送传送请求，等对方同意", true);
+                say(p, "已请求传送到 " + a[1] + "，等对方同意", true);
+            }
+            case "tpahere" -> {
+                plugin.run(p, "tpahere " + a[1]);
+                say(p, "已请 " + a[1] + " 传送过来，等对方同意", true);
+            }
+            case "msg" -> {
+                close(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openMsg(p, a[1]), 2L);
             }
             default -> {
             }
@@ -350,11 +369,15 @@ final class WebGui implements Listener {
         } else s.append("<small>正在和网页同步…</small>");
         s.append("</div><div class=\"coins\">").append(c == null ? "?" : c.get("coins").getAsInt()).append("<small>金币</small></div></div>");
         s.append("<div class=\"nav\">");
-        for (String[] t : new String[][]{{"menu", "菜单"}, {"shop-0", "商店"}, {"levels", "等级"}})
-            s.append("<a href=\"").append(t[0]).append(".html\" class=\"").append(active.startsWith(t[0].substring(0, 3)) ? "on" : "").append("\">").append(t[1]).append("</a>");
-        if (p.hasPermission("jianghu.admin"))
-            s.append("<a href=\"admin.html\" class=\"").append(active.startsWith("adm") || active.equals("player") ? "on" : "").append("\">管理</a>");
-        s.append("<span class=\"hint\">蹲下关闭 · 滚轮翻动</span></div>");
+        List<String[]> tabs = new ArrayList<>(List.of(new String[]{"menu", "菜单"}, new String[]{"shop-0-0", "商店"}, new String[]{"levels-" + levelPage(p), "等级"},
+                new String[]{"claims", "领地"}, new String[]{"homes", "家"}, new String[]{"players", "玩家"}));
+        if (p.hasPermission("jianghu.admin")) tabs.add(new String[]{"admin", "管理"});
+        for (String[] t : tabs) {
+            String k = t[0].split("-")[0];
+            boolean on = active.equals(k) || (k.equals("admin") && active.equals("player"));
+            s.append("<a href=\"").append(t[0]).append(".html\" class=\"").append(on ? "on" : "").append("\">").append(t[1]).append("</a>");
+        }
+        s.append("<span class=\"hint\">蹲下关闭 · Shift+F 打开</span></div>");
         String[] t = toast.get(p.getUniqueId());
         if (t != null && Long.parseLong(t[2]) > System.currentTimeMillis())
             s.append("<div class=\"toast ").append(t[1]).append("\">").append(esc(t[0])).append("</div>");
@@ -365,7 +388,7 @@ final class WebGui implements Listener {
 
     private String menu(Player p) {
         JsonObject c = plugin.cache.get(p.getUniqueId());
-        StringBuilder s = new StringBuilder(head("菜单")).append(top(p, "menu"));
+        StringBuilder s = new StringBuilder(head("菜单")).append(top(p, "menu")).append("<div class=\"body\">");
         long run = c != null && c.has("running") ? c.get("running").getAsLong() : 0;
         s.append("<h3>专注</h3><div class=\"grid\">");
         if (run > System.currentTimeMillis())
@@ -378,34 +401,44 @@ final class WebGui implements Listener {
         s.append(p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced") ? btn("粒子尾迹", "开 / 关", "here:jh+trail", "")
                 : locked(p, "jianghu.trail.basic", "粒子尾迹", "", ""));
         s.append(locked(p, "jianghu.title", "称号", "显示在名字后", "title"));
-        s.append("</div><h3>传送</h3><div class=\"grid\">");
-        s.append(btn("回城", "出生点", "cmd:spawn", "")).append(btn("回家", "", "cmd:home", "")).append(btn("设为家", "脚下这里", "here:sethome", ""));
-        s.append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"));
-        s.append("<a class=\"tile\" href=\"tpa.html\"><b>找玩家</b><small>发传送请求</small></a>");
-        s.append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""));
+        s.append(btn("我的数据", "发到聊天栏", "cmd:jh+info", ""));
+        s.append("</div><h3>常用</h3><div class=\"grid\">");
+        s.append(btn("回城", "出生点", "cmd:spawn", "")).append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"))
+                .append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""))
+                .append(btn("挂机", "开 / 关", "here:afk", "")).append(btn("附近的人", "", "cmd:near", "")).append(btn("看邮件", "", "cmd:mail+read", ""));
         s.append("</div><h3>工具</h3><div class=\"grid\">");
         s.append(locked(p, "simplebackpack.use", "随身背包", "", "cmd:bp")).append(locked(p, "essentials.workbench", "工作台", "", "cmd:wb"))
                 .append(locked(p, "essentials.enderchest", "末影箱", "", "cmd:ec")).append(locked(p, "essentials.anvil", "铁砧", "", "cmd:anvil"))
                 .append(locked(p, "essentials.repair", "修理手上", "", "here:repair")).append(locked(p, "essentials.feed", "吃饱", "", "here:feed"))
                 .append(locked(p, "essentials.heal", "回血", "", "here:heal")).append(locked(p, "GSit.Sit", "坐下", "", "cmd:sit"))
                 .append(locked(p, "GSit.Lay", "躺下", "", "cmd:lay")).append(locked(p, "GSit.Crawl", "爬行", "", "cmd:crawl"));
-        s.append("</div>");
+        s.append("</div></div>");
         return s.append(END).toString();
     }
 
-    private String shop(Player p, int idx, List<String> cats) {
+    private static final int SHOP_PER = 20;
+
+    private String shop(Player p, int idx, int pg, List<String> cats) {
         JsonObject c = plugin.cache.get(p.getUniqueId());
         int level = c == null ? 0 : c.get("level").getAsInt();
         double d = c == null ? 1 : c.get("discount").getAsDouble();
-        StringBuilder s = new StringBuilder(head("商店")).append(top(p, "shop"));
+        List<JsonObject> all = plugin.itemsOf(cats.get(idx));
+        int pages = Math.max(1, (all.size() + SHOP_PER - 1) / SHOP_PER);
+        StringBuilder s = new StringBuilder(head("商店")).append(top(p, "shop")).append("<div class=\"body\">");
         s.append("<div class=\"cats\">");
         for (int i = 0; i < cats.size(); i++)
-            s.append("<a href=\"shop-").append(i).append(".html\" class=\"").append(i == idx ? "on" : "").append("\">").append(esc(cats.get(i))).append("</a>");
+            s.append("<a href=\"shop-").append(i).append("-0.html\" class=\"").append(i == idx ? "on" : "").append("\">").append(esc(cats.get(i))).append("</a>");
+        s.append("<span class=\"hint\">");
         if (c != null)
-            s.append("<span class=\"hint\">").append(d < 1 ? "享 " + Math.round(d * 100) / 10.0 + " 折 · " : "").append("今天已下单 ")
-                    .append(c.get("orders").getAsInt()).append("/").append(c.get("limit").getAsInt()).append("</span>");
+            s.append(d < 1 ? "享 " + Math.round(d * 100) / 10.0 + " 折 · " : "").append("今天下单 ").append(c.get("orders").getAsInt()).append("/").append(c.get("limit").getAsInt());
+        s.append("</span>");
+        if (pages > 1) {
+            s.append(pg > 0 ? "<a class=\"pg\" href=\"shop-" + idx + "-" + (pg - 1) + ".html\">‹</a>" : "<span class=\"pg off\">‹</span>");
+            s.append("<span class=\"pgn\">").append(pg + 1).append("/").append(pages).append("</span>");
+            s.append(pg < pages - 1 ? "<a class=\"pg\" href=\"shop-" + idx + "-" + (pg + 1) + ".html\">›</a>" : "<span class=\"pg off\">›</span>");
+        }
         s.append("</div><div class=\"items\">");
-        for (JsonObject it : plugin.itemsOf(cats.get(idx))) {
+        for (JsonObject it : all.subList(pg * SHOP_PER, Math.min(all.size(), (pg + 1) * SHOP_PER))) {
             int min = it.get("min_level").getAsInt();
             int price = Math.max(1, (int) Math.round(it.get("price").getAsInt() * d));
             String id = it.get("id").getAsString();
@@ -423,55 +456,164 @@ final class WebGui implements Listener {
             }
             s.append("</div>");
         }
-        return s.append("</div>").append(END).toString();
+        return s.append("</div></div>").append(END).toString();
     }
 
-    private String levels(Player p) {
+    private static final int LV_PER = 8;
+
+    private int levelPage(Player p) {
         JsonObject c = plugin.cache.get(p.getUniqueId());
         int my = c == null ? 0 : c.get("level").getAsInt();
-        StringBuilder s = new StringBuilder(head("等级")).append(top(p, "levels")).append("<div class=\"rows\">");
+        return Math.max(0, Math.min((plugin.ranks.size() - 2) / LV_PER, (Math.max(1, my) - 1) / LV_PER));
+    }
+
+    private String levels(Player p, int pg) {
+        JsonObject c = plugin.cache.get(p.getUniqueId());
+        int my = c == null ? 0 : c.get("level").getAsInt();
+        int max = plugin.ranks.size() - 1, pages = Math.max(1, (max + LV_PER - 1) / LV_PER);
+        StringBuilder s = new StringBuilder(head("等级")).append(top(p, "levels")).append("<div class=\"body\"><div class=\"cats\">");
+        for (int i = 0; i < pages; i++)
+            s.append("<a href=\"levels-").append(i).append(".html\" class=\"").append(i == pg ? "on" : "").append("\">Lv.").append(i * LV_PER + 1)
+                    .append("–").append(Math.min(max, i * LV_PER + LV_PER)).append("</a>");
+        s.append("</div><div class=\"rows\">");
         for (JsonElement el : plugin.ranks) {
             JsonObject r = el.getAsJsonObject();
             int lv = r.get("level").getAsInt();
-            if (lv == 0) continue;
+            if (lv <= pg * LV_PER || lv > pg * LV_PER + LV_PER) continue;
             s.append("<div class=\"row").append(lv <= my ? " done" : "").append(lv == my ? " cur" : "").append("\"><span class=\"lv\">Lv.").append(lv)
                     .append("</span><b>").append(esc(r.get("name").getAsString())).append("</b><span class=\"h\">").append(r.get("hours").getAsInt())
                     .append(" 小时</span><small>").append(esc(r.get("reward").getAsString())).append("</small></div>");
         }
-        return s.append("</div>").append(END).toString();
+        return s.append("</div></div>").append(END).toString();
     }
 
-    private String tpa(Player p) {
-        StringBuilder s = new StringBuilder(head("找玩家")).append(top(p, "menu")).append("<h3>点一个玩家，对方同意后传送过去</h3><div class=\"grid\">");
+    private String players(Player p) {
+        StringBuilder s = new StringBuilder(head("玩家")).append(top(p, "players")).append("<div class=\"body\"><h3>在线玩家（信任 = 让他能动你脚下这块领地）</h3><div class=\"rows\">");
         int n = 0;
         for (Player o : Bukkit.getOnlinePlayers()) {
-            if (o.equals(p)) continue;
+            if (o.equals(p) || n >= 8) continue;
             n++;
-            s.append("<div class=\"tile person\" data-event=\"jh\" data-do=\"tpa:").append(o.getName()).append("\"><img src=\"head:").append(o.getName())
-                    .append("\"><b>").append(esc(o.getName())).append("</b></div>");
+            JsonObject c = plugin.cache.get(o.getUniqueId());
+            String name = o.getName();
+            s.append("<div class=\"row\"><img class=\"mini\" src=\"head:").append(name).append("\"><b>").append(esc(name)).append("</b><small>")
+                    .append(c == null ? "" : "Lv." + c.get("level").getAsInt()).append("</small>")
+                    .append(chip("传送过去", "tpa:" + name)).append(chip("叫他过来", "tpahere:" + name)).append(chip("私聊", "msg:" + name))
+                    .append(chip("信任", "here:trust+" + name)).append(chip("取消信任", "here:untrust+" + name)).append("</div>");
         }
-        if (n == 0) s.append("<div class=\"tile off\"><b>没有其他玩家在线</b></div>");
-        return s.append("</div>").append(END).toString();
+        if (n == 0) s.append("<div class=\"row\"><small>现在没有其他玩家在线</small></div>");
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private static String chip(String label, String act) {
+        return "<span class=\"buy\" data-event=\"jh\" data-do=\"" + esc(act) + "\">" + esc(label) + "</span>";
+    }
+
+    // GriefPrevention / Essentials 的数据（反射读，免得编译依赖）
+    private Object gpData(Player p) {
+        try {
+            Class<?> gp = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
+            Object inst = gp.getField("instance").get(null);
+            Object store = gp.getField("dataStore").get(inst);
+            return store.getClass().getMethod("getPlayerData", UUID.class).invoke(store, p.getUniqueId());
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private String claims(Player p) {
+        StringBuilder s = new StringBuilder(head("领地")).append(top(p, "claims")).append("<div class=\"body\">");
+        Object pd = gpData(p);
+        List<String> list = new ArrayList<>();
+        int remain = -1;
+        if (pd != null) {
+            try {
+                remain = (int) pd.getClass().getMethod("getRemainingClaimBlocks").invoke(pd);
+                for (Object cl : (Collection<?>) pd.getClass().getMethod("getClaims").invoke(pd)) {
+                    org.bukkit.Location lo = (org.bukkit.Location) cl.getClass().getMethod("getLesserBoundaryCorner").invoke(cl);
+                    org.bukkit.Location hi = (org.bukkit.Location) cl.getClass().getMethod("getGreaterBoundaryCorner").invoke(cl);
+                    int w = hi.getBlockX() - lo.getBlockX() + 1, l = hi.getBlockZ() - lo.getBlockZ() + 1;
+                    String world = lo.getWorld() == null ? "" : lo.getWorld().getName().replace("world_nether", "下界").replace("world_the_end", "末地").replace("world", "主世界");
+                    list.add(world + "|" + (lo.getBlockX() + w / 2) + ", " + (lo.getBlockZ() + l / 2) + "|" + w + "×" + l + "|" + w * l);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        s.append("<div class=\"note\">拿<b>金铲子</b>右键领地的两个对角就能圈地；拿<b>木棍</b>右键看领地边界。")
+                .append(remain >= 0 ? "还能圈 <b>" + remain + "</b> 格（专注升级会给更多）。" : "").append("</div>");
+        s.append("<h3>操作（对你脚下这块领地）</h3><div class=\"grid\">");
+        s.append(btn("谁有权限", "信任列表", "cmd:trustlist", "")).append(btn("爆炸开关", "苦力怕/TNT", "here:claimexplosions", ""))
+                .append(btn("放弃这块", "格子会退回", "confirm|ab|here:abandonclaim", ("ab").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
+                .append(btn("放弃全部", "所有领地", "confirm|aball|here:abandonallclaims", ("aball").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
+                .append(btn("卡住了", "传送出去", "cmd:trapped", "")).append("<a class=\"tile\" href=\"players.html\"><b>信任玩家</b><small>在「玩家」页</small></a>");
+        s.append("</div><h3>我的领地（").append(list.size()).append(" 块）</h3><div class=\"rows\">");
+        for (int i = 0; i < Math.min(4, list.size()); i++) {
+            String[] x = list.get(i).split("\\|");
+            s.append("<div class=\"row\"><span class=\"lv\">").append(esc(x[0])).append("</span><b>").append(esc(x[1])).append("</b><span class=\"h\">")
+                    .append(x[2]).append("</span><small>").append(x[3]).append(" 格</small></div>");
+        }
+        if (list.isEmpty()) s.append("<div class=\"row\"><small>还没有领地</small></div>");
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private String homes(Player p) {
+        StringBuilder s = new StringBuilder(head("家")).append(top(p, "homes")).append("<div class=\"body\">");
+        List<String> names = new ArrayList<>();
+        Map<String, org.bukkit.Location> locs = new HashMap<>();
+        try {
+            Object ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            Object user = ess.getClass().getMethod("getUser", Player.class).invoke(ess, p);
+            for (Object n : (List<?>) user.getClass().getMethod("getHomes").invoke(user)) {
+                names.add(n.toString());
+                try {
+                    locs.put(n.toString(), (org.bukkit.Location) user.getClass().getMethod("getHome", String.class).invoke(user, n.toString()));
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        int max = 1;
+        for (int i = 2; i <= 10; i++) if (p.hasPermission("essentials.sethome.multiple.home" + i)) max = i;
+        String next = null;
+        for (int i = 1; i <= max && next == null; i++) {
+            String n = i == 1 ? "home" : "home" + i;
+            if (!names.contains(n)) next = n;
+        }
+        s.append("<div class=\"note line\"><span style=\"width:auto;flex:1;color:#b5b5b5;font-size:14px\">最多 <b>").append(max).append("</b> 个家，已设 ")
+                .append(names.size()).append(" 个，升级能解锁更多</span>")
+                .append(next != null ? chip("在脚下新建一个家", "here:sethome+" + next) : "<small>已满</small>").append("</div><div class=\"rows\">");
+        for (String n : names) {
+            org.bukkit.Location l = locs.get(n);
+            String id = "dh-" + n;
+            s.append("<div class=\"row\"><b>").append(esc(n)).append("</b><small>")
+                    .append(l == null ? "" : esc((l.getWorld() == null ? "" : l.getWorld().getName()) + "  " + l.getBlockX() + ", " + l.getBlockY() + ", " + l.getBlockZ()))
+                    .append("</small>").append(chip("回去", "cmd:home+" + n)).append(chip("改成脚下", "here:sethome+" + n))
+                    .append(chip(id.equals(armed.get(p.getUniqueId())) ? "确认删除" : "删除", "confirm|" + id + "|here:delhome+" + n)).append("</div>");
+        }
+        if (names.isEmpty()) s.append("<div class=\"row\"><small>还没有家</small></div>");
+        return s.append("</div></div>").append(END).toString();
     }
 
     private String admin(Player p) {
-        StringBuilder s = new StringBuilder(head("管理")).append(top(p, "admin")).append("<h3>玩家</h3><div class=\"grid\">");
+        StringBuilder s = new StringBuilder(head("管理")).append(top(p, "admin")).append("<div class=\"body\"><h3>玩家（点名字进去调数据）</h3><div class=\"grid\">");
+        int n = 0;
         for (Player o : Bukkit.getOnlinePlayers()) {
+            if (n++ >= 13) break;
             JsonObject c = plugin.cache.get(o.getUniqueId());
             s.append("<div class=\"tile person\" data-event=\"jh\" data-do=\"pick:").append(o.getName()).append("\"><img src=\"head:").append(o.getName())
                     .append("\"><b>").append(esc(o.getName())).append("</b><small>")
-                    .append(c == null ? "" : "Lv." + c.get("level").getAsInt() + " · " + c.get("coins").getAsInt() + " 金币").append("</small></div>");
+                    .append(c == null ? "" : "Lv." + c.get("level").getAsInt() + " · " + c.get("coins").getAsInt()).append("</small></div>");
         }
         s.append(btn("不在线的…", "输入名字", "admdata:", "")).append("</div>");
         s.append("<h3>我自己</h3><div class=\"grid\">");
         s.append(btn("生存", "", "here:gamemode+survival", "")).append(btn("创造", "", "here:gamemode+creative", ""))
                 .append(btn("旁观", "", "here:gamemode+spectator", "")).append(btn("飞行开关", "", "here:fly", ""))
-                .append(btn("回满血", "", "here:heal", ""));
-        s.append("</div><h3>世界</h3><div class=\"grid\">");
+                .append(btn("隐身开关", "", "here:vanish", "")).append(btn("回满血", "", "here:heal", "")).append(btn("查方块记录", "开/关，点方块看谁动过", "here:co+i", ""));
+        s.append("</div><h3>服务器</h3><div class=\"grid\">");
         s.append(btn("白天", "", "here:time+set+day", "")).append(btn("夜晚", "", "here:time+set+night", ""))
                 .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""))
+                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("保存世界", "", "here:save-all", ""))
                 .append(btn("网页管理", "看所有玩家", "web", ""));
-        return s.append("</div>").append(END).toString();
+        return s.append("</div></div>").append(END).toString();
     }
 
     private String player(Player p) {
@@ -480,7 +622,8 @@ final class WebGui implements Listener {
         JsonObject c = plugin.menuGui.viewOf(t);
         int lv = c == null ? 0 : c.get("level").getAsInt();
         int max = Math.max(0, plugin.ranks.size() - 1);
-        StringBuilder s = new StringBuilder(head("管理 " + t)).append(top(p, "player"));
+        String arm = armed.get(p.getUniqueId());
+        StringBuilder s = new StringBuilder(head("管理 " + t)).append(top(p, "player")).append("<div class=\"body\">");
         s.append("<div class=\"target\"><img class=\"face\" src=\"head:").append(t).append("\"><div><b>").append(esc(t)).append("</b><small>");
         if (c != null)
             s.append(String.format("Lv.%d · %.1f 小时 · %d 金币 · 领地券 %d · 全图券 %d", lv, c.get("hours").getAsDouble(), c.get("coins").getAsInt(),
@@ -488,23 +631,24 @@ final class WebGui implements Listener {
         else s.append("还没有数据，改一次就会显示");
         s.append("</small></div><a href=\"admin.html\" class=\"back\">返回</a></div>");
         String b = "adm:" + t + ":";
-        s.append("<h3>等级（降级会收回领地格）</h3><div class=\"grid\">")
-                .append(btn("Lv.0", "", b + "level:0:set", "")).append(btn("降 1 级", "", b + "level:" + Math.max(0, lv - 1) + ":set", ""))
-                .append(btn("升 1 级", "发奖励", b + "level:" + (lv + 1) + ":set:1", "")).append(btn("升 1 级", "不发奖励", b + "level:" + (lv + 1) + ":set", ""))
-                .append(btn("满级", "不发奖励", b + "level:" + max + ":set", "")).append(btn("满级", "发全部奖励", b + "level:" + max + ":set:1", "hi"))
-                .append(btn("自定义…", "填任意数", "admdata:" + t, ""));
-        s.append("</div><h3>金币</h3><div class=\"grid\">")
-                .append(btn("+100", "", b + "coins:100:add", "")).append(btn("+1000", "", b + "coins:1000:add", ""))
-                .append(btn("+10000", "", b + "coins:10000:add", "")).append(btn("−1000", "", b + "coins:-1000:add", ""))
-                .append(btn("清零", "", b + "coins:0:set", ""));
-        s.append("</div><h3>飞行券</h3><div class=\"grid\">")
-                .append(btn("领地 +1", "", b + "fly_claim:1:add", "")).append(btn("领地 +3", "", b + "fly_claim:3:add", "")).append(btn("领地清零", "", b + "fly_claim:0:set", ""))
-                .append(btn("全图 +1", "", b + "fly_global:1:add", "")).append(btn("全图 +3", "", b + "fly_global:3:add", "")).append(btn("全图清零", "", b + "fly_global:0:set", ""));
-        boolean arm = ("reset:" + t).equals(armed.get(p.getUniqueId()));
-        s.append("</div><h3>其他</h3><div class=\"grid\">")
-                .append(btn("传送过去", "", "cmd:tp+" + t, "")).append(btn("拉过来", "", "here:tp+" + t + "+" + p.getName(), ""))
-                .append(btn("看背包", "", "cmd:invsee+" + t, "")).append(btn("看末影箱", "", "cmd:enderchest+" + t, ""))
-                .append(btn("清今日下单", "", b + "orders:0:set", "")).append(btn(arm ? "确认重置" : "重置", arm ? "再点一次" : "全部清零", b + "reset:0:set", "danger"));
+        s.append("<div class=\"line\"><span>等级</span>").append(chip("Lv.0", b + "level:0:set")).append(chip("−1", b + "level:" + Math.max(0, lv - 1) + ":set"))
+                .append(chip("+1 发奖励", b + "level:" + (lv + 1) + ":set:1")).append(chip("+1", b + "level:" + (lv + 1) + ":set"))
+                .append(chip("满级", b + "level:" + max + ":set")).append(chip("满级+全部奖励", b + "level:" + max + ":set:1")).append(chip("自定义…", "admdata:" + t)).append("</div>");
+        s.append("<div class=\"line\"><span>金币</span>").append(chip("+100", b + "coins:100:add")).append(chip("+1000", b + "coins:1000:add"))
+                .append(chip("+10000", b + "coins:10000:add")).append(chip("−1000", b + "coins:-1000:add")).append(chip("清零", b + "coins:0:set")).append("</div>");
+        s.append("<div class=\"line\"><span>飞行券</span>").append(chip("领地 +1", b + "fly_claim:1:add")).append(chip("领地 +3", b + "fly_claim:3:add"))
+                .append(chip("领地清零", b + "fly_claim:0:set")).append(chip("全图 +1", b + "fly_global:1:add")).append(chip("全图 +3", b + "fly_global:3:add"))
+                .append(chip("全图清零", b + "fly_global:0:set")).append("</div>");
+        s.append("<div class=\"line\"><span>位置</span>").append(chip("传送过去", "cmd:tp+" + t)).append(chip("拉过来", "here:tp+" + t + "+" + p.getName()))
+                .append(chip("看背包", "cmd:invsee+" + t)).append(chip("看末影箱", "cmd:enderchest+" + t)).append("</div>");
+        s.append("<div class=\"line\"><span>状态</span>").append(chip("回血", "here:heal+" + t)).append(chip("喂饱", "here:feed+" + t))
+                .append(chip("切生存", "here:gamemode+survival+" + t)).append(chip("切创造", "here:gamemode+creative+" + t))
+                .append(chip("禁言开关", "here:mute+" + t)).append(chip("清今日下单", b + "orders:0:set")).append("</div>");
+        s.append("<div class=\"line\"><span>处罚</span>")
+                .append(chip(("rb-" + t).equals(arm) ? "确认回滚" : "回滚他 1 小时", "confirm|rb-" + t + "|here:co+rollback+u:" + t + "+t:1h+r:30"))
+                .append(chip(("kick-" + t).equals(arm) ? "确认踢出" : "踢出", "confirm|kick-" + t + "|here:kick+" + t))
+                .append(chip(("ban-" + t).equals(arm) ? "确认封禁" : "封禁", "confirm|ban-" + t + "|here:ban+" + t))
+                .append(chip(("reset:" + t).equals(arm) ? "确认重置" : "重置数据", b + "reset:0:set")).append("</div>");
         return s.append("</div>").append(END).toString();
     }
 
@@ -514,9 +658,14 @@ final class WebGui implements Listener {
         List<String> cats = new ArrayList<>(plugin.categories());
         Map<String, String> pages = new LinkedHashMap<>();
         pages.put("menu", menu(p));
-        for (int i = 0; i < cats.size(); i++) pages.put("shop-" + i, shop(p, i, cats));
-        pages.put("levels", levels(p));
-        pages.put("tpa", tpa(p));
+        for (int i = 0; i < cats.size(); i++) {
+            int n = Math.max(1, (plugin.itemsOf(cats.get(i)).size() + SHOP_PER - 1) / SHOP_PER);
+            for (int j = 0; j < n; j++) pages.put("shop-" + i + "-" + j, shop(p, i, j, cats));
+        }
+        for (int i = 0; i < Math.max(1, (plugin.ranks.size() - 1 + LV_PER - 1) / LV_PER); i++) pages.put("levels-" + i, levels(p, i));
+        pages.put("players", players(p));
+        pages.put("claims", claims(p));
+        pages.put("homes", homes(p));
         if (p.hasPermission("jianghu.admin")) {
             pages.put("admin", admin(p));
             pages.put("player", player(p));

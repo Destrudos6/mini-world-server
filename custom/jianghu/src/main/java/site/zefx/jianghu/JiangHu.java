@@ -449,8 +449,16 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (e.getPlayer().isOnline())
                 msg(e.getPlayer(), Component.text("[打开菜单]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/menu"))
-                        .append(Component.text(" 也可以按 G 键或 Esc 菜单里打开，或输入 /menu", NamedTextColor.GRAY)));
+                        .append(Component.text(" 也可以按 Shift+F（蹲下按 F）直接打开", NamedTextColor.GRAY)));
         }, 60L);
+    }
+
+    /** 蹲下 + F（副手键）直接打开菜单 */
+    @EventHandler
+    public void onSwap(org.bukkit.event.player.PlayerSwapHandItemsEvent e) {
+        if (!e.getPlayer().isSneaking()) return;
+        e.setCancelled(true);
+        openMenu(e.getPlayer(), "menu");
     }
 
     @EventHandler
@@ -482,7 +490,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "shop" -> {
-                openMenu(p, "shop-0");
+                openMenu(p, "shop-0-0");
                 return true;
             }
             case "menu" -> {

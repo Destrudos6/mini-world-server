@@ -347,7 +347,7 @@ export class Hub extends DurableObject {
       const key = req.headers.get("x-server-key") || "";
       const saved = this.one("SELECT v FROM meta WHERE k = 'server_key'");
       if (path === "/api/server/register") {
-        if (saved) return json({ error: "已经注册过服务器" }, 403);
+        if (saved) return json({ error: "已经注册过服务器（网页管理页可以「重置服务器密钥」）" }, 403);
         if (key.length < 32) return json({ error: "密钥太短" }, 400);
         this.run("INSERT INTO meta VALUES('server_key', ?)", await sha256(key));
         return json({ ok: true });
@@ -513,6 +513,10 @@ export class Hub extends DurableObject {
     if (path.startsWith("/api/admin")) {
       const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
       if (!me || !(me.admin || (DATA.admins || []).includes((me.name || "").toLowerCase()))) return json({ error: "不是管理员（在游戏里是 OP 才行）" }, 403);
+      if (body.action === "resetkey") { // 服务器重装后密钥变了：清掉旧的，插件会自动重新注册
+        this.run("DELETE FROM meta WHERE k = 'server_key'");
+        return json({ ok: true });
+      }
       return json(this.admin(me.name, body));
     }
     if (path === "/api/history") {

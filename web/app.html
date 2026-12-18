@@ -259,6 +259,7 @@ function drawAdmin() {
     ${line("领地飞行券", "fly_claim", t.fly_claim)}
     ${line("全图飞行券", "fly_global", t.fly_global)}
     <div class="arow"><span class="al"></span><button class="btn sm line" onclick="adm('orders')">清零今日下单次数</button><button class="btn sm line" style="color:var(--bad)" onclick="if(confirm('把 ${esc(t.name)} 的等级、金币、时长、飞行券全部清零？'))adm('reset')">重置这个玩家</button></div>
+    <div class="arow"><span class="al">服务器</span><button class="btn sm line" onclick="resetKey()">重置服务器密钥</button><span class="note">服务器重装、删档后连不上网页时点一下，一分钟内自动重新连上</span></div>
     <p class="note" style="margin-top:14px">往下调等级会收回对应的领地格；已经发出去的金币和物品不收回。每次调整都会记进对方的记录。</p>`;
 }
 function admLv(lv) { $("#v_level").value = Math.max(0, Math.min(CFG.ranks.length - 1, lv)); adm("level", "set"); }
@@ -275,6 +276,11 @@ async function adm(action, mode, ok) {
   const keep = page; await load(); page = keep;
 }
 
+async function resetKey() {
+  if (!confirm("重置服务器密钥？服务器会在一分钟内用新密钥自动重新连上。只在服务器重装、删档后需要。")) return;
+  const r = await api("/api/admin", { action: "resetkey" });
+  toast(r.error || "已重置，等服务器自动重新连上");
+}
 function setPreset(m) { preset = m; render(); }
 function setCat(c) { cat = c; renderPage(); }
 async function startFocus() {

@@ -158,6 +158,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     // ---------- 同步 ----------
+    private long lastRegister = 0;
+
     private void sync() {
         if (!syncing.compareAndSet(false, true)) return;
         List<Map<String, Object>> online = new ArrayList<>();
@@ -171,7 +173,17 @@ public final class JiangHu extends JavaPlugin implements Listener {
             syncing.set(false);
             if (err != null || r == null || r.has("error")) {
                 Bukkit.getScheduler().runTask(this, () -> acks.addAll(sending));
-                if (r != null && r.get("_status").getAsInt() == 403) getLogger().warning("网页拒绝了服务器密钥：" + r.get("error"));
+                if (r != null && r.get("_status").getAsInt() == 403) {
+                    // 网页没有登记密钥（重装过、或管理员在网页上重置了）：自动用现在的密钥重新注册，一分钟最多试一次
+                    long now = System.currentTimeMillis();
+                    if (now - lastRegister > 60000) {
+                        lastRegister = now;
+                        api.post("/api/server/register", Map.of()).thenAccept(x -> {
+                            if (x.has("ok")) getLogger().info("已重新向网页注册服务器");
+                            else getLogger().warning("网页拒绝了服务器密钥：" + r.get("error") + "。如果服务器重装过，请在网页「管理」页点「重置服务器密钥」");
+                        });
+                    }
+                }
                 return;
             }
             Bukkit.getScheduler().runTask(this, () -> handleSync(r));

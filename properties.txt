@@ -1,3 +1,7 @@
 # 每次启动强制写进 server.properties 的项，一行一个 key=value
 # 别写 server-port、server-ip，这些由面板管理
 motd=\u00a7b迷你世界 \u00a77| \u00a7f和朋友一起的生存服
+# 不验证正版（朋友没买正版也能进），靠白名单挡外人：名单在 whitelist.txt
+online-mode=false
+white-list=true
+enforce-whitelist=true

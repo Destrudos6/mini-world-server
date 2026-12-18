@@ -197,6 +197,14 @@ export class Hub extends DurableObject {
   }
   ensurePlayer(uuid, name) {
     const p = this.one("SELECT uuid FROM players WHERE uuid = ?", uuid);
+    // 换了正版/离线模式后同一个名字的 UUID 会变：把旧记录（等级、金币、专注、待发货）搬到新 UUID
+    const old = !p && name ? this.one("SELECT uuid FROM players WHERE lower(name) = lower(?) AND uuid != ?", name, uuid) : null;
+    if (old) {
+      for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending"])
+        this.run(`UPDATE ${t} SET uuid = ? WHERE uuid = ?`, uuid, old.uuid);
+      this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
+      return;
+    }
     if (!p) this.run("INSERT INTO players(uuid,name,created) VALUES(?,?,?)", uuid, name, Date.now());
     else if (name) this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
   }

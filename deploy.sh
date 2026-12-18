@@ -86,6 +86,43 @@ if [ -f "$SRC/patches.txt" ]; then
   done
 fi
 
+# ---------- 3b. 白名单和 OP（不验证正版时，UUID 由名字算出来） ----------
+# whitelist.txt：能进服的游戏 ID；admins.txt：同时给 OP。面板控制台 whitelist add 加的人也会保留
+offline_uuid() {  # 和服务端一样：md5("OfflinePlayer:名字")，再标成第 3 版 UUID
+  h=$(printf 'OfflinePlayer:%s' "$1" | md5sum | cut -c1-32)
+  b6=$(( (0x$(printf '%s' "$h" | cut -c13-14) & 15) | 48 ))
+  b8=$(( (0x$(printf '%s' "$h" | cut -c17-18) & 63) | 128 ))
+  h=$(printf '%s%02x%s%02x%s' "$(printf '%s' "$h" | cut -c1-12)" "$b6" "$(printf '%s' "$h" | cut -c15-16)" "$b8" "$(printf '%s' "$h" | cut -c19-32)")
+  printf '%s-%s-%s-%s-%s' "$(printf '%s' "$h" | cut -c1-8)" "$(printf '%s' "$h" | cut -c9-12)" "$(printf '%s' "$h" | cut -c13-16)" "$(printf '%s' "$h" | cut -c17-20)" "$(printf '%s' "$h" | cut -c21-32)"
+}
+names_of() { [ -f "$1" ] && grep -v '^[[:space:]]*#' "$1" | sed 's/\r//; s/[[:space:]]//g' | grep -v '^$'; }
+merge_list() {  # merge_list 目标json 是否OP 名字...
+  out="$1"; op="$2"; shift 2
+  [ -f "$out" ] || printf '[]' > "$out"
+  # 一行一个条目；控制台加的人原样保留，名单里的人换成按名字算的 UUID（以前正版的 UUID 不再有效）
+  tr -d '\n' < "$out" | sed 's/^[[:space:]]*\[//; s/\][[:space:]]*$//; s/}[[:space:]]*,[[:space:]]*{/}\
+{/g' | grep '{' > "$out.lines" || :
+  for n in "$@"; do
+    u=$(offline_uuid "$n")
+    if grep -i "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$out.lines" | grep -q "$u"; then continue; fi
+    grep -vi "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$out.lines" > "$out.tmp" || :
+    mv "$out.tmp" "$out.lines"
+    if [ "$op" = 1 ]; then echo "{\"uuid\":\"$u\",\"name\":\"$n\",\"level\":4,\"bypassesPlayerLimit\":false}" >> "$out.lines"
+    else echo "{\"uuid\":\"$u\",\"name\":\"$n\"}" >> "$out.lines"; fi
+    echo "[部署] $out 加入 $n"
+  done
+  { printf '['; paste -sd, "$out.lines"; printf ']\n'; } | tr -d '\n' > "$out"; echo >> "$out"
+  rm -f "$out.lines"
+}
+if command -v md5sum >/dev/null 2>&1; then
+  # shellcheck disable=SC2046
+  merge_list whitelist.json 0 $(names_of "$SRC/whitelist.txt") $(names_of "$SRC/admins.txt")
+  # shellcheck disable=SC2046
+  merge_list ops.json 1 $(names_of "$SRC/admins.txt")
+else
+  echo "[部署] 没有 md5sum，跳过白名单（请在控制台用 whitelist add 加人）"
+fi
+
 # ---------- 4. Paper 和插件 ----------
 # 按 plugins.lock 安装；.deploy/installed 记着每个文件装的是哪个地址
 touch "$STATE/installed"

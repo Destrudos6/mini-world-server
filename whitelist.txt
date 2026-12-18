@@ -1,0 +1,3 @@
+# 能进服的游戏 ID，一行一个（admins.txt 里的人会自动加进来）
+# 改完提交，下次重启生效；也可以在面板控制台输入 whitelist add 名字，立刻生效
+Hachimew

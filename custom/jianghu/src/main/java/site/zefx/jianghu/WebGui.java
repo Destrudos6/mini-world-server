@@ -317,6 +317,7 @@ final class WebGui implements Listener {
                     p.sendActionBar(net.kyori.adventure.text.Component.text("传送请求没发出去，原因见聊天栏", net.kyori.adventure.text.format.NamedTextColor.RED));
                 }
             }
+            case "abandon" -> abandon(p, a[1].equals("all"));
             case "msg" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openMsg(p, a[1]), 2L);
@@ -629,6 +630,55 @@ final class WebGui implements Listener {
         }
     }
 
+    /** 脚下的领地（没有返回 null） */
+    private Object claimAt(Player p) {
+        try {
+            Class<?> gp = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
+            Object store = gp.getField("dataStore").get(gp.getField("instance").get(null));
+            for (java.lang.reflect.Method m : store.getClass().getMethods())
+                if (m.getName().equals("getClaimAt") && m.getParameterCount() == 3 && m.getParameterTypes()[0] == org.bukkit.Location.class)
+                    return m.invoke(store, p.getLocation(), true, null);
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private int claimCount(Player p) {
+        try {
+            Object pd = gpData(p);
+            return ((Collection<?>) pd.getClass().getMethod("getClaims").invoke(pd)).size();
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
+    /** 放弃领地：GriefPrevention 的命令有坑（不站在领地里、带子领地、放弃全部要加 confirm），失败理由又只在聊天栏，所以这里先判断好 */
+    private void abandon(Player p, boolean all) {
+        if (all) {
+            int before = claimCount(p);
+            if (before == 0) { say(p, "你还没有领地", false); return; }
+            p.performCommand("abandonallclaims confirm");
+            int after = claimCount(p);
+            if (after == 0) say(p, "已放弃全部 " + before + " 块领地，格子已退回", true);
+            else say(p, "没放弃成功（" + after + " 块还在），看聊天栏的原因", false);
+            return;
+        }
+        Object c = claimAt(p);
+        if (c == null) { say(p, "你脚下不是领地，先走到要放弃的那块领地里", false); return; }
+        boolean top = false;
+        try {
+            Object parent = c.getClass().getField("parent").get(c);
+            if (parent != null) c = parent; // 站在子领地里也放弃整块
+            Object owner = c.getClass().getField("ownerID").get(c);
+            if (!p.getUniqueId().equals(owner)) { say(p, "脚下这块领地不是你的", false); return; }
+            top = !((Collection<?>) c.getClass().getField("children").get(c)).isEmpty() || parent != null;
+        } catch (Throwable ignored) {
+        }
+        p.performCommand(top ? "abandontoplevelclaim" : "abandonclaim");
+        if (claimAt(p) == null) say(p, "已放弃这块领地，格子已退回", true);
+        else say(p, "没放弃成功，看聊天栏的原因", false);
+    }
+
     private String claims(Player p) {
         StringBuilder s = new StringBuilder(head("领地")).append(top(p, "claims")).append("<div class=\"body\">");
         Object pd = gpData(p);
@@ -651,8 +701,8 @@ final class WebGui implements Listener {
                 .append(remain >= 0 ? "还能圈 <b>" + remain + "</b> 格（专注升级会给更多）。" : "").append("</div>");
         s.append("<h3>操作（对你脚下这块领地）</h3><div class=\"grid\">");
         s.append(btn("谁有权限", "信任列表", "cmd:trustlist", "")).append(btn("爆炸开关", "苦力怕/TNT", "here:claimexplosions", ""))
-                .append(btn("放弃这块", "格子会退回", "confirm|ab|here:abandonclaim", ("ab").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
-                .append(btn("放弃全部", "所有领地", "confirm|aball|here:abandonallclaims", ("aball").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
+                .append(btn("放弃这块", "格子会退回", "confirm|ab|abandon:one", ("ab").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
+                .append(btn("放弃全部", "所有领地", "confirm|aball|abandon:all", ("aball").equals(armed.get(p.getUniqueId())) ? "danger" : ""))
                 .append(btn("卡住了", "传送出去", "cmd:trapped", "")).append("<a class=\"tile\" href=\"players.html\"><b>信任玩家</b><small>在「玩家」页</small></a>");
         s.append("</div><h3>我的领地（").append(list.size()).append(" 块）</h3><div class=\"rows\">");
         for (int i = 0; i < Math.min(4, list.size()); i++) {

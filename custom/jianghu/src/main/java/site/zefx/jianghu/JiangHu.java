@@ -606,7 +606,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
             msg(p, "&7已取消");
             return;
         }
-        if (paidGate(p, c[0]) && tpAllowed(p, c[0].split(" ")[0])) p.performCommand(c[0]);
+        String cmd = c[0].trim();
+        if (cmd.equalsIgnoreCase("abandonallclaims")) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
+        if (paidGate(p, cmd) && tpAllowed(p, cmd.split(" ")[0])) p.performCommand(cmd);
     }
 
     // ---------- 等级没到的功能：给出「几级解锁」提示，而不是「没有权限」 ----------

@@ -189,7 +189,8 @@ final class MenuGui implements Listener {
         // 第三排：传送
         set(g, 19, item(Material.LODESTONE, "回城", NamedTextColor.WHITE, "回到出生点"), run(p, "spawn"));
         set(g, 20, item(Material.RED_BED, "回家", NamedTextColor.WHITE, "有多个家会列出来"), run(p, "home"));
-        set(g, 21, item(Material.WHITE_BED, "设为家", NamedTextColor.WHITE, "把脚下设成家"), run(p, "sethome"));
+        set(g, 21, item(Material.WHITE_BED, "设为家", NamedTextColor.WHITE, "把脚下设成家"), e -> confirm(p,
+                plugin.homeNames(p).contains("home") ? "覆盖原来的家？" : "把脚下设成家？", () -> { p.closeInventory(); plugin.run(p, "sethome"); }, () -> open(p)));
         feature(g, 22, p, "essentials.back", Material.ENDER_PEARL, "返回上个位置", "传送或死亡前的位置", "back");
         set(g, 23, item(Material.PLAYER_HEAD, "传送到玩家", NamedTextColor.WHITE, "选一个在线玩家"), e -> openTpa(p));
         set(g, 24, item(Material.LIME_DYE, "接受传送", NamedTextColor.GREEN, "同意别人的传送请求"), run(p, "tpaccept"));

@@ -434,7 +434,88 @@ public final class JiangHu extends JavaPlugin implements Listener {
             e.setCancelled(true);
             return;
         }
+        String why = riskyCommand(e.getPlayer(), cmd);
+        if (why != null) { // 敏感命令：先在聊天栏确认
+            e.setCancelled(true);
+            askConfirm(e.getPlayer(), why, cmd);
+            return;
+        }
         if (!paidGate(e.getPlayer(), cmd) || !tpAllowed(e.getPlayer(), cmd.split(" ")[0])) e.setCancelled(true);
+    }
+
+    // ---------- 敏感操作二次确认（打字命令走聊天确认，菜单按钮各自确认） ----------
+    private final Map<UUID, String[]> pendingConfirm = new HashMap<>();
+
+    List<String> homeNames(Player p) {
+        List<String> out = new ArrayList<>();
+        try {
+            Object ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            Object user = ess.getClass().getMethod("getUser", Player.class).invoke(ess, p);
+            for (Object n : (List<?>) user.getClass().getMethod("getHomes").invoke(user)) out.add(n.toString().toLowerCase(Locale.ROOT));
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    /** 这条命令是否需要确认；需要就返回说明 */
+    String riskyCommand(Player p, String cmd) {
+        String[] a = cmd.trim().split("\\s+");
+        String l = a[0].toLowerCase(Locale.ROOT);
+        if (l.contains(":")) l = l.substring(l.indexOf(':') + 1);
+        String arg = a.length > 1 ? a[1] : "";
+        switch (l) {
+            case "sethome", "esethome", "createhome", "ecreatehome" -> {
+                String n = arg.isEmpty() ? "home" : arg.toLowerCase(Locale.ROOT);
+                return homeNames(p).contains(n) ? "把家「" + n + "」改到脚下（原来的位置会被覆盖）" : "把脚下设成新家「" + n + "」";
+            }
+            case "delhome", "edelhome", "remhome", "rmhome" -> {
+                return "删除家「" + (arg.isEmpty() ? "home" : arg) + "」";
+            }
+            case "abandonclaim", "abandontoplevelclaim" -> {
+                return "放弃脚下这块领地";
+            }
+            case "abandonallclaims" -> {
+                return "放弃你所有的领地";
+            }
+            case "trust", "containertrust", "accesstrust", "permissiontrust" -> {
+                return arg.isEmpty() ? null : "给 " + arg + " 你领地的权限";
+            }
+            case "untrust" -> {
+                return arg.isEmpty() ? null : "取消 " + arg + " 的领地权限";
+            }
+            case "tpahere", "etpahere" -> {
+                return null;
+            }
+            case "pay", "epay", "kill", "suicide", "esuicide", "clear", "ci", "clearinventory", "eci" -> {
+                return "执行 /" + cmd.trim() + "（可能清东西或掉东西）";
+            }
+            default -> {
+                if (p.isOp() && List.of("ban", "kick", "op", "deop", "stop", "restart", "reload", "whitelist", "gamemode", "time", "weather", "co", "lp", "difficulty", "gamerule").contains(l))
+                    return "执行管理命令 /" + cmd.trim();
+                return null;
+            }
+        }
+    }
+
+    void askConfirm(Player p, String what, String cmd) {
+        pendingConfirm.put(p.getUniqueId(), new String[]{cmd, String.valueOf(System.currentTimeMillis() + 30000)});
+        msg(p, Component.text("确认：" + what + "？ ", NamedTextColor.YELLOW)
+                .append(Component.text("[确认]", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(ClickEvent.runCommand("/jh ok")))
+                .append(Component.text("  "))
+                .append(Component.text("[取消]", NamedTextColor.GRAY).clickEvent(ClickEvent.runCommand("/jh no"))));
+    }
+
+    private void doConfirm(Player p, boolean yes) {
+        String[] c = pendingConfirm.remove(p.getUniqueId());
+        if (c == null || Long.parseLong(c[1]) < System.currentTimeMillis()) {
+            msg(p, "&7没有要确认的操作（30 秒内有效）");
+            return;
+        }
+        if (!yes) {
+            msg(p, "&7已取消");
+            return;
+        }
+        if (paidGate(p, c[0]) && tpAllowed(p, c[0].split(" ")[0])) p.performCommand(c[0]);
     }
 
     // ---------- 等级没到的功能：给出「几级解锁」提示，而不是「没有权限」 ----------
@@ -647,6 +728,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "" -> openMenu(p, "menu");
             case "password", "pw", "密码" -> dialogs.openWebPassword(p);
             case "speed", "速度" -> gameplay.cycleFly(p);
+            case "ok" -> doConfirm(p, true);
+            case "no" -> doConfirm(p, false);
             case "bloodmoon", "血月" -> {
                 if (!p.hasPermission("jianghu.admin")) {
                     msg(p, "&c只有管理员能用");

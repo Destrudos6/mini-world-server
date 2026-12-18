@@ -84,6 +84,7 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS pw_pending(token TEXT PRIMARY KEY, uuid TEXT, pw TEXT, expires INTEGER);
       CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);`);
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN mob INTEGER DEFAULT 0"); } catch (e) {}
+    try { this.sql.exec("ALTER TABLE daily ADD COLUMN boss INTEGER DEFAULT 0"); } catch (e) {}
     for (const c of ["admin INTEGER DEFAULT 0", "claim_given INTEGER DEFAULT 0", "pw TEXT DEFAULT ''"]) {
       try { this.sql.exec("ALTER TABLE players ADD COLUMN " + c); } catch (e) {}
     }
@@ -419,13 +420,15 @@ export class Hub extends DurableObject {
         if (!p) return json({ error: "没有这个玩家" }, 404);
         const d = day();
         this.run("INSERT OR IGNORE INTO daily(uuid, day) VALUES(?, ?)", uuid, d);
-        const got = this.one("SELECT mob FROM daily WHERE uuid = ? AND day = ?", uuid, d)?.mob || 0;
-        const granted = Math.max(0, Math.min(amount, MOB_DAILY_CAP - got));
+        const row = this.one("SELECT mob, boss FROM daily WHERE uuid = ? AND day = ?", uuid, d) || {};
+        const got = row.mob || 0;
+        const boss = body.kind === "boss";
+        const granted = boss ? Math.max(0, Math.min(amount, 100 - (row.boss || 0))) : Math.max(0, Math.min(amount, MOB_DAILY_CAP - got));
         if (granted > 0) {
-          this.run("UPDATE daily SET mob = mob + ? WHERE uuid = ? AND day = ?", granted, uuid, d);
-          this.coins(uuid, granted, "打怪");
+          this.run(`UPDATE daily SET ${boss ? "boss" : "mob"} = ${boss ? "boss" : "mob"} + ? WHERE uuid = ? AND day = ?`, granted, uuid, d);
+          this.coins(uuid, granted, boss ? "击败 Boss" : "打怪");
         }
-        return json({ ok: true, granted, today: got + granted, cap: MOB_DAILY_CAP, coins: p.coins + granted });
+        return json({ ok: true, granted, today: boss ? got : got + granted, cap: MOB_DAILY_CAP, coins: p.coins + granted });
       }
       if (path === "/api/server/charge") {
         // 游戏里用修理、吃饱、回血等功能扣金币
@@ -522,7 +525,7 @@ export class Hub extends DurableObject {
   }
 }
 
-const MOB_DAILY_CAP = 300; // 每天打怪最多拿多少金币（专注才是主要来源）
+const MOB_DAILY_CAP = 20; // 每天打怪最多拿多少金币（专注 1 小时 = 24，打怪只是零花；Boss 不算在内）
 const MAP_ORIGIN = "http://play.simpfun.cn:14318";
 
 export default {

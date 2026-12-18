@@ -179,22 +179,25 @@ class Gameplay implements Listener {
     }
 
     // ---------- 打怪掉金币（刷怪笼的怪不给，每天有上限，网页那边记账） ----------
-    private static final Map<EntityType, Integer> MOB_COINS = new HashMap<>();
+    // 每只怪「平均」给多少金币（小数按概率）。参考：专注 1 小时 = 24 金币，打怪只是零花
+    private static final Map<EntityType, Double> MOB_COINS = new HashMap<>();
+    private static final java.util.Set<EntityType> BOSSES = java.util.Set.of(EntityType.ELDER_GUARDIAN, EntityType.WARDEN, EntityType.WITHER, EntityType.ENDER_DRAGON);
 
     static {
         for (EntityType t : new EntityType[]{EntityType.ZOMBIE, EntityType.SKELETON, EntityType.SPIDER, EntityType.CREEPER, EntityType.DROWNED,
-                EntityType.HUSK, EntityType.STRAY, EntityType.ZOMBIE_VILLAGER, EntityType.CAVE_SPIDER, EntityType.PHANTOM, EntityType.SILVERFISH, EntityType.ENDERMITE})
-            MOB_COINS.put(t, 2);
+                EntityType.HUSK, EntityType.STRAY, EntityType.ZOMBIE_VILLAGER, EntityType.CAVE_SPIDER, EntityType.PHANTOM, EntityType.SLIME,
+                EntityType.MAGMA_CUBE, EntityType.ZOMBIFIED_PIGLIN, EntityType.PIGLIN, EntityType.BOGGED})
+            MOB_COINS.put(t, 0.2);
         for (EntityType t : new EntityType[]{EntityType.ENDERMAN, EntityType.WITCH, EntityType.BLAZE, EntityType.GHAST, EntityType.PILLAGER,
-                EntityType.VINDICATOR, EntityType.GUARDIAN, EntityType.HOGLIN, EntityType.PIGLIN_BRUTE, EntityType.SHULKER, EntityType.BREEZE, EntityType.BOGGED})
-            MOB_COINS.put(t, 4);
-        MOB_COINS.put(EntityType.WITHER_SKELETON, 6);
-        MOB_COINS.put(EntityType.EVOKER, 10);
-        MOB_COINS.put(EntityType.RAVAGER, 15);
-        MOB_COINS.put(EntityType.ELDER_GUARDIAN, 40);
-        MOB_COINS.put(EntityType.WARDEN, 80);
-        MOB_COINS.put(EntityType.WITHER, 150);
-        MOB_COINS.put(EntityType.ENDER_DRAGON, 300);
+                EntityType.VINDICATOR, EntityType.GUARDIAN, EntityType.HOGLIN, EntityType.PIGLIN_BRUTE, EntityType.SHULKER, EntityType.BREEZE})
+            MOB_COINS.put(t, 0.5);
+        MOB_COINS.put(EntityType.WITHER_SKELETON, 1.0);
+        MOB_COINS.put(EntityType.EVOKER, 2.0);
+        MOB_COINS.put(EntityType.RAVAGER, 2.0);
+        MOB_COINS.put(EntityType.ELDER_GUARDIAN, 10.0);
+        MOB_COINS.put(EntityType.WARDEN, 20.0);
+        MOB_COINS.put(EntityType.WITHER, 30.0);
+        MOB_COINS.put(EntityType.ENDER_DRAGON, 50.0);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -202,11 +205,16 @@ class Gameplay implements Listener {
         LivingEntity m = e.getEntity();
         Player k = m.getKiller();
         if (k == null || !(m instanceof Enemy) || m.fromMobSpawner()) return;
-        int base = MOB_COINS.getOrDefault(m.getType(), 1);
-        if (m instanceof org.bukkit.entity.Slime s && s.getSize() <= 1) base = 1;
+        double avg = MOB_COINS.getOrDefault(m.getType(), 0.1);
+        if (m instanceof org.bukkit.entity.Slime s && s.getSize() <= 1) avg = 0.05;
         boolean blood = m.getPersistentDataContainer().has(bloodKey) || bloodMoon;
-        int coins = blood ? base * 2 : base;
-        pendingCoins.merge(k.getUniqueId(), coins, Integer::sum);
+        if (blood) avg *= 2;
+        int coins = (int) Math.floor(avg) + (rnd.nextDouble() < avg - Math.floor(avg) ? 1 : 0);
+        if (coins <= 0) return;
+        if (BOSSES.contains(m.getType())) { // Boss 不占每日上限，直接发
+            plugin.api.post("/api/server/earn", Map.of("uuid", k.getUniqueId().toString(), "amount", coins, "kind", "boss"));
+            Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
+        } else pendingCoins.merge(k.getUniqueId(), coins, Integer::sum);
         k.sendActionBar(Component.text("+" + coins + " 金币" + (blood ? "（血月翻倍）" : ""), NamedTextColor.GOLD));
         k.playSound(k.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.3f, 1.6f);
     }

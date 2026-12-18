@@ -322,7 +322,10 @@ final class WebGui implements Listener {
             int price = plugin.utilityPrice(p, kind);
             return price > 0 ? "花 " + price + " 金币" : null;
         }
-        if (act.startsWith("cmd:sethome") || act.startsWith("here:sethome")) return "把家设在脚下";
+        if (act.startsWith("cmd:sethome") || act.startsWith("here:sethome")) {
+            String n = act.contains("+") ? act.substring(act.indexOf('+') + 1).toLowerCase(java.util.Locale.ROOT) : "home";
+            return plugin.homeNames(p).contains(n) ? "把家「" + n + "」改到脚下，原位置会被覆盖" : "把脚下设成新家「" + n + "」";
+        }
         return null;
     }
 

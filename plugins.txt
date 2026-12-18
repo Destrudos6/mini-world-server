@@ -42,6 +42,23 @@ hangar:MCGUI
 auraskills
 chestsort
 farmprotect
+# 怪物有概率掉头颅（收藏、装饰）
+lib-5555ff
+mob-heads
+# 吹山羊角把自己的马叫到身边
+call-your-horse
+# 末影人不再搬走方块
+no-enderman-grief
+# 盔甲架放下就带手臂
+armor-stand-arms
+# 点一下村民就能把他抱走（搬家、建交易所）
+clickvillagers
+# 末影珍珠能在水面弹跳
+skippy-pearls
+# 捡了东西的怪也会正常消失，减少卡顿
+lmd
+# 船能爬上一格台阶，冰道更顺
+better-boat-movement
 
 custom:jianghu
 

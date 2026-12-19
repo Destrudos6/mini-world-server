@@ -1,0 +1,348 @@
+# 02 玩法设计全集
+
+每一项写清：规则 → 配置在哪 → 代码在哪。数值以代码/配置为准；本页数值抄自 2026-12-19 的代码。
+「config」指服务器上的 `plugins/JiangHu/config.yml`（默认值在仓库 `custom/jianghu/src/main/resources/config.yml`，新加的项开服时会自动补进服务器的文件，**已存在的项不会被仓库默认值覆盖**——要改线上数值，改服务器上的文件或在代码里改默认值并让用户删掉那一项）。
+
+---
+
+## 1. 专注与等级（40 级）
+
+### 规则
+
+- 玩家只能在网页 https://mc.zefx.site 开番茄（5–120 分钟），游戏里只显示进度条（BossBar「专注中 · 还剩 mm:ss」）。用户认为游戏里开专注不合理，已删掉，**不要再加回来**。
+- 累计专注小时数达到门槛就升级。共 41 档（Lv0–Lv40），10 个大境界 × 4 个小境界 + Lv0「初入江湖」，最高 985 小时（呼应「985」，用户为 2027 考研自律）。
+- 每升一级：送 `等级 × 20` 金币 + `ranks.txt` 奖励说明里能识别的奖励（见下表）；全服广播、标题、音效、烟花。
+- 等级权限通过 LuckPerms 分组实现：`default`（Lv0）、`lv01`…`lv40`，每组继承前一组（晋升线 `jianghu`）。前缀 `&色[小境界名] ` 显示在聊天、Tab、头顶。
+- 名称：用户嫌「江湖专注」怪，界面上统一叫「专注」「专注等级」；但 `ranks.txt` 里的境界名（初入江湖、略知一二……金榜题名）**保留**，内部代码和 LuckPerms 晋升线仍叫 jianghu。
+
+### ranks.txt 奖励说明里会被自动识别的写法（`scripts/gen_ranks.py` 的 `parse_reward`）
+
+| 写法 | 效果 |
+|---|---|
+| `领地 +N` | GriefPrevention 奖励领地格 +N（`adjustbonusclaimblocks`），降级时收回 |
+| `领地飞行券×N`、`全图飞行券×N` | 网页账户加券 |
+| `商店 N 折` | 商店折扣（取已达到的最高一档） |
+| `每日限购 +N`、`每日限购翻倍` | 每天可下单次数（基础 20 次） |
+| `新手礼包` | 石剑、石镐、石斧、石锹、面包×16、火把×32 |
+| `专属纪念品` | 不死图腾、附魔金苹果×2、烟花火箭×64 |
+
+其他文字（如「/back、+1 家」）只是说明，实际效果靠同一行的**权限**列。
+
+### 等级表（`ranks.txt` → `ranks.json`）
+
+Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/tpaccept/tpdeny/tpacancel/msg/reply/mail/mail.send/list/help/rules/motd/balance/balancetop/pay/afk/ignore/seen/near/depth/getpos`、`chestsort.use`；并显式禁止 `axgraves.allowgraves`、`GSit.*`、`simplebackpack.use`（这些在插件里默认是给所有人的，所以要先禁掉，到等级再开）。
+
+| Lv | 大境界 · 小境界 | 累计专注（小时） | LuckPerms 组 | 本级新增权限 | 奖励说明（ranks.txt 原文） |
+|---|---|---|---|---|---|
+| 0 | 初入江湖 · 初入江湖 | 0 | default | （Lv0 基础权限，见 ranks.txt 第 0 行） | 1 个家、/tpa、/spawn |
+| 1 | 略知一二 · 初开书卷 | 3 | lv01 | — | 新手礼包 |
+| 2 | 略知一二 · 识文断字 | 6 | lv02 | GSit.Sit, GSit.SitClick, GSit.Lay, GSit.Crawl, GSit.PlayerSit | 坐下 /sit、躺下 /lay |
+| 3 | 略知一二 · 粗通文墨 | 10 | lv03 | essentials.sethome.multiple.home2, axgraves.allowgraves | +1 家、死亡墓碑 |
+| 4 | 略知一二 · 略知一二 | 15 | lv04 | essentials.back, essentials.back.ondeath, essentials.sethome.multiple.home3 | /back、+1 家 |
+| 5 | 初学乍练 · 闻鸡起舞 | 21 | lv05 | — | 领地 +200 |
+| 6 | 初学乍练 · 挑灯夜读 | 28 | lv06 | — | 领地飞行券×1 |
+| 7 | 初学乍练 · 勤学苦练 | 36 | lv07 | simplebackpack.use | 随身背包 9 格（/bp） |
+| 8 | 初学乍练 · 初学乍练 | 45 | lv08 | essentials.workbench | 随身工作台 /wb、领地 +300 |
+| 9 | 初窥门径 · 叩门问道 | 55 | lv09 | — | 每日限购 +5 |
+| 10 | 初窥门径 · 拾级而上 | 66 | lv10 | magnetic.ability.use | 掉落自动入包 |
+| 11 | 初窥门径 · 渐入佳境 | 78 | lv11 | essentials.sethome.multiple.home4 | +1 家 |
+| 12 | 初窥门径 · 初窥门径 | 90 | lv12 | timber.capitate | 一斧砍树、领地 +500 |
+| 13 | 略有小成 · 学有所得 | 105 | lv13 | — | 领地飞行券×3 |
+| 14 | 略有小成 · 小试牛刀 | 120 | lv14 | simplebackpack.size.18 | 背包 18 格 |
+| 15 | 略有小成 · 崭露头角 | 135 | lv15 | essentials.nick, essentials.nick.color | 名字变色 /nick |
+| 16 | 略有小成 · 略有小成 | 150 | lv16 | veinminer.use, essentials.enderchest | 连锁挖矿、随身末影箱 /ec、商店 9 折 |
+| 17 | 登堂入室 · 穿堂过院 | 170 | lv17 | essentials.sethome.multiple.home5 | +1 家 |
+| 18 | 登堂入室 · 升堂入室 | 190 | lv18 | jianghu.tpcd.75 | 传送冷却 -25% |
+| 19 | 登堂入室 · 渐悟其要 | 210 | lv19 | simplebackpack.size.27 | 背包 27 格 |
+| 20 | 登堂入室 · 登堂入室 | 230 | lv20 | jianghu.tpcd.50 | 传送冷却减半、领地 +1500 |
+| 21 | 炉火纯青 · 百炼成钢 | 255 | lv21 | essentials.anvil | 随身铁砧 /anvil |
+| 22 | 炉火纯青 · 千锤百炼 | 280 | lv22 | — | 每日限购 +10 |
+| 23 | 炉火纯青 · 火候渐足 | 305 | lv23 | — | 全图飞行券×1 |
+| 24 | 炉火纯青 · 炉火纯青 | 330 | lv24 | essentials.keepxp, essentials.feed | 死亡不掉经验、/feed |
+| 25 | 融会贯通 · 触类旁通 | 360 | lv25 | simplebackpack.size.36 | 背包 36 格 |
+| 26 | 融会贯通 · 举一反三 | 390 | lv26 | essentials.sethome.multiple.home7 | +2 家 |
+| 27 | 融会贯通 · 贯通百家 | 420 | lv27 | jianghu.trail.basic | 粒子尾迹 |
+| 28 | 融会贯通 · 融会贯通 | 450 | lv28 | essentials.repair | /repair 修手上装备、商店 8 折 |
+| 29 | 登峰造极 · 一览众山 | 485 | lv29 | — | 领地 +2000 |
+| 30 | 登峰造极 · 凌云直上 | 520 | lv30 | simplebackpack.size.45 | 背包 45 格 |
+| 31 | 登峰造极 · 独步当世 | 555 | lv31 | — | 全图飞行券×3 |
+| 32 | 登峰造极 · 登峰造极 | 590 | lv32 | simplebackpack.size.54, essentials.keepinv | 背包 54 格、死亡不掉物品 |
+| 33 | 返璞归真 · 大巧若拙 | 630 | lv33 | — | 每日限购翻倍 |
+| 34 | 返璞归真 · 大道至简 | 670 | lv34 | jianghu.title | 自定义称号 |
+| 35 | 返璞归真 · 万法归一 | 710 | lv35 | jianghu.trail.advanced | 高级粒子 |
+| 36 | 返璞归真 · 返璞归真 | 750 | lv36 | essentials.heal | /heal、商店 7 折 |
+| 37 | 金榜题名 · 蟾宫在望 | 805 | lv37 | — | 领地 +3000 |
+| 38 | 金榜题名 · 鱼跃龙门 | 865 | lv38 | — | 全图飞行券×5 |
+| 39 | 金榜题名 · 金榜有名 | 925 | lv39 | — | 专属纪念品 |
+| 40 | 金榜题名 · 金榜题名 | 985 | lv40 | jianghu.fly.claim | 永久领地飞行、金色头衔 |
+
+### 相关代码/配置
+
+- `ranks.txt`（改它）→ Actions 跑 `scripts/gen_ranks.py` → `ranks.json` + `server/plugins/LuckPerms/yaml-storage/`。
+- 网页：`web/worker.js` 的 `levelFor`、`checkLevel`、`moveLevel`、`perks`。
+- 插件：`JiangHu.handleEvent("levelup")`；`JiangHu.heal()`（删档重装后进服自动补回分组和领地格，PDC 标记 `jianghu:claim_synced`）；`MenuGui.unlockLevel(perm)`（从 ranks 里找某权限在第几级解锁）；`JiangHu.unlocked()`（未解锁命令提示「Lv.X 解锁，还差 N 小时」）。
+- 家数量：`patches.txt` 把 Essentials `sethome-multiple` 改成 `default: 1`、`home2..home5`、`home7`，配合等级权限 `essentials.sethome.multiple.homeN`。
+- 背包容量：`patches.txt` 把 SimpleBackpack 默认 9 格，`simplebackpack.size.18/27/36/45/54` 分档。
+
+---
+
+## 2. 金币
+
+| 来源 / 去处 | 数值 | 位置 |
+|---|---|---|
+| 专注 | 0.4 金币/分钟（25 分钟 = 10）；当天第一个番茄 ×2；连续 3/7/30 天 ×1.1/1.2/1.3 | `worker.js` `COIN_PER_MIN`、`focusFinish` |
+| 升级 | 等级 × 20 | `gen_ranks.py` `parse_reward` |
+| 打怪 | 普通怪平均 0.2/只（末影人、女巫等 0.5，凋零骷髅 1，唤魔者/劫掠兽 2），小数按概率；血月 ×2、黑月 ×4、死月 ×10；刷怪笼的怪不给；**每天上限 20** | `Gameplay.MOB_COINS`、`onDeath`、`flushCoins`；`worker.js` `MOB_DAILY_CAP` |
+| 原版 Boss | 远古守卫者 10、监守者 20、凋零 30、末影龙 50；不占普通上限，另有每日上限 100 | 同上，`kind: boss` |
+| 月相印记 | 三枚集齐兑换 3000 金币 + 称号「月相猎人」 | config `moon-mark-coins` |
+| 修理 / 吃饱 / 回血 | 修理每 100 点耐久损耗 3 金币（最少 5）；吃饱 5；回血 10；**满级（Lv40）和 OP 免费**；Essentials 的回血冷却已改为 0 | config `costs.*`；`JiangHu.paidGate/utilityPrice` |
+
+参考换算（设计基准）：专注 1 小时 = 24 金币 ≈ 两组半原木。打怪只是零花，不能替代专注。
+
+---
+
+## 3. 商店
+
+- 价格表 `shop.txt`：`分类|物品ID|每份数量|价格|最低等级|显示名`。
+  - 标记行 `# ---- 以下由 scripts/gen_shop.py 自动生成 ... ----` 以上是手写区（特权券、常用建材矿物食物），以下由 `scripts/gen_shop.py` 按合成配方从原材料价推算（约 1470 件，含 126 本附魔书，ID 写作 `book:<附魔>:<等级>`）。
+  - 不卖：龙蛋、龙头、鞘翅、下界合金、不死图腾、信标、下界之星、潜影盒、三叉戟、重锤等 Boss/稀有战利品和创造专用方块；附魔书不卖诅咒；经验修补定价 150。
+  - 特权券：`ticket:fly_claim`（领地飞行 1 小时，30 金币，Lv5 起）、`ticket:fly_global`（全图飞行 1 小时，80 金币，Lv13 起）。
+- 规则（`worker.js` `buy`）：一次 1–64 份；等级不够提示「需要 Lv.X」；每天下单次数 = 20 + 等级奖励（Lv9 +5、Lv22 +10，Lv33 翻倍）；折扣 Lv16 9 折、Lv28 8 折、Lv36 7 折（单价四舍五入、最低 1）。
+- 发货：网页和游戏下单都走 `give` 事件；背包放不下就「先帮你存着」，空出位置后几秒内补发；玩家不在线的等上线再发。
+- 界面：
+  - MCGUI 商店（`WebGui.shop`）：点商品选中 → 底部购买栏选份数（−/+、1/8/16/64）→ 购买；每页 16 件；有搜索（对话框输入）。
+  - 箱子商店（`ShopGui`，没装资源包时）：第一排分类、中间四排商品、最后一排翻页和余额。
+  - 网页商店：有搜索框。
+- 图标：`scripts/build_assets.py` 从客户端 jar 渲染，存 `icons` 分支，网页 `/icons/<id>.png` 代理；MCGUI 菜单里的图标由插件从网页拉到 `plugins/MCGUI/pages/jh/icons/`。
+
+---
+
+## 4. 飞行券与飞行
+
+| 种类 | 来源 | 效果 |
+|---|---|---|
+| 领地飞行券 | Lv6 ×1、Lv13 ×3；商店 30 金币 | 1 小时权限 `jianghu.fly.claim`（LuckPerms 临时权限，可叠加时长）；**只在自己的领地里**能飞，离开领地 3 秒后落地并给 20 秒缓降 |
+| 全图飞行券 | Lv23 ×1、Lv31 ×3、Lv38 ×5；商店 80 金币；死月道具「飞行券包」给 3 张 | 1 小时 `essentials.fly`，输入 `/fly` 起飞，到期自动落地+缓降 |
+| 永久领地飞行 | Lv40 | 永久 `jianghu.fly.claim` |
+
+- 用券：网页、菜单「专注」栏、或 `/jh fly 领地|全图`。
+- 飞行速度：Lv0 1 倍，每 10 级 +0.5 倍，满级 3 倍；菜单「飞行速度」按钮在 1 倍和上限之间轮换（PDC `jianghu:fly_speed`）。OP 不受控制（自己用 /speed）。
+- 代码：`JiangHu.flyGuard()`（每 0.5 秒检查）、`inOwnClaim()`（反射调 GriefPrevention）、`Gameplay.cycleFly/applyFly`。
+- 历史：曾用 ClaimFly 插件，它会拦掉全图飞行，已停用，改为自己实现。
+
+---
+
+## 5. 领地（GriefPrevention）
+
+- 金铲右键两个对角圈地，木棍查看。领地格随等级奖励增加（Lv5 +200、Lv8 +300、Lv12 +500、Lv20 +1500、Lv29 +2000、Lv37 +3000）。
+- 菜单「领地」页：查看脚下领地、信任/取消信任玩家、放弃领地（插件先判断是否站在领地里、是否是自己的、带子领地用 `abandontoplevelclaim`、放弃全部补 `confirm`，结果直接提示）、领地爆炸开关、「卡住了」传送出去。
+- 爆炸：`patches.txt` 关掉了 `BlockSurfaceCreeperExplosions` 和 `BlockSurfaceOtherExplosions`——**领地外**地表的苦力怕/TNT 爆炸像原版一样破坏方块；领地内仍受领地「爆炸开关」控制。
+- 所有会改方块的自定义道具和功能都先发一个模拟的 `BlockBreakEvent`/`BlockPlaceEvent` 给领地插件判断（`MoonItems.canBreak/canPlace`），伤害实体先模拟 `EntityDamageByEntityEvent`（`MoonItems.mayHurt`）。**新功能必须沿用这个做法。**
+
+---
+
+## 6. 月相（血月 / 黑月 / 死月）
+
+只在主世界（`Bukkit.getWorlds().get(0)`）。入夜（时间 13000）时掷一次；连续两晚不会都是特殊月相。
+
+| | 概率（config） | 效果 | 其他 |
+|---|---|---|---|
+| 平时 | — | 服务器难度困难；所有生物（敌对和友好，除玩家/盔甲架/Boss）血量 ×1.5（`mob-health-hostile`/`mob-health-friendly`）；自然生成的敌对怪攻击 ×1.15 | |
+| 血月 | `blood-moon-chance` 0.14（约一周一次） | 怪 血×2、攻×1.5、速×1.2；25% 成群 | 打怪金币 ×2；不能睡觉；红色 BossBar |
+| 黑月 | `black-moon-chance` 0.04（约 25 晚一次） | 体型×1.5、血×3、攻×2、速×1.25、击退抗性 0.6；40% 成群 | 金币 ×4；不能睡觉 |
+| 死月 | `death-moon-chance` 0.015（约两个月一次） | 体型×2、血×10、攻×3、速×1.3、追踪距离×2、击退抗性 1、抗性 III、防火；30% 成群；**会拆挡路的方块**（不拆带数据的方块如箱子熔炉告示牌、黑曜石、基岩等） | 金币 ×10；天亮时死月怪化烟消失、拆掉的方块复原；不能睡觉 |
+
+- 刷怪笼、刷怪蛋、命令、试炼刷怪笼生成的怪不加成；原版 Boss 不加成。月相开始时已经在外面的怪也一起加强。
+- 管理员可在菜单「管理 → 月相」开始/结束任一月相，或 `/jh bloodmoon|blackmoon|deathmoon`（需管理模式）。
+- 一人睡觉即可跳过夜晚（游戏规则 `playersSleepingPercentage=1`），月相夜除外。
+- 代码：`Gameplay.tick/startMoon/endMoon/empower/deathTick/cleanupDeath/hpBoost`；PDC `jianghu:blood`（字节：1/2/3 = 被哪个月相加强过）、`jianghu:hp_boost`（已乘过血量）。
+
+---
+
+## 7. 月相道具（共 62 个道具定义）
+
+- 掉落：月相之夜，被玩家击杀的（被该月相加强过的或当前月相下的）主世界敌对怪，按击杀者计算概率：血月 `moon-item-chance-blood` 0.02、黑月 0.03、死月 0.05，再乘专注等级掉宝加成（Lv40 ×1.6）。从对应池子随机一件。血月只告诉本人，黑月/死月全服广播。
+- 暮色世界的怪：1% 掉一件血月池道具、1% 掉首领信物（见第 10 节）。
+- 月相凋零：必掉高一级池子的道具（见第 8 节）。
+- 商店不卖。管理员在「管理 → 月相 → 月相道具 / 暮色 → 暮色道具」点一下给自己，或 `/jh give <玩家> <道具id> [数量]`。
+- 每件道具 = 原版物品 + PDC `jianghu:jh_item = <id>` + 名字/说明 + `custom_model_data` 字符串 `jianghu:<id>`（外观用，见 docs/05、docs/04）。部分道具是 `PAPER` 加 `item_model` 指向一个原版物品（如 `lodestone`），这样不可放置、不会被误用。死月及以上的道具有附魔光效。
+- 数值和冷却都在 config（`ore-finder-*`、`grow-powder-radius`、`wind-sword-*`、`quake-*`、`soul-scythe-*` …，见 docs/03 配置表）。
+- 所有道具效果都在 `MoonPowers`；首领奖励的属性和法杖在 `TwilightBoss.decorate/onUse`。
+
+> 注：早期设计稿和提交说明写的是「50 件月相道具」，代码里实际是 **52 件月相之夜道具**（血月 16、黑月 24、死月 12，含三枚印记）+ 3 把死月凋零武器 + 3 个首领信物 + 4 件首领奖励 = 62 个定义；其中 61 件换了外观（死月头颅保持原版）。
+
+| id | 名字 | 来源池 | 原版物品 | 每次掉几个 | 效果（游戏内说明原文） | 外观覆盖的原版物品定义 | 外观来源（`gen_item_looks.py` LOOKS） |
+|---|---|---|---|---|---|---|---|
+| `thunder_arrow` | 雷击箭 | 血月 | ARROW | 6 | 射中的地方落雷，不用等雷雨 | `arrow` | ("draw", "arrow_thunder") |
+| `blast_arrow` | 爆裂箭 | 血月 | ARROW | 6 | 射中处小范围爆炸，只伤怪，不炸方块 | `arrow` | ("draw", "arrow_blast") |
+| `frost_arrow` | 寒霜箭 | 血月 | ARROW | 6 | 射中的生物 3 秒动不了 | `arrow` | ("draw", "arrow_frost") |
+| `blood_potion` | 血瓶 | 血月 | POTION | 1 | 喝下立刻回满血 | `potion` | ("tf", "fiery_blood") |
+| `blood_magnet` | 血月磁石 | 血月 | PAPER → item_model lodestone | 1 | 主世界夜里右键，直接开启血月（用后消失） | `lodestone` | ("tf", "ore_magnet") |
+| `homing_arrow` | 追踪箭 | 血月 | ARROW | 6 | 飞行中自动拐向 20 格内最近的怪 | `arrow` | ("draw", "arrow_homing") |
+| `hook_arrow` | 钩索箭 | 血月 | ARROW | 6 | 插在方块上把你拉过去，落地不摔伤 | `arrow` | ("draw", "arrow_hook") |
+| `tp_arrow` | 传送箭 | 血月 | ARROW | 6 | 落在哪里就把你传到哪里，不伤人 | `arrow` | ("draw", "arrow_tp") |
+| `light_arrow` | 光箭 | 血月 | ARROW | 8 | 落地处插一支火把 | `arrow` | ("draw", "arrow_light") |
+| `pierce_arrow` | 穿透箭 | 血月 | ARROW | 8 | 一箭穿过 4 个敌人 | `arrow` | ("draw", "arrow_pierce") |
+| `ore_finder` | 洞穴探测器 | 血月 | PAPER → item_model recovery_compass | 1 | 右键让周围 16 格的矿石发光 10 秒（只有你看得到） / 冷却 30 秒 | `recovery_compass` | ("tf", "ore_meter") |
+| `grow_powder` | 催熟粉 | 血月 | BONE_MEAL | 8 | 右键地面，半径 4 格内的庄稼和树苗直接长成 | `bone_meal` | ("tf", "transformation_powder") |
+| `morph_potion` | 变身药水 | 血月 | POTION | 1 | 喝下后 1 分钟变成一只随机动物 / 受伤或出手就变回来 | `potion` | ("tf_flask", (150, 70, 210)) |
+| `firework_bow` | 烟花弹弓 | 血月 | BOW | 1 | 射出彩色烟花，不伤人 | `bow` | ("tf_bow", "ice_bow") |
+| `horn` | 全服喇叭 | 血月 | PAPER → item_model goat_horn | 1 | 右键输入一句话，全服大字公告（用后消失） | `goat_horn` | ("tf", "crumble_horn") |
+| `blood_mark` | 血月印记 | 血月 | PAPER → item_model red_dye | 1 | 集齐血、黑、死三枚印记后右键，换称号「月相猎人」和 3000 金币 | `red_dye` | ("draw", "mark_blood") |
+| `thunder_bow` | 引雷弓 | 黑月 | BOW | 1 | 射出的箭命中处落雷 | `bow` | ("tf_bow", "ender_bow") |
+| `multi_bow` | 连射弓 | 黑月 | BOW | 1 | 一次射三支箭，只花一支 | `bow` | ("tf_bow", "triple_bow") |
+| `vampire_sword` | 吸血剑 | 黑月 | NETHERITE_SWORD | 1 | 造成伤害的 15% 回到自己身上 | `netherite_sword` | ("tf_tint", ["glass_sword_solid", "glass_sword_clear"], 0.98, 3.0, 0.85) |
+| `tree_axe` | 连锁斧 | 黑月 | DIAMOND_AXE | 1 | 砍一块原木整棵树倒下（蹲下砍不触发） | `diamond_axe` | ("tf", "steeleaf_axe") |
+| `area_pick` | 范围镐 | 黑月 | DIAMOND_PICKAXE | 1 | 一次挖 3×3，蹲下只挖一格 | `diamond_pickaxe` | ("tf", "mazebreaker_pickaxe") |
+| `home_compass` | 归家罗盘 | 黑月 | COMPASS | 1 | 右键站着别动 3 秒，回到床边（没床回出生点） / 冷却 10 分钟 | `compass` | ("tf", "moon_dial") |
+| `storm_trident` | 风暴三叉戟 | 黑月 | TRIDENT | 1 | 投出命中必落雷；蹲下右键向前冲刺（冷却 3 秒） | `trident` | ("draw", "trident") |
+| `boomerang_axe` | 回旋斧 | 黑月 | IRON_AXE | 1 | 右键扔出去，砍中路上的怪再飞回手里 | `iron_axe` | ("tf", "knightmetal_axe") |
+| `slow_sword` | 减速剑 | 黑月 | DIAMOND_SWORD | 1 | 打中的生物缓慢、跳不高 3 秒 | `diamond_sword` | ("tf_layers", ["ice_sword_solid", "ice_sword_clear"]) |
+| `wind_sword` | 风刃剑 | 黑月 | DIAMOND_SWORD | 1 | 右键向前发一道剑气，8 格内的怪受伤 / 冷却 4 秒 | `diamond_sword` | ("tf", "steeleaf_sword") |
+| `thorns_chest` | 反伤胸甲 | 黑月 | DIAMOND_CHESTPLATE | 1 | 被近战打中时 30% 伤害还给对方 | `diamond_chestplate` | ("tf", "knightmetal_chestplate") |
+| `feather_boots` | 羽落靴 | 黑月 | DIAMOND_BOOTS | 1 | 穿上后不会摔伤 | `diamond_boots` | ("tf_layers", ["arctic_boots", "arctic_boots_overlay"]) |
+| `water_helmet` | 水息头盔 | 黑月 | TURTLE_HELMET | 1 | 在水下能呼吸、看得清 | `turtle_helmet` | ("tf", "yeti_helmet") |
+| `jump_legs` | 浮空护腿 | 黑月 | DIAMOND_LEGGINGS | 1 | 空中再按一次空格，二段跳 | `diamond_leggings` | ("tf", "steeleaf_leggings") |
+| `smelt_pick` | 熔炉镐 | 黑月 | DIAMOND_PICKAXE | 1 | 挖矿直接掉锭，沙子变玻璃 | `diamond_pickaxe` | ("tf", "fiery_pickaxe") |
+| `wide_hoe` | 广域锄头 | 黑月 | DIAMOND_HOE | 1 | 一次耕 5×5，顺手用背包里的种子种上 | `diamond_hoe` | ("tf", "steeleaf_hoe") |
+| `carry_glove` | 搬运手套 | 黑月 | LEATHER | 1 | 蹲下右键箱子或木桶，连东西整个收走 / 再右键地面放下 | `leather` | ("draw", "glove") |
+| `pet_ball` | 抓宠球 | 黑月 | HEART_OF_THE_SEA | 1 | 右键动物或村民收进球里，再右键地面放出来 | `heart_of_the_sea` | ("tf", "ice_bomb") |
+| `pocket_bench` | 便携工作台 | 黑月 | PAPER → item_model crafting_table | 1 | 右键工作台，蹲下右键铁砧，拿在副手右键附魔台 | `crafting_table` | ("tf_block", "uncrafting_table_top") |
+| `xp_bottle` | 经验瓶 | 黑月 | PAPER → item_model experience_bottle | 1 | 右键存入全部经验，再右键全部取出 | `experience_bottle` | ("tf_flask", (120, 230, 60)) |
+| `death_compass` | 返死点罗盘 | 黑月 | RECOVERY_COMPASS | 1 | 右键传送到上次死亡的地方（用后消失） | `recovery_compass` | ("tf", "pocket_watch") |
+| `fast_saddle` | 快马鞍 | 黑月 | SADDLE | 1 | 装在马上：跑得快 60%，跳得高 40% | `saddle` | ("draw", "saddle") |
+| `rein` | 骑怪缰绳 | 黑月 | PAPER → item_model lead | 1 | 右键大部分生物就能骑上去，蹲下下来 | `lead` | ("tf", "red_thread") |
+| `black_mark` | 黑月印记 | 黑月 | PAPER → item_model purple_dye | 1 | 集齐血、黑、死三枚印记后右键，换称号「月相猎人」和 3000 金币 | `purple_dye` | ("draw", "mark_black") |
+| `totem_charm` | 不死护符 | 死月 | PAPER → item_model totem_of_undying | 1 | 放在背包里，死亡时不掉东西不掉经验（用掉一个） | `totem_of_undying` | ("tf", "charm_of_keeping_3") |
+| `shadow_cloak` | 月影斗篷 | 死月 | ELYTRA | 1 | 穿着时夜里看得清、走得快，怪离远了就不追你 | `elytra` | ("draw", "cloak") |
+| `fly_pack` | 飞行券包 | 死月 | PAPER → item_model phantom_membrane | 1 | 右键得到 3 张全图飞行券 | `phantom_membrane` | ("tf", "raven_feather") |
+| `unbreak_badge` | 不碎徽章 | 死月 | PAPER → item_model nether_star | 1 | 在铁砧上和工具、武器或盔甲合在一起，让它永不损坏 | `nether_star` | ("tf_layers", ["lich_shield_fill", "lich_shield_frame"]) |
+| `death_skull` | 死月头颅 | 死月 | WITHER_SKELETON_SKULL | 1 | 死月之夜的战利品，可以摆放 | `wither_skeleton_skull` | None |
+| `execute_sword` | 处决剑 | 死月 | NETHERITE_SWORD | 1 | 血量低于 20% 的怪一剑斩杀（Boss 除外） | `netherite_sword` | ("tf", "ironwood_sword") |
+| `quake_mace` | 震地锤 | 死月 | MACE | 1 | 拿着从 3 格以上跳下，砸伤 5 格内的怪并击飞 / 自己不受这次摔伤 | `mace` | ("tf", "block_and_chain") |
+| `soul_scythe` | 吸魂镰刀 | 死月 | NETHERITE_HOE | 1 | 每杀一只怪伤害 +0.05，最多 +10 | `netherite_hoe` | ("tf_tint", ["ironwood_hoe"], 0.5, 1.2, 1.1) |
+| `thor_hammer` | 雷神锤 | 死月 | PAPER → item_model mace | 1 | 右键对准 40 格内的方块或生物落雷 / 冷却 5 秒 | `mace` | ("tf", "fortification_scepter") |
+| `ghost_coat` | 幽灵外套 | 死月 | NETHERITE_CHESTPLATE | 1 | 受到致命伤害时免死，留 4 颗心并隐身加速 / 冷却 10 分钟 | `netherite_chestplate` | ("tf", "phantom_chestplate") |
+| `team_beacon` | 队友信标 | 死月 | PAPER → item_model beacon | 1 | 右键请所有在线玩家传送到你身边（对方同意才传） / 冷却 5 分钟 | `beacon` | ("tf", "lamp_of_cinders") |
+| `death_mark` | 死月印记 | 死月 | PAPER → item_model black_dye | 1 | 集齐血、黑、死三枚印记后右键，换称号「月相猎人」和 3000 金币 | `black_dye` | ("draw", "mark_death") |
+| `eclipse_blade` | 月蚀之刃 | 死月凋零武器 | NETHERITE_SWORD | 1 | 斩杀血量低于 20% 的怪 · 吸血 20% / 右键发剑气（冷却 3 秒） / 死月凋零的遗物 | `netherite_sword` | ("tf_tint", ["knightmetal_sword"], 0.76, 1.6, 0.8) |
+| `heaven_bow` | 天罚之弓 | 死月凋零武器 | BOW | 1 | 箭会追踪、命中落雷、穿透 4 个敌人 / 死月凋零的遗物 | `bow` | ("tf_bow", "seeker_bow") |
+| `wither_staff` | 凋零之杖 | 死月凋零武器 | BLAZE_ROD | 1 | 右键发射凋零头颅，只伤怪（冷却 1 秒） / 死月凋零的遗物 | `blaze_rod` | ("tf", "lifedrain_scepter") |
+| `naga_token` | 娜迦信物 | 暮色信物 | PAPER → item_model turtle_scute | 1 | 在暮色世界里右键，召唤首领「娜迦」 / 召唤后有冷却 | `turtle_scute` | ("tf", "naga_trophy") |
+| `lich_token` | 巫妖信物 | 暮色信物 | PAPER → item_model skeleton_skull | 1 | 在暮色世界里右键，召唤首领「巫妖」 / 召唤后有冷却 | `skeleton_skull` | ("tf", "lich_trophy") |
+| `hydra_token` | 九头蛇信物 | 暮色信物 | PAPER → item_model fire_charge | 1 | 在暮色世界里右键，召唤首领「九头蛇」 / 召唤后有冷却 | `fire_charge` | ("tf", "hydra_trophy") |
+| `naga_scale` | 娜迦鳞甲 | 暮色首领奖励 | DIAMOND_CHESTPLATE | 1 | 护甲 9、韧性 3、击退抗性 +30% / 娜迦的遗物 | `diamond_chestplate` | ("tf", "naga_chestplate") |
+| `lich_staff` | 巫妖法杖 | 暮色首领奖励 | STICK → item_model blaze_rod | 1 | 右键发火球，只伤怪、不点火（冷却 2 秒） / 巫妖的遗物 | `blaze_rod` | ("tf", "twilight_scepter") |
+| `lich_crown` | 巫妖王冠 | 暮色首领奖励 | GOLDEN_HELMET | 1 | 护甲 4、生命 +2 颗心、不会损坏 / 巫妖的遗物 | `golden_helmet` | ("draw", "crown") |
+| `hydra_fang` | 九头蛇之牙 | 暮色首领奖励 | NETHERITE_SWORD | 1 | 攻击 11、火焰附加 II / 九头蛇的遗物 | `netherite_sword` | ("tf", "fiery_sword") |
+
+外观来源写法：`("tf", 名)` 暮色森林原图；`tf_layers` 多层叠成一张；`tf_tint` 换色；`tf_flask` 药瓶染色；`tf_bow` 弓（含拉弓三帧）；`tf_block` 暮色森林方块图；`("draw", 函数)` 本仓库自绘（CC0）；`None` 保持原版。
+
+印记：血、黑、死三枚印记都在背包时，右键任一枚 → 消耗三枚，得 3000 金币和称号「月相猎人」（经网页 `/api/server/grant`）。
+
+---
+
+## 8. 月相凋零
+
+- 来源：①月相之夜玩家在主世界搭凋零，自动变成当晚月相的凋零；②月相开始后 1–3 分钟随机掷一次自然刷出：血月 `moon-wither-chance-blood` 0.15、黑月 0.35、死月 0.6，在随机一名主世界生存玩家 40–60 格外、不在领地里、不在水上的地表出现，全服广播方位和坐标；③管理员召唤（前方 15 格）。
+- 强度（config `moon-wither.<blood|black|death>`）：血 ×3/×6/×20（基础 300 血），攻 ×1.5/×2/×3，体型 1/1.5/4；死月凋零还有抗性 II。名字和 Boss 血条：血月凋零（红）、黑月凋零（紫）、死月凋零（白）。
+- **血量倍数是通过「受到的伤害 ÷ 倍数」实现的**，因为原版生命上限是 1024，直接改血会被截断（凋零 300×20 = 6000）。
+- 爆炸在领地内不破坏方块。天亮不消失；64 格内 20 分钟（`moon-wither-idle-minutes`）没玩家就消散。
+- 掉落（原版下界之星照掉）：血月凋零 2 件黑月池；黑月凋零 2 件死月池；死月凋零 1 件死月凋零武器（月蚀之刃/天罚之弓/凋零之杖）+ 1 件死月池。归属：造成伤害最多的在线玩家，否则最后一击。
+- 外观：**没有换模型**（原版凋零没有开放授权的模型可用，要从头画，见 docs/09）。
+- 代码：`MoonWither`；PDC `jianghu:moon_wither`（1/2/3）、`jianghu:moon_wither_seen`。
+
+---
+
+## 9. 专注等级属性加成
+
+按网页专注等级给角色加属性（AttributeModifier，键 `jianghu:lv_health/lv_attack/lv_armor/lv_mining/lv_speed`）。创造/旁观模式不加。
+
+| config `level-bonus.*` | 默认 | Lv40 时 |
+|---|---|---|
+| `health-per-5-levels` | 2（每 5 级 +1 颗心） | +16 生命 = 8 颗心 |
+| `attack-percent-per-level` | 1 | +40% 攻击 |
+| `armor-per-10-levels` | 1 | +4 护甲 |
+| `mining-percent-per-level` | 1 | +40% 挖掘速度 |
+| `speed-percent-per-level` | 0.25 | +10% 移速 |
+| `drop-per-level` | 0.015 | 月相/暮色掉落 ×1.6 |
+| `enabled` | true | 关掉就全部取消 |
+
+代码：`LevelBonus`（进服、重生、换模式、每次同步都会刷新）。
+
+---
+
+## 10. 暮色世界（仿「暮色森林」模组，不是模组）
+
+- **世界**：独立世界 `world_twilight`（文件在 `world/dimensions/minecraft/world_twilight`，本地测试服观察所得），开服自动创建/加载。群系只有黑森林（主）、沼泽、蘑菇岛、原始松木针叶林、河流（`Twilight.Biomes`）。永远黄昏（`twilight.dusk-time` 12600）、永远晴天、床睡不着、怪不会被太阳晒。若和主世界共用时钟，就只给玩家显示黄昏（`setPlayerTime`），不改主世界时间。
+- **建门**（主世界）：挖 2×2 水源；四周一圈 12 格种花，至少 `portal-min-flowers`（8）朵，其余可以是草/蕨（`portal-allow-grass`）；往水里扔一颗钻石 → 落雷特效 → 4 格水变成末地传送门方块。暮色那头自动找平地生成回程门和一圈花。两头的连接存在 `plugins/JiangHu/twilight-portals.yml`。门不怕活塞、水流、爆炸、怪物；只有管理员（管理模式 + 创造）能拆。花不够会提示还差几朵；别人领地里要有建造权限。原版末地传送被拦截。
+- **进入条件**：全服解锁制——任意在线玩家达到 `twilight.min-level`（Lv20「登堂入室」，230 小时）后，所有人永久可进（记录在 `twilight-state.yml`，全服广播）。未解锁时走进门会被弹开并提示差多少；`/home`、`/tpa` 等方式也进不去。管理模式下不受限。`twilight.enabled: false` 时只有管理员能进（菜单可开关）。
+- **怪物**：敌对怪 血×1.5、攻×1.5（`mob-health`、`mob-attack`，在全服 1.5 倍血量之上再乘）；原版掉落和经验 ×1.5（`loot-multiplier`，刷怪笼的不算）；1% 掉血月道具（`moon-item-chance`），1% 掉三种首领信物之一（`token-chance`），都乘等级掉宝加成。月相不影响暮色世界。
+- **首领**（`TwilightBoss.TYPES`，用信物在暮色世界里右键，在前方 8 格召唤；同一人冷却 `summon-cooldown` 600 秒；48 格内 `boss-idle-minutes` 20 分钟没人就消失）：
+
+| id | 名字 | 原版实体 | 血 / 攻 / 体型（config `twilight.bosses.*`） | 技能 | 奖励（随机一件） |
+|---|---|---|---|---|---|
+| naga | 娜迦 | 蠹虫 | 300 / 8 / 5 | 猛扑（落地近身咬+缠住减速）、召唤小蛇 | 娜迦鳞甲（护甲 9、韧性 3、击退抗性 +30%） |
+| lich | 巫妖 | 骷髅（拿弓戴金盔） | 400 / 7 / 2.5 | 三连火球、召唤亡灵（亡灵在身边时减伤）、闪现 | 巫妖法杖（右键火球，只伤怪不点火，冷却 2 秒，伤害 7）或巫妖王冠（护甲 4、+2 颗心、不会损坏） |
+| hydra | 九头蛇 | 劫掠兽 | 600 / 12 / 1.6 | 前方扇形 9 格喷火、周围 6 格震地击飞 | 九头蛇之牙（攻击 11、火焰附加 II） |
+
+  血量低于一半时技能冷却 ×0.6（狂暴）。血量上限 1024（原版），体型上限 16。另掉 3–5 颗钻石和 300 经验；奖励归输出最多的人；小兵不掉东西。首领 PDC `jianghu:tw_boss = naga|lich|hydra`，`jianghu:hp_boost = 1.0`（不再乘全服血量倍数）。
+- **模型**：装了服务器资源包的玩家看到暮色森林风格的 BetterModel 模型（娜迦：大头 + 5 节身体蛇行；巫妖：金冠披风、施法/挥手动画、手里没有法杖；九头蛇：3 个头轮流扑咬，头固定不各自追人）；没装包的人看到放大的原版生物。见 docs/04、docs/05。
+- **菜单**：玩家菜单「常用 → 暮色世界」是说明页（没有直接传送，靠建门）；管理菜单「暮色」页：开关、管理员直达/回主世界、召唤三个首领、暮色道具。命令 `/jh 暮色`（说明）、`/jh twilight toggle|tp|back|summon <id>`（管理模式）。
+- 代码：`Twilight`（世界、门、进出、怪物、掉落）、`TwilightBoss`（首领、技能、奖励）、`TwilightModels`（模型）。
+
+---
+
+## 11. 管理模式
+
+- `admins.txt` 里的人（目前是用户本人）**平时是普通玩家**：不是 OP，特权、暮色门槛全按专注等级。用户原话：「我要自己玩呀，给那么多特权我还玩什么？」
+- 开启：菜单「专注」那一排最后一格「管理模式：关」→ 点两次确认（或 `/jh adminmode` 后聊天里点确认）→ 成为 OP，菜单出现「管理」栏，全服广播「XX 开启了管理模式」。
+- 关闭（菜单再点一下、退出游戏、服务器重启、或控制台 `deop`）：撤 OP、切回生存、关掉不是等级/券给的飞行（加缓降）、清掉管理期间新增或变强的药水效果、关掉 Essentials 隐身和无敌；全服广播。
+- 控制台 `op` 了 admins.txt 里的人 = 当作开了管理模式；`deop` = 关掉。**插件不会自动把 OP 加回来**（用户明确要求 deop 后不能被加回）。开服时撤掉 admins.txt 里所有人的 OP。
+- 不在 admins.txt 里、被控制台手动 op 的人：OP 就是管理员（照旧）。LuckPerms 单独给的 `jianghu.admin` 只对不在 admins.txt 里的人有效。
+- 网页管理员：admins.txt 里的人**一直**是网页管理员（和游戏里的管理模式无关）；另外当前是 OP 的人也是。
+- 管理菜单 6 个标签：常用（生存/创造/旁观/飞行/隐身/回满血/吃饱/白天/晴天/查方块记录 `co i`/网页管理）、玩家（在线和不在线玩家 → 单个玩家页：传送、改数据、踢出、封禁、回滚、禁言等）、世界（白天/夜晚/晴天/下雨/清附近掉落物）、月相（三种月相、三种凋零、月相道具）、暮色、系统（保存世界、网页管理）。箱子界面同样 6 页。
+- 代码：`AdminMode`（`active(p)` = 现在能不能用管理特权；`listed(name)` = 是否在 admins.txt）、`WhitelistFix.admins()` 读 `.deploy/src/admins.txt`。
+
+---
+
+## 12. 白名单与离线模式
+
+- `properties.txt`：`online-mode=false`（朋友没买正版也能进）、`white-list=true`、`enforce-whitelist=true`。用户说「有白名单就可以了」，**不要加登录插件**。
+- 离线模式下玩家 UUID = `UUID.nameUUIDFromBytes("OfflinePlayer:" + 名字)`（名字区分大小写）。
+- 加人：把游戏 ID 写进 `whitelist.txt`（一行一个），推送、重启；`deploy.sh` 按名字算离线 UUID 合并进 `whitelist.json`。也可在面板控制台 `whitelist add 名字`：原版会按正版 UUID 记录导致进不来，`WhitelistFix` 会在几秒内（命令后 1/3/10 秒，以及每分钟）把它改成离线 UUID 并重载白名单。
+- 切换离线模式后，背包/家/领地/Essentials 余额等按旧（正版）UUID 存的数据会「丢」（其实是另一个 UUID 的数据）；网页数据和等级分组会按名字自动迁移/补回。
+
+---
+
+## 13. 皮肤
+
+离线模式下服务器不去正版那边拿皮肤，所以加了 SkinsRestorer：进服时按名字拉正版皮肤（没买正版的名字显示默认皮肤）。它的更新检查在国内会超时，日志警告可忽略。
+
+---
+
+## 14. 菜单与界面
+
+- 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
+- 有资源包且 MCGUI 可用 → MCGUI 网页式界面（鼠标点，像网页，`WebGui`，页面：菜单、商店、领地、家、玩家、等级、暮色说明，管理模式下多出管理各页）。没装资源包 → 箱子界面（`MenuGui`、`ShopGui`）。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）用原版对话框（`ShopDialogs`）。
+- MCGUI 页面**不能往下滚**（只支持整页滚动），所以长列表一律分页、管理页分标签。
+- 确认：MCGUI 里可能误操作的按钮「再点一次确认」（`WebGui.sensitive`）；箱子菜单弹确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
+
+---
+
+## 15. 传送
+
+- 传送类命令（config `teleport-commands`：home、homes、tpa、tpahere、tpaccept、back、spawn、warp、tp）基础冷却 20 秒（`teleport-cooldown`）；Lv18 ×0.75、Lv20 ×0.5；OP 无冷却；接受别人的请求（tpaccept）不算冷却。
+- 收到传送请求时：对方屏幕弹标题 + 提示音 + 聊天里可点 [接受][拒绝]，开着菜单时菜单里也提示（`JiangHu.hookTpa/notifyTpa`，反射挂 Essentials 的 `TPARequestEvent`）。
+- 发送失败时会关菜单让玩家看到 Essentials 的原因。
+
+## 16. 重生
+
+EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到世界出生点。插件在 `PlayerRespawnEvent` LOWEST 记下床/重生锚位置，HIGHEST 再改回去（`Gameplay.onRespawnEarly/onRespawnLate`）。
+
+## 17. 其他小玩法
+
+- 右键成熟作物（小麦、胡萝卜、马铃薯、甜菜、下界疣）：收割并自动补种（蹲下时不触发，手拿骨粉不触发，先过领地检查）。`Gameplay.onHarvest`。
+- 粒子尾迹：Lv27 基础（开心村民粒子）、Lv35 高级（樱花+附魔）；`/jh trail` 或菜单开关（PDC `jianghu:trail`）。
+- 称号：Lv34 解锁，最多 8 个字，只留文字/数字/空格/_-·（防注入），显示在名字后（LuckPerms 后缀优先级 50）。
+- 第三方玩法插件（见 `plugins.txt`）：VeinMiner 连锁挖矿（Lv16，`veinminer.use`）、Timber 一斧砍树（Lv12，`timber.capitate`）、AxGraves 墓碑（Lv3）、GSit 坐/躺/爬（Lv2）、magnetic 自动入包（Lv10，玩家死亡掉落不吸，留给墓碑）、SimpleBackpack 随身背包（Lv7 起）、AuraSkills 技能等级（中文）、ChestSort 整理箱子、FarmProtect 耕地不被踩、mob-heads 怪物掉头、call-your-horse 吹羊角叫马、no-enderman-grief 末影人不搬方块、armor-stand-arms 盔甲架带手臂、clickvillagers 抱走村民、skippy-pearls 末影珍珠水面弹跳、lmd 捡了东西的怪也会消失、better-boat-movement 船爬台阶、CoreProtect 方块记录回滚、TAB/PlaceholderAPI/EssentialsXChat 显示前缀。

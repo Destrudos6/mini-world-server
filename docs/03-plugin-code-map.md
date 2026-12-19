@@ -1,0 +1,188 @@
+# 03 自写插件 JiangHu 代码地图
+
+- 路径：`custom/jianghu/`，Gradle Kotlin DSL，`compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")`，Java 25（`options.release = 25`），产物固定叫 `jianghu.jar`。
+- `plugin.yml`：`name: JiangHu`、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]`。
+- 命令：`/web`、`/menu`（别名 `菜单`、`cd`）、`/jh`、`/shop`（别名 `商店`）。
+- 权限：`jianghu.use`（默认所有人）、`jianghu.admin`（默认 OP）、`jianghu.tpcd.75`、`jianghu.tpcd.50`、`jianghu.trail.basic`、`jianghu.trail.advanced`、`jianghu.fly.claim`、`jianghu.title`（都默认 false，由等级分组给）。
+- 资源：`config.yml`、`fonts/NotoSansSC-400.ttf`、`NotoSansSC-700.ttf`（MCGUI 中文字体）、`gui/jh.css`（MCGUI 页面样式）、`pack/`（道具外观，`files.txt` 是清单，`credits.txt` 是署名）。
+- **对其他插件一律用反射**（GriefPrevention、Essentials、MCGUI、BetterModel），不加编译依赖；对方没装或接口变了就降级（打一行警告，不报错退出）。改这些地方时保持这个风格。
+
+## 1. 类一览
+
+| 类 | 职责 | 关键方法 |
+|---|---|---|
+| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒 | `onEnable`、`sync`、`handleSync`、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`jh()`（/jh 子命令） |
+| `Api` | 和网页通信（`java.net.http`），请求头 `x-server-key`、UA `JiangHu-Bridge/1.0`；返回 JSON 加 `_status` | `post`、`get`、`base`、`key` |
+| `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`flushCoins`、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
+| `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
+| `MoonItems` | 道具表 `DEFS`、生成道具、外观标记、掉落、印记兑换、领地/伤害预检工具、冷却工具、`/jh give` | `create`、`look`、`refreshLook(s)`、`id`、`is`、`give`、`consume`、`takeOne`、`cooldown`/`ready`、`canBreak`/`canPlace`/`mayHurt`/`hurt`、`inAnyClaim`、`randomFrom(pool)`、`onKill`、`redeemMarks`、`grant` |
+| `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`shutdown` |
+| `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
+| `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
+| `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
+| `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
+| `LookPack` | 资源包：合成（MCGUI 包 + BetterModel 包 + 道具外观）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
+| `WebGui` | MCGUI 网页式界面：每个玩家写一套 HTML，处理点击（`data-do`），二次确认，处理 MCGUI 改模式的坑 | `tryCreate`、`setup`、`open`、`close`、`isOpen`、`usable`、`handle`、`sensitive`、`selfState`、`rememberFlight`/`restoreFlight`/`forgetFlight`、`writeAll`、各页面生成方法 `menu/shop/levels/players/claims/homes/twilightPage/admin*/moonItems`、`abandon`、`buy` |
+| `MenuGui` | 箱子界面菜单（主菜单、等级、传送、管理 6 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openLevels`、`openTpa`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
+| `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
+| `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |
+| `AdminMode` | 管理模式（见 docs/02 第 11 节） | `active(p)`、`listed(name)`、`enable`、`disable`、`toggle`、`cleanup`、`tick`（每秒跟随 OP 状态）、`revokeAll`（开服） |
+| `WhitelistFix` | 离线模式下修正白名单/OP 的 UUID；读 admins.txt | `admins()`、`offline(name)`、`fixOps`（每分钟）、`check`（改 whitelist.json 并 reload）、`deopAll`、`onConsole`/`onPlayerCmd` |
+
+### 启动顺序（`JiangHu.onEnable`）
+
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、读网页配置（30 分钟）。
+
+### 模块之间的引用
+
+所有模块都持有 `JiangHu plugin`，通过 `plugin.cache`（在线玩家的网页数据）、`plugin.ranks`、`plugin.shop`、`plugin.api`、`plugin.gameplay.moon()`、`plugin.twilight.is(world)`、`plugin.levelBonus.dropMultiplier(p)`、`plugin.lookPack.has(p)`、`plugin.webGui`（可能为 null）等互相访问。`plugin.cache` 的字段：`coins, level, hours, today, streak, fly_claim, fly_global, running（结束时间戳）, running_total, next{name,hours}, discount, limit, orders, claim_given`。
+
+## 2. 事件监听汇总
+
+| 类 | 监听的事件 |
+|---|---|
+| JiangHu | `PlayerCommandPreprocessEvent`(LOW)、`PlayerJoinEvent`、`PlayerSwapHandItemsEvent`（蹲下按 F 开菜单）、`PlayerQuitEvent`；反射注册 Essentials `TPARequestEvent`(MONITOR) |
+| Gameplay | `PlayerJoinEvent`、`CreatureSpawnEvent`（月相加成；LOW 血量倍数）、`EntitiesLoadEvent`、`PlayerRespawnEvent`(LOWEST/HIGHEST)、`PlayerBedEnterEvent`、`EntityDeathEvent`(MONITOR 打怪金币)、`PlayerInteractEvent`（收割） |
+| LevelBonus | `PlayerJoinEvent`、`PlayerRespawnEvent`、`PlayerGameModeChangeEvent` |
+| MoonItems | `PlayerJoinEvent`/`InventoryOpenEvent`/`EntityPickupItemEvent`（补外观标记）、`EntityDeathEvent`(HIGH 掉道具) |
+| MoonPowers | 见上表；另有雷电只伤该伤的（`EntityDamageByEntityEvent` LOW、`EntityCombustByEntityEvent`、`BlockIgniteEvent`、`EntityTransformEvent`）、`ExplosionPrimeEvent`（凋零之杖头颅不炸方块）、`PlayerChangedWorldEvent` |
+| MoonWither | `CreatureSpawnEvent`(BUILD_WITHER)、`EntitiesLoadEvent`、`EntityDamageEvent`、`EntityDamageByEntityEvent`、`EntityExplodeEvent`、`EntityChangeBlockEvent`、`EntityDeathEvent` |
+| Twilight | `PlayerChangedWorldEvent`、`PlayerJoinEvent`、`PlayerTeleportEvent`、`PlayerDropItemEvent`（扔钻石）、`EntityInsideBlockEvent`、`PlayerMoveEvent`、`PlayerPortalEvent`/`EntityPortalEvent`/`EntityPortalEnterEvent`（拦原版末地传送）、门保护（`BlockBreakEvent`、活塞、`BlockFromToEvent`、两种爆炸、`EntityChangeBlockEvent`）、`CreatureSpawnEvent`、`EntityCombustEvent`、`EntityDeathEvent`、`PlayerBedEnterEvent` |
+| TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent` |
+| LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
+| WebGui | 反射注册 MCGUI `ai.resourcepack.ui.event.PageClickEvent`（只处理页面路径以 `jh/` 开头的） |
+| MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
+| AdminMode | `PlayerJoinEvent`(LOWEST)、`PlayerQuitEvent`(MONITOR) |
+| WhitelistFix | `ServerCommandEvent`、`PlayerCommandPreprocessEvent`(MONITOR) |
+
+**约定**：插件自己发出的「模拟事件」（领地预检）期间 `MoonItems.checking = true`，自己的监听器看到它要直接 return（见 `MoonWither.onHurt` 等）。新写的伤害/方块监听器也要加这个判断。
+
+## 3. PDC 键（命名空间都是 `jianghu:`）
+
+| 键 | 挂在 | 类型 | 含义 |
+|---|---|---|---|
+| `jh_item` | 物品 | STRING | 道具 id（判断是不是我们的道具，**唯一依据**） |
+| `jh_uses` | 物品 | INTEGER | 剩余次数（洞穴探测器） |
+| `jh_xp` | 物品 | INTEGER | 经验瓶存的经验 |
+| `jh_glove_items` / `jh_glove_block` | 物品 | BYTE_ARRAY / — | 搬运手套里的箱子内容和方块 |
+| `jh_ball` / `jh_ball_name` | 物品 | — | 抓宠球里的生物数据和名字 |
+| `jh_souls` | 物品 | INTEGER | 吸魂镰刀击杀数 |
+| `jh_ghost_cd` | — | — | 定义了但代码里没用到（各道具冷却都存在内存 Map 里，重启清零） |
+| `fast_saddle_speed` / `fast_saddle_jump` | 属性修饰器键 | — | 快马鞍给马加的属性 |
+| `slow_sword`、`frost` | 属性修饰器键 | — | 减速剑、寒霜箭的减速 |
+| `jh_proj` | 投射物 | STRING | 这支箭/投射物带哪些效果（逗号分隔的标签，如 `nodmg`、`staff`） |
+| `morph` | 实体 | BYTE | 变身药水生成的替身 |
+| `blood` | 实体 | BYTE | 被哪个月相加强过（1 血、2 黑、3 死） |
+| `hp_boost` | 实体 | DOUBLE | 已乘过全服血量倍数（首领写 1.0 表示不乘） |
+| `moon_wither` / `moon_wither_seen` | 凋零 | INTEGER / LONG | 月相凋零种类、最后有人靠近的时间 |
+| `tw_mob` | 实体 | BYTE | 暮色世界的怪已强化 |
+| `tw_minion` | 实体 | — | 首领召唤的小兵 |
+| `tw_boss` | 实体 | STRING | 首领种类 `naga`/`lich`/`hydra`（BetterModel 也按它套模型） |
+| `tw_boss_of` | 实体 | — | 小兵属于哪个首领 |
+| `tw_boss_seen` | 首领 | LONG | 最后有人靠近的时间 |
+| `tw_fire` | 投射物 | STRING | 巫妖法杖火球（`staff`）等 |
+| `tw_naga_armor`、`tw_lich_hp`、`tw_hydra_dmg` 等 | 属性修饰器键 | — | 首领奖励的属性 |
+| `lv_health/lv_attack/lv_armor/lv_mining/lv_speed` | 玩家属性修饰器键 | — | 等级加成 |
+| `fly_speed` | 玩家 | DOUBLE | 选的飞行速度倍数 |
+| `trail` | 玩家 | BYTE | 粒子尾迹开关 |
+| `claim_synced` | 玩家 | INTEGER | 已补发的升级领地格（删档重装后补发用） |
+
+**外观标记不是 PDC**：是物品组件 `minecraft:custom_model_data` 的 `strings` 列表，值为 `["jianghu:<道具id>"]`（`MoonItems.look`）。资源包按它选择模型。
+
+## 4. config.yml 全部配置项
+
+（仓库默认值：`custom/jianghu/src/main/resources/config.yml`；线上：服务器 `plugins/JiangHu/config.yml`。）
+
+| 键 | 默认 | 含义 |
+|---|---|---|
+| `api` | `https://mc.zefx.site` | 网页地址 |
+| `key` | 空 | 服务器密钥，首次启动自动生成。**绝不进仓库** |
+| `sync-seconds` | 5 | 同步间隔（最少 2） |
+| `teleport-cooldown` | 20 | 传送基础冷却（秒） |
+| `teleport-commands` | home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp | 受冷却的命令 |
+| `costs.repair-per-100` / `repair-min` / `feed` / `heal` | 3 / 5 / 5 / 10 | 收费功能价格 |
+| `blood-moon-chance` / `black-moon-chance` / `death-moon-chance` | 0.14 / 0.04 / 0.015 | 每晚月相概率 |
+| `mob-health-hostile` / `mob-health-friendly` | 1.5 / 1.5 | 全生物血量倍数 |
+| `moon-item-chance-blood/black/death` | 0.02 / 0.03 / 0.05 | 月相道具掉率 |
+| `moon-mark-coins` | 3000 | 三枚印记兑换金币 |
+| `lightning-fire` | false | 道具召来的雷是否点火 |
+| `ore-finder-cooldown` | 30 | 洞穴探测器冷却 |
+| `home-compass-cooldown` | 600 | 归家罗盘冷却 |
+| `storm-dash-cooldown` | 3 | 风暴三叉戟冲刺冷却 |
+| `wind-sword-cooldown` | 4 | 风刃剑冷却 |
+| `eclipse-wave-cooldown` | 3 | 月蚀之刃剑气冷却 |
+| `thor-hammer-cooldown` | 5 | 雷神锤冷却 |
+| `team-beacon-cooldown` | 300 | 队友信标冷却 |
+| `wither-staff-cooldown` | 1 | 凋零之杖冷却 |
+| `ghost-coat-cooldown` | 600 | 幽灵外套冷却 |
+| `ore-finder-radius` / `-seconds` / `-uses` | 16 / 10 / 20 | 洞穴探测器 |
+| `grow-powder-radius` | 4 | 催熟粉半径 |
+| `wide-hoe-radius` | 2 | 广域锄头（2 = 5×5） |
+| `frost-seconds` | 3 | 寒霜箭冻住秒数 |
+| `blast-arrow-radius` / `-damage` | 3 / 6 | 爆裂箭 |
+| `morph-seconds` | 60 | 变身药水 |
+| `vampire-ratio` / `eclipse-vampire-ratio` | 0.15 / 0.2 | 吸血比例 |
+| `execute-threshold` | 0.2 | 处决血量比例 |
+| `thorns-ratio` | 0.3 | 反伤比例 |
+| `wind-sword-damage` / `eclipse-wave-damage` / `boomerang-damage` | 6 / 8 / 7 | 伤害 |
+| `storm-dash-speed` | 2.0 | 冲刺速度 |
+| `double-jump-power` | 0.9 | 二段跳高度 |
+| `fast-saddle-speed` / `-jump` | 1.6 / 1.4 | 快马鞍 |
+| `tree-axe-max` | 128 | 连锁斧最多砍几块 |
+| `quake-damage-per-block` / `quake-max-damage` / `quake-radius` | 2 / 60 / 5 | 震地锤 |
+| `soul-scythe-per-kill` / `-max` | 0.05 / 10 | 吸魂镰刀 |
+| `ghost-coat-health` | 8 | 幽灵外套免死后留血 |
+| `wither-staff-damage` / `-splash` | 8 / 4 | 凋零之杖 |
+| `unbreak-badge-levels` | 5 | 不碎徽章铁砧经验 |
+| `fly-pack-tickets` | 3 | 飞行券包张数 |
+| `moon-wither-chance-blood/black/death` | 0.15 / 0.35 / 0.6 | 自然刷月相凋零概率 |
+| `moon-wither-idle-minutes` | 20 | 无人消散时间 |
+| `moon-wither.<blood\|black\|death>.health/attack/scale` | 3,1.5,1 / 6,2,1.5 / 20,3,4 | 月相凋零强度 |
+| `level-bonus.*` | 见 docs/02 第 9 节 | 等级属性加成 |
+| `twilight.enabled` | true | 暮色世界开关（菜单开关会写回这个文件） |
+| `twilight.min-level` | 20 | 全服解锁等级 |
+| `twilight.dusk-time` | 12600 | 锁定时间 |
+| `twilight.portal-min-flowers` / `portal-allow-grass` | 8 / true | 建门条件 |
+| `twilight.mob-health` / `mob-attack` / `loot-multiplier` | 1.5 / 1.5 / 1.5 | 暮色怪 |
+| `twilight.moon-item-chance` / `token-chance` | 0.01 / 0.01 | 暮色掉落 |
+| `twilight.summon-cooldown` | 600 | 召唤首领冷却（秒，每人） |
+| `twilight.boss-idle-minutes` | 20 | 首领闲置消失 |
+| `twilight.lich-staff-cooldown` / `lich-staff-damage` | 2 / 7 | 巫妖法杖 |
+| `twilight.bosses.<naga\|lich\|hydra>.health/attack/scale` | 300,8,5 / 400,7,2.5 / 600,12,1.6 | 首领（血 ≤1024、体型 ≤16） |
+| `resource-pack.enabled` / `required` / `prompt` | true / false / 「菜单界面、暮色世界和特殊道具的外观，需要下载」 | 资源包 |
+
+## 5. 菜单动作（WebGui `data-do`）
+
+页面里的按钮写 `data-do="<动作>"`，`WebGui.handle` 解析：
+
+| 动作 | 含义 |
+|---|---|
+| `cmd:<命令,空格写成+>` | 先关界面，3 tick 后以玩家身份执行（走 `plugin.run`：未解锁提示、收费、冷却） |
+| `here:<命令>` | 不关界面执行，结果看聊天栏；若是改自己模式/飞行/隐身则先关界面 |
+| `confirm\|<键>\|<动作>` | 点两次才执行 |
+| `sel:<商品>`、`qty:+1/-1/=8`、`buy:<商品>:<份数>`、`shopcat:`、`shoppg:`、`search` | 商店 |
+| `fly:claim\|global`、`title`、`mail`、`web`、`adminmode` | 专注栏 |
+| `pick:<玩家>`、`adm:<玩家>:<动作>:<数量>:<set\|add>[:1]`、`admdata`、`moongive:<id>`、`twboss:<id>`、`moonwither:<1-3>` | 管理 |
+| `tpa:<玩家>`、`tpahere:<玩家>`、`msg:<玩家>`、`abandon:one\|all` | 玩家/领地页 |
+
+新增需要确认的动作：在 `WebGui.sensitive()` 里返回提示文字。
+
+## 6. 网页 Worker 代码（`web/worker.js`）
+
+- 顶部常量：`TZ`（北京时间）、`COIN_PER_MIN`、`BASE_DAILY_LIMIT`、`SESSION_DAYS`、`SCALE`（测试环境把专注时长放大 2000 倍）；底部：`PACK_CHUNK`、`PACK_MAX`、`MOB_DAILY_CAP`。
+- `class Hub extends DurableObject`：`constructor` 建表（新列用 `ALTER TABLE ... ADD COLUMN` 包 try，向后兼容，**加字段照这个写法，不要删表**）；`admin()`、`moveLevel()`、`ensurePlayer()`（同名迁移 UUID）、`profile()`、`focusStart/Cancel/Finish()`、`checkLevel()`、`buy()`、`useTicket()`、`setTitle()`、`board()`、`fetch()`（路由）。
+- 默认导出 `fetch`：`/` 返回 HTML，`/api/config`，`/map` 跳转，`/icons/*`，其余 `/api/*` 和 `/pack.*` 转给 Durable Object。
+- `web/app.html`：单页，页面 `shop`（商店）、`board`（排行）、`history`（记录）、`levels`（等级）、`guide`（攻略）、`admin`（管理员可见）；专注沉浸模式（大倒计时、Wake Lock、点两下放弃）、103 句励志语录。`__BUILD__` 会被替换成配置哈希，防缓存。
+
+## 7. 脚本（`scripts/`）
+
+| 脚本 | 输入 → 输出 | 谁跑 |
+|---|---|---|
+| `resolve.py` | `server.conf` + `plugins.txt` + `build-out/*.jar` → `plugins.lock`、`build-out/problems.txt` | Actions |
+| `gen_ranks.py` | `ranks.txt` → `ranks.json` + LuckPerms yaml 分组/晋升线 | Actions（本地也可跑） |
+| `build_assets.py <输出目录>` | Mojang 客户端 jar + `shop.txt` + `ranks.json` → 物品图标 png + `names.json` | Actions（需 pillow、numpy） |
+| `build_worker.py [names.json]` | `web/worker.js` + `app.html` + ranks + shop + admins + names → `build-out/worker.js`、`build-out/shop.json` | Actions / 手动 |
+| `deploy_worker.py` | `build-out/worker.js` → Cloudflare（环境变量 `CF_API_TOKEN`、可选 `CF_ACCOUNT_ID`、`CF_WORKER_NAME`、`CF_NEW=1`） | Actions（有 Secret 时）/ 手动 |
+| `gen_shop.py <数据目录>` | 客户端物品列表、中文语言文件、服务端配方/标签/附魔数据 → 重写 `shop.txt` 标记行以下 | 手动 |
+| `gen_item_looks.py <暮色森林 1.21.x 仓库> <26.3 client.jar>` | `MoonItems.java` 的 `def(...)` + `LOOKS` 表 → `custom/jianghu/src/main/resources/pack/`（贴图、模型、原版物品定义覆盖、`credits.txt`、`files.txt`） | 手动 |
+| `gen_tw_models.py <暮色森林 1.21.x 仓库>` | 模组 Java 里的模型几何 + 贴图 → `server/plugins/BetterModel/models/tw_*.bbmodel`（加 idle/walk/attack 动画） | 手动 |

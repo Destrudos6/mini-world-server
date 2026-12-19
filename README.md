@@ -38,7 +38,7 @@
 | `ranks.txt` | 40 级江湖境界：名称、颜色、专注门槛、每级权限 |
 | `ranks.json` | 由 ranks.txt 生成，给桥接插件和网页用 |
 | `properties.txt` | 强制写进 `server.properties` 的项 |
-| `patches.txt` | 修补插件自动生成的配置（比如 BlueMap 同意下载） |
+| `patches.txt` | 修补插件自动生成的配置（比如 LuckPerms 改成文本存储） |
 | `server/` | 每次启动覆盖到服务器根目录的文件 |
 | `server-init/` | 只在服务器上没有时才放的文件 |
 | `custom/` | 自己写的插件，每个一个文件夹（Gradle 项目），Actions 自动编译 |

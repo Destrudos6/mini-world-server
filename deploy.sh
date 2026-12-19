@@ -164,6 +164,14 @@ cut -d'|' -f1 "$STATE/installed" | while read -r p; do
 done
 mv -f "$STATE/installed.new" "$STATE/installed"
 
+# 已停用的网页地图 BlueMap：删掉插件和它的配置、渲染出来的地图（只是缓存，占硬盘；世界存档不受影响）
+for f in plugins/bluemap.jar plugins/BlueMap.jar plugins/bluemap-*.jar plugins/BlueMap-*.jar; do
+  [ -f "$f" ] && rm -f "$f" && echo "[部署] 已移除 $f（网页地图已停用）"
+done
+for d in plugins/BlueMap bluemap; do
+  [ -d "$d" ] && rm -rf "$d" && echo "[部署] 已删除 $d/（网页地图的配置和地图缓存）"
+done
+
 if [ ! -f paper.jar ]; then
   echo "[部署] 没有 paper.jar，无法开服"; exit 1
 fi

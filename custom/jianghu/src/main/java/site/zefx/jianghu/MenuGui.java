@@ -183,7 +183,6 @@ final class MenuGui implements Listener {
         if (p.hasPermission("jianghu.title"))
             set(g, 15, item(Material.NAME_TAG, "设置称号", NamedTextColor.WHITE, "显示在名字后面"), e -> { p.closeInventory(); plugin.dialogs().openTitle(p); });
         else feature(g, 15, p, "jianghu.title", Material.NAME_TAG, "设置称号", "", "");
-        set(g, 17, item(Material.FILLED_MAP, "网页地图", NamedTextColor.WHITE, "点我拿链接"), e -> { p.closeInventory(); plugin.sendMap(p); });
         set(g, 16, item(Material.BOOK, "等级奖励", NamedTextColor.WHITE, "看每一级解锁什么"), e -> openLevels(p, 0));
 
         // 第三排：传送
@@ -257,36 +256,125 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
-    // ---------- 管理员 ----------
+    // ---------- 管理员（分标签：最后一排切换，上面五排放按钮） ----------
+    private static final String[][] ADMIN_TABS = {{"common", "常用"}, {"players", "玩家"}, {"world", "世界"}, {"moon", "月相"}, {"twilight", "暮色"}, {"system", "系统"}};
+    private static final Material[] ADMIN_TAB_ICONS = {Material.NETHER_STAR, Material.PLAYER_HEAD, Material.GRASS_BLOCK, Material.CLOCK, Material.DARK_OAK_SAPLING, Material.COMMAND_BLOCK};
+
     void openAdmin(Player p) {
+        openAdmin(p, "common");
+    }
+
+    void openAdmin(Player p, String tab) {
         if (!p.hasPermission("jianghu.admin")) return;
-        Gui g = create("admin", 6, "管理员");
-        int slot = 0;
-        for (Player o : Bukkit.getOnlinePlayers()) {
-            if (slot >= 36) break;
-            JsonObject c = plugin.cache.get(o.getUniqueId());
-            set(g, slot++, head(o, o.getName(), c == null ? "点击管理" : String.format("Lv.%d · %.1f 小时 · %d 金币", c.get("level").getAsInt(),
-                    c.get("hours").getAsDouble(), c.get("coins").getAsInt()), "点击管理"), e -> openAdminPlayer(p, o.getName()));
+        String title = "管理员";
+        for (String[] t : ADMIN_TABS) if (t[0].equals(tab)) title = "管理员 · " + t[1];
+        Gui g = create("admin-" + tab, 6, title);
+        switch (tab) {
+            case "players" -> {
+                int slot = 0;
+                for (Player o : Bukkit.getOnlinePlayers()) {
+                    if (slot >= 44) break;
+                    JsonObject c = plugin.cache.get(o.getUniqueId());
+                    set(g, slot++, head(o, o.getName(), c == null ? "点击管理" : String.format("Lv.%d · %.1f 小时 · %d 金币", c.get("level").getAsInt(),
+                            c.get("hours").getAsDouble(), c.get("coins").getAsInt()), "点击管理"), e -> openAdminPlayer(p, o.getName()));
+                }
+                set(g, 44, item(Material.NAME_TAG, "不在线的玩家…", NamedTextColor.WHITE, "输入名字调数据"), e -> { p.closeInventory(); plugin.dialogs().openAdminData(p, ""); });
+            }
+            case "world" -> {
+                set(g, 10, item(Material.SUNFLOWER, "白天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成白天？", () -> { p.closeInventory(); plugin.run(p, "time set day"); }, () -> openAdmin(p, tab)));
+                set(g, 11, item(Material.BLACK_CANDLE, "夜晚", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成夜晚？", () -> { p.closeInventory(); plugin.run(p, "time set night"); }, () -> openAdmin(p, tab)));
+                set(g, 12, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成晴天？", () -> { p.closeInventory(); plugin.run(p, "weather clear"); }, () -> openAdmin(p, tab)));
+                set(g, 13, item(Material.WATER_BUCKET, "下雨", NamedTextColor.WHITE, "全服"), e -> confirm(p, "让全服下雨？", () -> { p.closeInventory(); plugin.run(p, "weather rain"); }, () -> openAdmin(p, tab)));
+                set(g, 15, item(Material.HOPPER, "清掉落物", NamedTextColor.WHITE, "附近 100 格"), e -> confirm(p, "清掉附近 100 格的掉落物？", () -> { p.closeInventory(); plugin.run(p, "remove drops 100"); }, () -> openAdmin(p, tab)));
+            }
+            case "moon" -> {
+                set(g, 10, item(Material.RED_DYE, "血月", NamedTextColor.RED, "今晚开始 / 结束", "全服"), e -> confirm(p, "开启或结束血月（全服）？", () -> { p.closeInventory(); plugin.run(p, "jh bloodmoon"); }, () -> openAdmin(p, tab)));
+                set(g, 11, item(Material.BLACK_DYE, "黑月", NamedTextColor.DARK_GRAY, "今晚开始 / 结束", "全服"), e -> confirm(p, "开启或结束黑月（全服）？", () -> { p.closeInventory(); plugin.run(p, "jh blackmoon"); }, () -> openAdmin(p, tab)));
+                set(g, 12, item(Material.WITHER_ROSE, "死月", NamedTextColor.DARK_PURPLE, "今晚开始 / 结束", "全服，怪会拆墙"), e -> confirm(p, "开启或结束死月（全服，怪会拆墙）？", () -> { p.closeInventory(); plugin.run(p, "jh deathmoon"); }, () -> openAdmin(p, tab)));
+                for (int k = 1; k <= 3; k++) {
+                    int kind = k;
+                    set(g, 18 + k, item(Material.WITHER_SKELETON_SKULL, MoonWither.name(kind), NamedTextColor.WHITE, "召唤到前方 15 格"),
+                            e -> confirm(p, "在前方 15 格召唤" + MoonWither.name(kind) + "？", () -> { p.closeInventory(); plugin.moonWither.adminSummon(p, kind); }, () -> openAdmin(p, tab)));
+                }
+                set(g, 28, item(Material.CHEST, "月相道具", NamedTextColor.GOLD, "点一下看列表，点道具给自己"), e -> openAdminItems(p, false, 0));
+            }
+            case "twilight" -> {
+                if (plugin.twilight == null) {
+                    set(g, 22, item(Material.BARRIER, "暮色世界没有启用", NamedTextColor.GRAY), null);
+                    break;
+                }
+                boolean on = plugin.twilight.enabled();
+                set(g, 10, item(on ? Material.LIME_DYE : Material.GRAY_DYE, "暮色世界：" + (on ? "开放中" : "已关闭"), NamedTextColor.GOLD, on ? "点一下关闭（管理员照常能进）" : "点一下开放"),
+                        e -> confirm(p, on ? "关闭暮色世界？" : "开放暮色世界？", () -> { plugin.twilight.toggle(p); openAdmin(p, tab); }, () -> openAdmin(p, tab)));
+                set(g, 11, item(Material.DARK_OAK_SAPLING, "去暮色世界", NamedTextColor.WHITE, "管理员直达"), e -> { p.closeInventory(); plugin.twilight.adminTp(p); });
+                set(g, 12, item(Material.GRASS_BLOCK, "回主世界", NamedTextColor.WHITE, "出生点"), e -> { p.closeInventory(); plugin.twilight.adminBack(p); });
+                int slot = 19;
+                for (TwilightBoss.Type t : TwilightBoss.TYPES.values()) {
+                    set(g, slot++, item(Material.ZOMBIE_HEAD, "召唤" + t.name(), NamedTextColor.WHITE, "前方 8 格"),
+                            e -> confirm(p, "在前方召唤" + t.name() + "？", () -> { p.closeInventory(); plugin.twilightBoss.adminSummon(p, t.id()); }, () -> openAdmin(p, tab)));
+                }
+                set(g, 28, item(Material.CHEST, "暮色道具", NamedTextColor.GOLD, "信物和首领奖励", "点道具给自己"), e -> openAdminItems(p, true, 0));
+            }
+            case "system" -> {
+                set(g, 10, item(Material.COMPASS, "网页管理", NamedTextColor.WHITE, "网页上能看到所有玩家"), run(p, "web"));
+                set(g, 11, item(Material.WRITABLE_BOOK, "保存世界", NamedTextColor.WHITE), run(p, "save-all"));
+            }
+            default -> { // 常用：改自己（箱子界面关掉再执行，不受 MCGUI 影响）
+                set(g, 10, item(Material.GRASS_BLOCK, "我切生存", NamedTextColor.WHITE), run(p, "gamemode survival"));
+                set(g, 11, item(Material.DIAMOND_BLOCK, "我切创造", NamedTextColor.WHITE), run(p, "gamemode creative"));
+                set(g, 12, item(Material.ENDER_EYE, "我切旁观", NamedTextColor.WHITE), run(p, "gamemode spectator"));
+                set(g, 13, item(Material.ELYTRA, "我的飞行开关", NamedTextColor.WHITE), run(p, "fly"));
+                set(g, 14, item(Material.GLASS, "隐身开关", NamedTextColor.WHITE), run(p, "vanish"));
+                set(g, 15, item(Material.GOLDEN_APPLE, "回满血", NamedTextColor.WHITE), run(p, "heal"));
+                set(g, 16, item(Material.COOKED_BEEF, "吃饱", NamedTextColor.WHITE), run(p, "feed"));
+                set(g, 19, item(Material.SUNFLOWER, "白天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成白天？", () -> { p.closeInventory(); plugin.run(p, "time set day"); }, () -> openAdmin(p, tab)));
+                set(g, 20, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成晴天？", () -> { p.closeInventory(); plugin.run(p, "weather clear"); }, () -> openAdmin(p, tab)));
+                set(g, 21, item(Material.SPYGLASS, "查方块记录", NamedTextColor.WHITE, "开/关，点方块看谁动过"), run(p, "co i"));
+            }
         }
-        set(g, 44, item(Material.NAME_TAG, "不在线的玩家…", NamedTextColor.WHITE, "输入名字调数据"), e -> { p.closeInventory(); plugin.dialogs().openAdminData(p, ""); });
-        set(g, 36, item(Material.GRASS_BLOCK, "我切生存", NamedTextColor.WHITE), run(p, "gamemode survival"));
-        set(g, 37, item(Material.DIAMOND_BLOCK, "我切创造", NamedTextColor.WHITE), run(p, "gamemode creative"));
-        set(g, 38, item(Material.ENDER_EYE, "我切旁观", NamedTextColor.WHITE), run(p, "gamemode spectator"));
-        set(g, 39, item(Material.SUNFLOWER, "白天", NamedTextColor.WHITE), run(p, "time set day"));
-        set(g, 40, item(Material.BLACK_CANDLE, "夜晚", NamedTextColor.WHITE), run(p, "time set night"));
-        set(g, 41, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE), run(p, "weather clear"));
-        set(g, 42, item(Material.WATER_BUCKET, "下雨", NamedTextColor.WHITE), run(p, "weather rain"));
-        set(g, 43, item(Material.ELYTRA, "我的飞行开关", NamedTextColor.WHITE), run(p, "fly"));
-        if (plugin.twilight != null) {
-            boolean on = plugin.twilight.enabled();
-            set(g, 45, item(on ? Material.LIME_DYE : Material.GRAY_DYE, "暮色世界：" + (on ? "开放中" : "已关闭"), NamedTextColor.GOLD, on ? "点一下关闭（管理员照常能进）" : "点一下开放"),
-                    e -> confirm(p, on ? "关闭暮色世界？" : "开放暮色世界？", () -> { plugin.twilight.toggle(p); openAdmin(p); }, () -> openAdmin(p)));
-            set(g, 46, item(Material.DARK_OAK_SAPLING, "去暮色世界", NamedTextColor.WHITE, "管理员直达"), e -> { p.closeInventory(); plugin.twilight.adminTp(p); });
-            set(g, 47, item(Material.GRASS_BLOCK, "回主世界", NamedTextColor.WHITE, "出生点"), e -> { p.closeInventory(); plugin.twilight.adminBack(p); });
+        adminTabBar(g, p, tab);
+        p.openInventory(g.inv);
+    }
+
+    /** 最后一排：六个标签 + 返回菜单 */
+    private void adminTabBar(Gui g, Player p, String cur) {
+        for (int i = 0; i < ADMIN_TABS.length; i++) {
+            String key = ADMIN_TABS[i][0];
+            boolean on = key.equals(cur) || cur.startsWith(key + ":");
+            ItemStack it = item(on ? Material.LIME_STAINED_GLASS_PANE : ADMIN_TAB_ICONS[i], ADMIN_TABS[i][1], on ? NamedTextColor.GREEN : NamedTextColor.WHITE, on ? "当前" : "点击切换");
+            set(g, 45 + i, it, on && !cur.contains(":") ? null : e -> openAdmin(p, key));
         }
-        set(g, 49, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
-        set(g, 53, item(Material.COMPASS, "网页管理", NamedTextColor.WHITE, "网页上能看到所有玩家"), run(p, "web"));
+        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
         bottomBar(g);
+    }
+
+    /** 月相 / 暮色道具列表，点一下给自己一份；一页 45 个 */
+    void openAdminItems(Player p, boolean twilight, int page) {
+        if (!p.hasPermission("jianghu.admin")) return;
+        List<MoonItems.Def> defs = new ArrayList<>();
+        for (MoonItems.Def d : MoonItems.DEFS.values()) if ((d.pool() >= 5) == twilight) defs.add(d);
+        int pages = Math.max(1, (defs.size() + 44) / 45);
+        int pg = Math.max(0, Math.min(pages - 1, page));
+        String tab = twilight ? "twilight" : "moon";
+        Gui g = create("admin-" + tab + ":items", 6, (twilight ? "暮色道具" : "月相道具") + (pages > 1 ? "（" + (pg + 1) + "/" + pages + "）" : ""));
+        for (int i = pg * 45, slot = 0; i < defs.size() && slot < 45; i++, slot++) {
+            MoonItems.Def d = defs.get(i);
+            ItemStack it = plugin.moonItems.create(d.id(), Math.max(1, Math.min(d.amount(), 64)));
+            ItemMeta meta = it.getItemMeta();
+            List<Component> lore = meta.hasLore() && meta.lore() != null ? new ArrayList<>(meta.lore()) : new ArrayList<>();
+            lore.add(t("点一下给自己 ×" + d.amount(), NamedTextColor.YELLOW));
+            meta.lore(lore);
+            it.setItemMeta(meta);
+            set(g, slot, it, e -> {
+                plugin.moonItems.give(p, d.id(), d.amount());
+                JiangHu.msg(p, "&a已给你 " + d.name() + " ×" + d.amount());
+            });
+        }
+        adminTabBar(g, p, tab + ":items");
+        if (pages > 1) {
+            set(g, 51, item(Material.ARROW, "上一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg - 1));
+            set(g, 52, item(Material.ARROW, "下一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg + 1));
+        }
         p.openInventory(g.inv);
     }
 
@@ -346,7 +434,7 @@ final class MenuGui implements Listener {
         set(g, 43, item(Material.TNT, "重置这个玩家", NamedTextColor.RED, "等级、金币、时长、飞行券全部清零"), e -> confirm(p, "重置 " + name + "？",
                 () -> admin(p, name, "reset", 0, "set", false), () -> openAdminPlayer(p, name)));
 
-        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdmin(p));
+        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdmin(p, "players"));
         bottomBar(g);
         p.openInventory(g.inv);
     }

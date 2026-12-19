@@ -250,8 +250,7 @@ function guide() {
     <li>怪物有小概率掉头颅，可以收藏。</li>
     <li>末影珍珠能在水面弹跳；船能爬上一格台阶。</li>
     <li>写信：菜单「工具」里能给任何玩家留言，对方不在线也行，下次进服会提示他看信。</li></ul>`)}
-  ${sec("地图和网页", `<ul>
-    <li>「地图」页是服务器的 3D 地图，能看到在线玩家的位置。</li>
+  ${sec("网页", `<ul>
     <li>网页密码忘了：在游戏菜单里重新设，或网页上重新注册（要在游戏里点确认）。</li></ul>`)}
   ${sec("安全", `<ul>
     <li>花金币、设家/覆盖家、删家、放弃领地、给别人权限，都要再点一次确认。</li>
@@ -277,7 +276,7 @@ function render() {
         <button class="btn" type="submit">${authMode === "login" ? "登录" : "注册"}</button>
         <p class="note">${authMode === "login" ? `还没有账号？<a href="#" onclick="return switchAuth()">注册</a>` : `已经有账号？<a href="#" onclick="return switchAuth()">登录</a><br>注册时要在服务器里，游戏聊天栏会弹出确认，点一下就好。忘了密码也是在这里重新注册。`}</p>
       </form>
-      <p style="margin-top:18px"><a href="/map/">先看看服务器地图 →</a> · <a href="#" onclick="showGuide();return false">新手攻略 →</a></p></div>`;
+      <p style="margin-top:18px"><a href="#" onclick="showGuide();return false">新手攻略 →</a></p></div>`;
     return;
   }
   document.body.classList.toggle("focusing", !!ME.running);
@@ -331,7 +330,7 @@ function overview() {
 }
 
 function tabs() {
-  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"], ["map", "地图"], ["guide", "攻略"]];
+  const t = [["shop", "商店"], ["board", "排行"], ["history", "记录"], ["levels", "等级"], ["guide", "攻略"]];
   if (ME.admin) t.push(["admin", "管理"]);
   return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}</div><div id="page"></div>`;
 }
@@ -340,11 +339,6 @@ function go(k) { page = k; document.querySelectorAll(".tabs button").forEach((b)
 async function renderPage() {
   const el = $("#page");
   if (page === "guide") { el.innerHTML = guide(); return; }
-  if (page === "map") {
-    el.innerHTML = `<iframe src="/map/" title="地图" style="width:100%;height:72vh;border:1px solid var(--line);border-radius:10px;background:#000"></iframe>
-      <p class="note" style="margin-top:10px"><a href="/map/" target="_blank" rel="noopener">全屏打开 ↗</a> · 地图是慢慢渲染的，没去过的地方会是空白</p>`;
-    return;
-  }
   if (page === "shop") {
     const cats = [...new Set(CFG.shop.map((s) => s.cat))];
     const q = shopQ.trim().toLowerCase();

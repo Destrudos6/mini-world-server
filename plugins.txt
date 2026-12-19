@@ -20,8 +20,6 @@ skinsrestorer
 griefprevention
 # 方块日志和回滚
 coreprotect
-# 网页 3D 地图
-bluemap
 
 # 聊天前缀
 jenkins:EssentialsXChat

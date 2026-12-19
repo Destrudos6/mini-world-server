@@ -103,6 +103,7 @@ final class WebGui implements Listener {
             s.filter(Files::isDirectory).filter(p -> p.getFileName().toString().startsWith("u-")).forEach(WebGui::deleteTree);
         }
         Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::fetchIcons, 100L, 20L * 600);
+        Bukkit.getScheduler().runTaskTimer(plugin, this::restoreFlight, 20L, 2L);
     }
 
     private static void deleteTree(Path p) {
@@ -160,12 +161,57 @@ final class WebGui implements Listener {
         }
     }
 
+    // ---------- MCGUI 打开界面时把人切成冒险模式，关界面时切回「打开前的模式」 ----------
+    // 所以：① 界面开着时改游戏模式，一关界面就被改回去（管理页「创造」按钮失效的原因）；
+    //       ② 切模式会顺带关掉飞行，开过菜单的人飞行没了。
+    // 对策：改自己模式/飞行/隐身的按钮先关界面再执行；打开界面前记下飞行状态，关掉后补回来。
+    private final Map<UUID, long[]> flyKeep = new ConcurrentHashMap<>(); // {记下的时间, 是否正在飞}
+
+    private void rememberFlight(Player p) {
+        if (isOpen(p) || flyKeep.containsKey(p.getUniqueId())) return;
+        org.bukkit.GameMode m = p.getGameMode();
+        if (p.getAllowFlight() && (m == org.bukkit.GameMode.SURVIVAL || m == org.bukkit.GameMode.ADVENTURE))
+            flyKeep.put(p.getUniqueId(), new long[]{System.currentTimeMillis(), p.isFlying() ? 1 : 0});
+    }
+
+    private void restoreFlight() {
+        long now = System.currentTimeMillis();
+        for (var it = flyKeep.entrySet().iterator(); it.hasNext(); ) {
+            var e = it.next();
+            Player p = Bukkit.getPlayer(e.getKey());
+            if (p == null) { it.remove(); continue; }
+            if (now - e.getValue()[0] < 1000 || isOpen(p)) continue;
+            it.remove();
+            org.bukkit.GameMode m = p.getGameMode();
+            if (!p.getAllowFlight() && (m == org.bukkit.GameMode.SURVIVAL || m == org.bukkit.GameMode.ADVENTURE)) {
+                p.setAllowFlight(true); // 飞行券到期、出了领地等情况，飞行守卫会再按规则收回
+                if (e.getValue()[1] == 1) p.setFlying(true);
+            }
+        }
+    }
+
+    /** 改的是自己的游戏模式、飞行、隐身：界面开着执行会被 MCGUI 关界面时改回去，要先关界面 */
+    static boolean selfState(Player p, String cmd) {
+        String[] a = cmd.trim().split("\\s+");
+        String l = a[0].toLowerCase(Locale.ROOT);
+        if (l.contains(":")) l = l.substring(l.indexOf(':') + 1);
+        int targetAt;
+        switch (l) {
+            case "gamemode", "egamemode", "gm", "egm" -> targetAt = 2;
+            case "gmc", "egmc", "gms", "egms", "gma", "egma", "gmsp", "egmsp", "gmt", "egmt", "creative", "survival", "adventure", "spectator",
+                 "fly", "efly", "vanish", "evanish", "v", "ev" -> targetAt = 1;
+            default -> { return false; }
+        }
+        return a.length <= targetAt || a[targetAt].equalsIgnoreCase(p.getName()) || a[targetAt].equalsIgnoreCase("on") || a[targetAt].equalsIgnoreCase("off");
+    }
+
     /** 打开某一页；返回 false 表示用不了（调用方改用箱子界面） */
     boolean open(Player p, String name) {
         if (!usable(p)) return false;
         writeAll(p, true);
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             try {
+                rememberFlight(p);
                 open.invoke(null, p, "jh/" + dir(p) + "/" + name);
             } catch (Exception e) {
                 plugin.getLogger().warning("打开界面失败：" + e.getCause());
@@ -226,13 +272,19 @@ final class WebGui implements Listener {
         }
         String[] a = act.split(":");
         switch (a[0]) {
-            case "cmd" -> { // 先关界面再执行（回城、打开背包等）
+            case "cmd" -> { // 先关界面再执行（回城、打开背包、改自己的模式等）
                 close(p);
                 String cmd = act.substring(4).replace('+', ' ');
-                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.run(p, cmd), 2L);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.run(p, cmd), 3L);
             }
             case "here" -> { // 不关界面执行，结果看聊天栏
-                plugin.run(p, act.substring(5).replace('+', ' '));
+                String cmd = act.substring(5).replace('+', ' ');
+                if (selfState(p, cmd)) { // 改自己模式/飞行/隐身：先关界面，不然关界面时会被改回去
+                    close(p);
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.run(p, cmd), 3L);
+                    return;
+                }
+                plugin.run(p, cmd);
                 say(p, "已执行，结果看聊天栏", true);
             }
             case "buy" -> buy(p, act.substring(4, act.lastIndexOf(':')), Integer.parseInt(act.substring(act.lastIndexOf(':') + 1)));
@@ -279,10 +331,6 @@ final class WebGui implements Listener {
             case "title" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openTitle(p), 2L);
-            }
-            case "map" -> {
-                close(p);
-                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.sendMap(p), 2L);
             }
             case "web" -> {
                 close(p);
@@ -357,7 +405,7 @@ final class WebGui implements Listener {
         if (act.startsWith("here:untrust+")) return "取消 " + act.substring(13) + " 的领地权限";
         if (act.equals("here:claimexplosions")) return "切换领地爆炸";
         if (act.startsWith("here:remove+")) return "清掉附近掉落物";
-        if (act.startsWith("here:gamemode+creative") || act.startsWith("here:gamemode+spectator")) return "切换游戏模式";
+        if (act.matches("(here|cmd):gamemode\\+(creative|spectator).*")) return "切换游戏模式";
         if (act.startsWith("here:time+") || act.startsWith("here:weather+")) return "改全服时间/天气";
         if (act.equals("here:jh+bloodmoon")) return "开启或结束血月（全服）";
         if (act.equals("here:jh+blackmoon")) return "开启或结束黑月（全服）";
@@ -488,8 +536,7 @@ final class WebGui implements Listener {
         if (run > System.currentTimeMillis())
             s.append("<div class=\"tile hi\"><b>专注中</b><small>还剩 ").append((run - System.currentTimeMillis() + 59999) / 60000).append(" 分钟</small></div>");
         else s.append(btn("开始专注", "在网页上计时", "web", "hi"));
-        s.append(btn("飞行速度 " + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍", "点击切换 · 上限 " + Gameplay.fmt(plugin.gameplay.maxFlyMultiplier(p)) + " 倍", "here:jh+speed", ""))
-                .append(btn("地图", "网页 3D 地图", "map", ""));
+        s.append(btn("飞行速度 " + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍", "点击切换 · 上限 " + Gameplay.fmt(plugin.gameplay.maxFlyMultiplier(p)) + " 倍", "here:jh+speed", ""));
         int fc = c == null ? 0 : c.get("fly_claim").getAsInt(), fg = c == null ? 0 : c.get("fly_global").getAsInt();
         s.append(fc > 0 ? btn("领地飞行 ×" + fc, "用一张，1 小时", "fly:claim", "") : "<div class=\"tile off\"><b>领地飞行 ×0</b><small>商店可买</small></div>");
         s.append(fg > 0 ? btn("全图飞行 ×" + fg, "用一张，1 小时", "fly:global", "") : "<div class=\"tile off\"><b>全图飞行 ×0</b><small>商店可买</small></div>");
@@ -814,37 +861,93 @@ final class WebGui implements Listener {
         return s.append("</div></div>").append(END).toString();
     }
 
+    /** 管理页分成几个标签，每页按钮不超过界面能放下的数量（MCGUI 页面不能往下滚） */
+    static final String[][] ADMIN_TABS = {{"admin", "常用"}, {"admin-players", "玩家"}, {"admin-world", "世界"},
+            {"admin-moon", "月相"}, {"admin-twilight", "暮色"}, {"admin-system", "系统"}};
+    private static final int ADMIN_PLAYERS = 20; // 玩家页最多显示的在线玩家（3 行 × 7 格，留一格给「不在线的…」）
+
+    private String adminTabs(String cur, String hint) {
+        StringBuilder s = new StringBuilder("<div class=\"cats\">");
+        for (String[] t : ADMIN_TABS) {
+            if (t[0].equals("admin-twilight") && plugin.twilight == null) continue;
+            s.append("<a href=\"").append(t[0]).append(".html\" class=\"").append(t[0].equals(cur) ? "on" : "").append("\">").append(t[1]).append("</a>");
+        }
+        return s.append("<span class=\"hint\">").append(esc(hint)).append("</span></div>").toString();
+    }
+
+    private String adminStart(Player p, String cur, String hint) {
+        return new StringBuilder(head("管理")).append(top(p, "admin")).append("<div class=\"body\">").append(adminTabs(cur, hint)).toString();
+    }
+
+    /** 常用：改自己的状态（先关界面再执行，避免被 MCGUI 改回去） */
     private String admin(Player p) {
-        StringBuilder s = new StringBuilder(head("管理")).append(top(p, "admin")).append("<div class=\"body\"><h3>玩家（点名字进去调数据）</h3><div class=\"grid\">");
+        StringBuilder s = new StringBuilder(adminStart(p, "admin", "改自己的模式会先关掉菜单"));
+        s.append("<h3>我自己</h3><div class=\"grid\">");
+        s.append(btn("生存", "", "cmd:gamemode+survival", "")).append(btn("创造", "", "cmd:gamemode+creative", ""))
+                .append(btn("旁观", "", "cmd:gamemode+spectator", "")).append(btn("飞行开关", "", "cmd:fly", ""))
+                .append(btn("隐身开关", "", "cmd:vanish", "")).append(btn("回满血", "", "here:heal", "")).append(btn("吃饱", "", "here:feed", ""));
+        s.append("</div><h3>快捷</h3><div class=\"grid\">");
+        s.append(btn("白天", "", "here:time+set+day", "")).append(btn("晴天", "", "here:weather+clear", ""))
+                .append(btn("查方块记录", "开/关，点方块看谁动过", "here:co+i", "")).append(btn("网页管理", "看所有玩家", "web", ""));
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private String adminPlayers(Player p) {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        StringBuilder s = new StringBuilder(adminStart(p, "admin-players", "点名字进去调数据"));
+        s.append("<h3>在线 ").append(online.size()).append(" 人</h3><div class=\"grid\">");
         int n = 0;
-        for (Player o : Bukkit.getOnlinePlayers()) {
-            if (n++ >= 13) break;
+        for (Player o : online) {
+            if (n++ >= ADMIN_PLAYERS) break;
             JsonObject c = plugin.cache.get(o.getUniqueId());
             s.append("<div class=\"tile person\" data-event=\"jh\" data-do=\"pick:").append(o.getName()).append("\"><img src=\"head:").append(o.getName())
                     .append("\"><b>").append(esc(o.getName())).append("</b><small>")
                     .append(c == null ? "" : "Lv." + c.get("level").getAsInt() + " · " + c.get("coins").getAsInt()).append("</small></div>");
         }
-        s.append(btn("不在线的…", "输入名字", "admdata:", "")).append("</div>");
-        s.append("<h3>我自己</h3><div class=\"grid\">");
-        s.append(btn("生存", "", "here:gamemode+survival", "")).append(btn("创造", "", "here:gamemode+creative", ""))
-                .append(btn("旁观", "", "here:gamemode+spectator", "")).append(btn("飞行开关", "", "here:fly", ""))
-                .append(btn("隐身开关", "", "here:vanish", "")).append(btn("回满血", "", "here:heal", "")).append(btn("查方块记录", "开/关，点方块看谁动过", "here:co+i", ""));
-        s.append("</div><h3>服务器</h3><div class=\"grid\">");
+        s.append(btn(online.size() > ADMIN_PLAYERS ? "其他人…" : "不在线的…", "输入名字", "admdata:", "")).append("</div>");
+        return s.append("</div>").append(END).toString();
+    }
+
+    private String adminWorld(Player p) {
+        StringBuilder s = new StringBuilder(adminStart(p, "admin-world", "对全服生效，点两次确认"));
+        s.append("<h3>时间和天气</h3><div class=\"grid\">");
         s.append(btn("白天", "", "here:time+set+day", "")).append(btn("夜晚", "", "here:time+set+night", ""))
-                .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""))
-                .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("黑月", "今晚开始 / 结束", "here:jh+blackmoon", "")).append(btn("死月", "今晚开始 / 结束", "here:jh+deathmoon", "")).append(btn("保存世界", "", "here:save-all", ""))
-                .append(btn("网页管理", "看所有玩家", "web", ""));
-        s.append("<a class=\"tile\" href=\"moonitems-1.html\"><b>月相道具</b><small>点一下给自己</small></a>")
-                .append(btn("血月凋零", "召唤到身边", "moonwither:1", "")).append(btn("黑月凋零", "召唤到身边", "moonwither:2", ""))
+                .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""));
+        s.append("</div><h3>清理</h3><div class=\"grid\">");
+        s.append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", ""));
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private String adminMoon(Player p) {
+        StringBuilder s = new StringBuilder(adminStart(p, "admin-moon", "月相事件对全服生效"));
+        s.append("<h3>月相事件</h3><div class=\"grid\">");
+        s.append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("黑月", "今晚开始 / 结束", "here:jh+blackmoon", ""))
+                .append(btn("死月", "今晚开始 / 结束", "here:jh+deathmoon", ""));
+        s.append("</div><h3>凋零</h3><div class=\"grid\">");
+        s.append(btn("血月凋零", "召唤到身边", "moonwither:1", "")).append(btn("黑月凋零", "召唤到身边", "moonwither:2", ""))
                 .append(btn("死月凋零", "召唤到身边", "moonwither:3", ""));
-        if (plugin.twilight != null) {
-            boolean on = plugin.twilight.enabled();
-            s.append("</div><h3>暮色世界</h3><div class=\"grid\">");
-            s.append(btn(on ? "已开放" : "已关闭", on ? "点一下关闭" : "点一下开放", "here:jh+twilight+toggle", on ? "" : "danger"))
-                    .append(btn("去暮色世界", "管理员直达", "cmd:jh+twilight+tp", "")).append(btn("回主世界", "出生点", "cmd:jh+twilight+back", ""))
-                    .append("<a class=\"tile\" href=\"moonitems-4.html\"><b>暮色道具</b><small>信物和首领奖励</small></a>");
-            for (TwilightBoss.Type t : TwilightBoss.TYPES.values()) s.append(btn("召唤" + t.name(), "前方 8 格", "twboss:" + t.id(), ""));
-        }
+        s.append("</div><h3>道具</h3><div class=\"grid\">");
+        s.append("<a class=\"tile\" href=\"moonitems-1.html\"><b>月相道具</b><small>点一下给自己</small></a>");
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private String adminTwilight(Player p) {
+        StringBuilder s = new StringBuilder(adminStart(p, "admin-twilight", "暮色世界"));
+        if (plugin.twilight == null) return s.append("<div class=\"note\">暮色世界没有启用</div></div>").append(END).toString();
+        boolean on = plugin.twilight.enabled();
+        s.append("<h3>开关和传送</h3><div class=\"grid\">");
+        s.append(btn(on ? "已开放" : "已关闭", on ? "点一下关闭" : "点一下开放", "here:jh+twilight+toggle", on ? "" : "danger"))
+                .append(btn("去暮色世界", "管理员直达", "cmd:jh+twilight+tp", "")).append(btn("回主世界", "出生点", "cmd:jh+twilight+back", ""));
+        s.append("</div><h3>首领和道具</h3><div class=\"grid\">");
+        for (TwilightBoss.Type t : TwilightBoss.TYPES.values()) s.append(btn("召唤" + t.name(), "前方 8 格", "twboss:" + t.id(), ""));
+        s.append("<a class=\"tile\" href=\"moonitems-4.html\"><b>暮色道具</b><small>信物和首领奖励</small></a>");
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    private String adminSystem(Player p) {
+        StringBuilder s = new StringBuilder(adminStart(p, "admin-system", "服务器"));
+        s.append("<h3>服务器</h3><div class=\"grid\">");
+        s.append(btn("保存世界", "", "here:save-all", "")).append(btn("网页管理", "看所有玩家", "web", ""));
         return s.append("</div></div>").append(END).toString();
     }
 
@@ -854,7 +957,7 @@ final class WebGui implements Listener {
         String[] tabs = {"血月", "黑月", "死月 · 凋零武器", "暮色"};
         for (int i = 1; i <= 4; i++)
             s.append("<a href=\"moonitems-").append(i).append(".html\" class=\"").append(i == pool ? "on" : "").append("\">").append(tabs[i - 1]).append("</a>");
-        s.append("<span class=\"hint\">点一下给自己一份 · /jh give 玩家 id 数量</span><a href=\"admin.html\" class=\"back\">返回</a></div><div class=\"grid\" style=\"margin-top:10px\">");
+        s.append("<span class=\"hint\">点一下给自己一份</span><a href=\"").append(pool == 4 ? "admin-twilight" : "admin-moon").append(".html\" class=\"back\">返回</a></div><div class=\"grid\" style=\"margin-top:10px\">");
         for (MoonItems.Def d : MoonItems.DEFS.values()) {
             if (d.pool() != pool && !(pool == 3 && d.pool() == 4) && !(pool == 4 && d.pool() >= 5)) continue;
             if (pool == 4 && d.pool() < 5) continue;
@@ -865,7 +968,7 @@ final class WebGui implements Listener {
 
     private String player(Player p) {
         String t = adminTarget.get(p.getUniqueId());
-        if (t == null) return admin(p);
+        if (t == null) return adminPlayers(p);
         JsonObject c = plugin.menuGui.viewOf(t);
         int lv = c == null ? 0 : c.get("level").getAsInt();
         int max = Math.max(0, plugin.ranks.size() - 1);
@@ -876,7 +979,7 @@ final class WebGui implements Listener {
             s.append(String.format("Lv.%d · %.1f 小时 · %d 金币 · 领地券 %d · 全图券 %d", lv, c.get("hours").getAsDouble(), c.get("coins").getAsInt(),
                     c.get("fly_claim").getAsInt(), c.get("fly_global").getAsInt()));
         else s.append("还没有数据，改一次就会显示");
-        s.append("</small></div><a href=\"admin.html\" class=\"back\">返回</a></div>");
+        s.append("</small></div><a href=\"admin-players.html\" class=\"back\">返回</a></div>");
         String b = "adm:" + t + ":";
         s.append("<div class=\"line\"><span>等级</span>").append(chip("Lv.0", b + "level:0:set")).append(chip("−1", b + "level:" + Math.max(0, lv - 1) + ":set"))
                 .append(chip("+1 发奖励", b + "level:" + (lv + 1) + ":set:1")).append(chip("+1", b + "level:" + (lv + 1) + ":set"))
@@ -913,6 +1016,11 @@ final class WebGui implements Listener {
         if (plugin.twilight != null) pages.put("twilight", twilightPage(p));
         if (p.hasPermission("jianghu.admin")) {
             pages.put("admin", admin(p));
+            pages.put("admin-players", adminPlayers(p));
+            pages.put("admin-world", adminWorld(p));
+            pages.put("admin-moon", adminMoon(p));
+            pages.put("admin-twilight", adminTwilight(p));
+            pages.put("admin-system", adminSystem(p));
             pages.put("player", player(p));
             for (int i = 1; i <= 4; i++) pages.put("moonitems-" + i, moonItems(p, i));
         }

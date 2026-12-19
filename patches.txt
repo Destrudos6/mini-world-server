@@ -1,9 +1,6 @@
 # 修补插件首次启动生成的配置。每行：文件|整行原文|换成的内容
 # 整行完全相同才替换（不会重复改），\n 表示换行；插件第一次生成文件后，下次重启就会改好
 
-# BlueMap：同意下载 Minecraft 客户端资源
-plugins/BlueMap/core.conf|accept-download: false|accept-download: true
-
 # LuckPerms：改成文本存储，分组由仓库 server/plugins/LuckPerms/yaml-storage 管理
 plugins/LuckPerms/config.yml|storage-method: h2|storage-method: yaml
 
@@ -33,8 +30,6 @@ plugins/TAB/config.yml|    - "GROUPS:owner,admin,mod,helper,builder,vip,default"
 plugins/Essentials/config.yml|update-check: true|update-check: false
 # Essentials：回血/吃饱改成花金币，去掉自带的 60 秒冷却（不然扣了钱还被冷却拦住）
 plugins/Essentials/config.yml|heal-cooldown: 60|heal-cooldown: 0
-# BlueMap 网页地图：面板额外开放的端口
-plugins/BlueMap/webserver.conf|port: 8100|port: 14318
 # AuraSkills 技能插件用中文
 plugins/AuraSkills/config.yml|default_language: en|default_language: zh-CN
 # 领地插件：地表（海平面以上）苦力怕爆炸也破坏领地外方块，跟原版一样；领地内仍受「爆炸开关」控制；TNT 等其他爆炸保持地表不破坏

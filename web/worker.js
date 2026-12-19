@@ -515,7 +515,7 @@ export class Hub extends DurableObject {
       const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
       const st = m ? JSON.parse(m.v) : null;
       return json({ registered: !!this.one("SELECT v FROM meta WHERE k = 'server_key'"), last_sync: st && st.t, ago_sec: st ? Math.round((Date.now() - st.t) / 1000) : null,
-        online: st ? st.online.length : 0, plugin: st && st.v });
+        online: st ? st.online.length : 0, ops: st && st.ops, plugin: st && st.v });
     }
 
     // 防跨站：会改数据的接口只接受本站发出的 POST + JSON
@@ -592,7 +592,6 @@ export class Hub extends DurableObject {
 const PACK_CHUNK = 1000000; // 资源包每块大小（Durable Object 单个值上限 2 MB）
 const PACK_MAX = 20000000;
 const MOB_DAILY_CAP = 20; // 每天打怪最多拿多少金币（专注 1 小时 = 24，打怪只是零花；Boss 不算在内）
-const MAP_ORIGIN = "http://play.simpfun.cn:14318";
 
 export default {
   async fetch(req, env, ctx) {
@@ -603,21 +602,8 @@ export default {
     if (url.pathname === "/api/config") {
       return json({ ranks: DATA.ranks, shop: DATA.shop }, 200, { "cache-control": "public, max-age=300" });
     }
-    // 网页地图（BlueMap）：转发到面板的 14318 端口，这样能放进 https 的网页里
-    if (url.pathname === "/map") return Response.redirect(url.origin + "/map/", 301);
-    if (url.pathname.startsWith("/map/")) {
-      if (req.method !== "GET" && req.method !== "HEAD") return new Response("only GET", { status: 405 });
-      const target = MAP_ORIGIN + url.pathname.slice(4) + url.search;
-      try {
-        const r = await fetch(target, { headers: { "accept": req.headers.get("accept") || "*/*", "accept-encoding": "gzip" },
-          cf: { cacheTtlByStatus: { "200-299": url.pathname.includes("/tiles/") ? 60 : 0, "404": 10 } } });
-        const h = new Headers(r.headers);
-        h.delete("set-cookie");
-        return new Response(r.body, { status: r.status, headers: h });
-      } catch (e) {
-        return new Response("地图暂时连不上（服务器可能没开）", { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
-      }
-    }
+    // 以前的网页地图地址：地图已停用，回首页
+    if (url.pathname === "/map" || url.pathname.startsWith("/map/")) return Response.redirect(url.origin + "/", 302);
     const icon = url.pathname.match(/^\/icons\/([a-z0-9_]+)\.png$/);
     if (icon) {
       const cache = caches.default;

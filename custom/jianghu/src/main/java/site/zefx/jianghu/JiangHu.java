@@ -618,7 +618,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return "执行 /" + cmd.trim() + "（可能清东西或掉东西）";
             }
             default -> {
-                if (p.isOp() && List.of("ban", "kick", "op", "deop", "stop", "restart", "reload", "whitelist", "gamemode", "time", "weather", "co", "lp", "difficulty", "gamerule").contains(l))
+                if (p.isOp() && List.of("ban", "kick", "op", "deop", "stop", "restart", "reload", "whitelist", "co", "lp", "difficulty", "gamerule").contains(l))
                     return "执行管理命令 /" + cmd.trim();
                 return null;
             }
@@ -829,12 +829,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
                         .clickEvent(ClickEvent.openUrl(url)))
                 .append(Component.text("  用游戏 ID 和网页密码登录  ", NamedTextColor.GRAY))
                 .append(Component.text("[设置网页密码]", NamedTextColor.GREEN).clickEvent(ClickEvent.runCommand("/jh password"))));
-    }
-
-    void sendMap(Player p) {
-        String url = getConfig().getString("map-url", "https://mc.zefx.site/map/");
-        msg(p, Component.text("点这里打开网页地图", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.UNDERLINED)
-                .clickEvent(ClickEvent.openUrl(url)).hoverEvent(HoverEvent.showText(Component.text(url))));
     }
 
     /** 菜单按钮执行命令（走同样的冷却） */

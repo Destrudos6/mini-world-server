@@ -213,8 +213,10 @@ custom:jianghu            本仓库 custom/<模块名>/
 ## 7. 改 MCGUI 菜单页面
 
 - 页面 HTML 是 `WebGui` 里用 StringBuilder 拼出来的（`head()`、`top()`、`btn()`、`locked()` 等工具方法），样式在 `resources/gui/jh.css`，字体 Noto Sans SC（子集，插件内置，开服复制到 `plugins/MCGUI/pages/jh/fonts/`）。
-- 每个玩家一套：`plugins/MCGUI/pages/jh/u-<UUID前8位>/<页>.html`；内容有变化才重写（`writeAll`），MCGUI `live-reload` 一秒内刷新。
-- 限制：页面**不能往下滚**（只能整页滚），一屏放不下就分页/分标签；界面视口 16×9、高 576。
+- 每个玩家一套：`plugins/MCGUI/pages/jh/u-<UUID前8位>/<页>.html`；第一次打开整套生成（`writeAll`），之后只重画变化的页（`writePage`），内存里对比上次内容，一样就不写文件，MCGUI `live-reload` 一秒内刷新。
+- 页面**可以往下滚**（`.body` 用 flex + overflow，滚轮或 W/S）；面板内容区高约 364 CSS px，界面视口 16×9、高 576。商店分类/购买栏固定，商品列表单独滚（`.itemscroll`）；小列表直接用 `.body` 滚动。
+- 商店支持排序（默认 / 价格↑ / 价格↓）和「只看买得起」；顶部标签带 `data-key` 数字键 1–7，商店翻页 `a`/`d`。
+- `ui:overlay` 不要加 `blur`：整屏模糊是 MCGUI 渲染最贵的效果（docs/06）。
 - 按钮 `data-do` 见 docs/03 第 5 节。改模式/飞行/隐身类按钮必须用 `cmd:`（先关界面），否则会被 MCGUI 关界面时改回去（docs/06）。
 - 每加一个 MCGUI 按钮，最好也给箱子界面 `MenuGui` 加对应按钮（没装资源包的人用箱子界面）。
 

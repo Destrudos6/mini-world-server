@@ -1,7 +1,7 @@
 # 02 玩法设计全集
 
 每一项写清：规则 → 配置在哪 → 代码在哪。数值以代码/配置为准；本页数值抄自 2026-12-19 的代码。
-「config」指服务器上的 `plugins/JiangHu/config.yml`（默认值在仓库 `custom/jianghu/src/main/resources/config.yml`，新加的项开服时会自动补进服务器的文件，**已存在的项不会被仓库默认值覆盖**——要改线上数值，改服务器上的文件或在代码里改默认值并让用户删掉那一项）。
+「config」指服务器上的 `plugins/MiniWorld/config.yml`（默认值在仓库 `custom/jianghu/src/main/resources/config.yml`，新加的项开服时会自动补进服务器的文件，**已存在的项不会被仓库默认值覆盖**——要改线上数值，改服务器上的文件或在代码里改默认值并让用户删掉那一项）。
 
 ---
 
@@ -275,7 +275,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 10. 暮色世界（仿「暮色森林」模组，不是模组）
 
 - **世界**：独立世界 `world_twilight`（文件在 `world/dimensions/minecraft/world_twilight`，本地测试服观察所得），开服自动创建/加载。群系只有黑森林（主）、沼泽、蘑菇岛、原始松木针叶林、河流（`Twilight.Biomes`）。永远黄昏（`twilight.dusk-time` 12600）、永远晴天、床睡不着、怪不会被太阳晒。若和主世界共用时钟，就只给玩家显示黄昏（`setPlayerTime`），不改主世界时间。
-- **建门**（主世界）：挖 2×2 水源；四周一圈 12 格种花，至少 `portal-min-flowers`（8）朵，其余可以是草/蕨（`portal-allow-grass`）；往水里扔一颗钻石 → 落雷特效 → 4 格水变成末地传送门方块。暮色那头自动找平地生成回程门和一圈花。两头的连接存在 `plugins/JiangHu/twilight-portals.yml`。门不怕活塞、水流、爆炸、怪物；只有管理员（管理模式 + 创造）能拆。花不够会提示还差几朵；别人领地里要有建造权限。原版末地传送被拦截。
+- **建门**（主世界）：挖 2×2 水源；四周一圈 12 格种花，至少 `portal-min-flowers`（8）朵，其余可以是草/蕨（`portal-allow-grass`）；往水里扔一颗钻石 → 落雷特效 → 4 格水变成末地传送门方块。暮色那头自动找平地生成回程门和一圈花。两头的连接存在 `plugins/MiniWorld/twilight-portals.yml`。门不怕活塞、水流、爆炸、怪物；只有管理员（管理模式 + 创造）能拆。花不够会提示还差几朵；别人领地里要有建造权限。原版末地传送被拦截。
 - **进入条件**：全服解锁制——任意在线玩家达到 `twilight.min-level`（Lv20「登堂入室」，230 小时）后，所有人永久可进（记录在 `twilight-state.yml`，全服广播）。未解锁时走进门会被弹开并提示差多少；`/home`、`/tpa` 等方式也进不去。管理模式下不受限。`twilight.enabled: false` 时只有管理员能进（菜单可开关）。
 - **怪物**：敌对怪 血×1.5、攻×1.5（`mob-health`、`mob-attack`，在全服 1.5 倍血量之上再乘）；原版掉落和经验 ×1.5（`loot-multiplier`，刷怪笼的不算）；1% 掉血月道具（`moon-item-chance`），1% 掉三种首领信物之一（`token-chance`），都乘等级掉宝加成。月相不影响暮色世界。
 - **首领**（`TwilightBoss.TYPES`，用信物在暮色世界里右键，在前方 8 格召唤；同一人冷却 `summon-cooldown` 600 秒；48 格内 `boss-idle-minutes` 20 分钟没人就消失）：

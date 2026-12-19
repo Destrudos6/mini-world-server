@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
-<title>专注</title>
+<title>迷你世界</title>
 <style>
 :root{--bg:#fff;--fg:#111;--dim:#8a8a8a;--line:#ececec;--soft:#f6f6f6;--acc:#111;--acc-fg:#fff;--ok:#1a7f37;--bad:#cf222e}
 @media (prefers-color-scheme:dark){:root{--bg:#111;--fg:#eee;--dim:#888;--line:#262626;--soft:#1a1a1a;--acc:#eee;--acc-fg:#111;--ok:#3fb950;--bad:#f85149}}
@@ -112,7 +112,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);pa
 </head>
 <body>
 <div class="wrap">
-  <header><div class="logo">专注</div><div class="who" id="who"></div></header>
+  <header><div class="logo">迷你世界</div><div class="who" id="who"></div></header>
   <div id="app"></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -273,7 +273,7 @@ async function load() {
 function render() {
   $("#who").innerHTML = ME ? `<span class="hide">${esc(ME.name)}</span><span><b>${ME.coins}</b> 金币</span><button class="link" onclick="logout()">退出</button>` : "";
   if (!ME) {
-    $("#app").innerHTML = `<div class="hero"><h1>专注换金币</h1><p>专注学习的时间会变成游戏里的等级和金币</p>
+    $("#app").innerHTML = `<div class="hero"><h1>迷你世界</h1><p>专注学习的时间会变成游戏里的等级和金币</p>
       <form class="auth" onsubmit="return auth(event)">
         <input class="inp" id="au-name" maxlength="16" placeholder="游戏 ID" autocomplete="username" required>
         <input class="inp" id="au-pw" type="password" maxlength="64" placeholder="密码" autocomplete="${authMode === "login" ? "current-password" : "new-password"}" required>
@@ -478,7 +478,7 @@ async function finishFocus(tries = 0) {
 }
 function startTick() {
   clearInterval(tick);
-  const run = ME.running; if (!run) { document.title = "专注"; return; }
+  const run = ME.running; if (!run) { document.title = "迷你世界"; return; }
   const end = run.start + run.minutes * 60000, total = run.minutes * 60000;
   let done = false;
   const f = () => {
@@ -486,7 +486,7 @@ function startTick() {
     const t = `${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}`;
     if ($("#clock")) $("#clock").textContent = t;
     if ($("#prog")) $("#prog").style.width = (100 * (1 - left / total)) + "%";
-    document.title = `${t} · 专注`;
+    document.title = `${t} · 迷你世界`;
     if (left <= 0 && !done) { done = true; clearInterval(tick); finishFocus(); }
   };
   f(); tick = setInterval(f, 1000);

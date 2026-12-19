@@ -52,7 +52,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class JiangHu extends JavaPlugin implements Listener {
     static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
-    static final Component PREFIX = Component.text("[专注] ", NamedTextColor.GOLD);
+    /** PDC 命名空间固定为 jianghu，改插件显示名也不丢旧存档里的数据 */
+    static final String LEGACY_NAMESPACE = "jianghu";
+    static final Component PREFIX = Component.text("[迷你世界] ", NamedTextColor.GOLD);
+
+    static NamespacedKey key(String k) {
+        return new NamespacedKey(LEGACY_NAMESPACE, k);
+    }
 
     Api api;
     /** 最近一次同步拿到的在线玩家数据 */
@@ -104,7 +110,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         saveDefaultConfig();
         getConfig().options().copyDefaults(true); // 新加的配置项补进 config.yml，方便调
         saveConfig();
-        trailKey = new NamespacedKey(this, "trail");
+        trailKey = key("trail");
         String key = getConfig().getString("key", "");
         boolean fresh = key == null || key.isBlank();
         if (fresh) {
@@ -205,7 +211,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 同步 ----------
     private long lastRegister = 0;
     private final Set<UUID> healed = ConcurrentHashMap.newKeySet();
-    private final NamespacedKey claimKey = new NamespacedKey(this, "claim_synced");
+    private final NamespacedKey claimKey = key("claim_synced");
 
     /** 进服后第一次同步：删档/重装后把等级分组、升级送的领地格补回来 */
     private void heal(Player p) {

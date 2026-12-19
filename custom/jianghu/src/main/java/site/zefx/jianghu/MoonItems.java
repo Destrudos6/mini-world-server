@@ -138,12 +138,12 @@ final class MoonItems implements Listener {
 
     MoonItems(JiangHu plugin) {
         this.plugin = plugin;
-        itemKey = new NamespacedKey(plugin, "jh_item");
-        bloodKey = new NamespacedKey(plugin, "blood");
+        itemKey = JiangHu.key("jh_item");
+        bloodKey = JiangHu.key("blood");
     }
 
     NamespacedKey key(String k) {
-        return new NamespacedKey(plugin, k);
+        return JiangHu.key(k);
     }
 
     static NamedTextColor color(int pool) {

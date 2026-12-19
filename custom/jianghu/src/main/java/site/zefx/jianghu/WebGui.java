@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 用 MCGUI 插件画的界面（像网页一样，鼠标点）。
- * 每个玩家一套页面文件：plugins/MCGUI/pages/jh/<玩家>/*.html，数据变了就重写文件，MCGUI 一秒内刷新。
+ * 每个玩家一套页面文件：plugins/MCGUI/pages/jh/u-<UUID 前 8 位>/*.html，数据变了就重写文件，MCGUI 一秒内刷新。
  * 没装 MCGUI、或者玩家没接受资源包时，退回箱子界面。
  */
 final class WebGui implements Listener {
@@ -404,16 +404,7 @@ final class WebGui implements Listener {
 
     /** 需要二次确认的操作，返回提示文字；不需要返回 null */
     private String sensitive(Player p, String act) {
-        if (act.startsWith("buy:") && !act.contains(":")) { // 商店里先选中、再选份数、再点购买，本身就是确认，不再点两次
-            String key = act.substring(4, act.lastIndexOf(':'));
-            int n = Integer.parseInt(act.substring(act.lastIndexOf(':') + 1));
-            for (JsonElement el : plugin.shop) {
-                JsonObject it = el.getAsJsonObject();
-                if (it.get("key").getAsString().equals(key))
-                    return "花约 " + Math.round(it.get("price").getAsDouble() * n) + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * n;
-            }
-            return "购买";
-        }
+        // buy:<物品>:<份数> 不在这里：商店里先选中、再选份数、再点购买，本身就是确认
         if (act.startsWith("adm:")) return "修改玩家数据";
         if (act.equals("adminmode") && !plugin.adminMode.isOn(p)) return "开启管理模式（成为 OP，全服会看到提示）";
         if (act.startsWith("here:trust+")) return "让 " + act.substring(11) + " 能在你的领地里建造";

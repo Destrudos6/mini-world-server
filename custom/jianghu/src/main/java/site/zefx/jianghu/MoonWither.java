@@ -168,6 +168,7 @@ final class MoonWither implements Listener {
         if (!(e.getEntity() instanceof Wither w) || e.getSpawnReason() != CreatureSpawnEvent.SpawnReason.BUILD_WITHER) return;
         int moon = plugin.gameplay.moon();
         if (moon <= 0 || w.getWorld().getEnvironment() != World.Environment.NORMAL) return;
+        if (plugin.twilight != null && plugin.twilight.is(w.getWorld())) return;
         setup(w, moon);
         Bukkit.broadcast(JiangHu.PREFIX.append(Component.text("有人在" + MoonItems.poolName(moon) + "之夜召唤了凋零，它变成了 ", NamedTextColor.YELLOW))
                 .append(Component.text(name(moon), color(moon))));

@@ -116,6 +116,15 @@ final class MoonItems implements Listener {
         def("eclipse_blade", 4, Material.NETHERITE_SWORD, null, 1, 1, "月蚀之刃", "斩杀血量低于 20% 的怪 · 吸血 20%", "右键发剑气（冷却 3 秒）", "死月凋零的遗物");
         def("heaven_bow", 4, Material.BOW, null, 1, 1, "天罚之弓", "箭会追踪、命中落雷、穿透 4 个敌人", "死月凋零的遗物");
         def("wither_staff", 4, Material.BLAZE_ROD, null, 1, 1, "凋零之杖", "右键发射凋零头颅，只伤怪（冷却 1 秒）", "死月凋零的遗物");
+        // ---- 暮色世界：召唤信物（暮色世界的怪掉） ----
+        def("naga_token", 5, Material.PAPER, "turtle_scute", 1, 16, "娜迦信物", "在暮色世界里右键，召唤首领「娜迦」", "召唤后有冷却");
+        def("lich_token", 5, Material.PAPER, "skeleton_skull", 1, 16, "巫妖信物", "在暮色世界里右键，召唤首领「巫妖」", "召唤后有冷却");
+        def("hydra_token", 5, Material.PAPER, "fire_charge", 1, 16, "九头蛇信物", "在暮色世界里右键，召唤首领「九头蛇」", "召唤后有冷却");
+        // ---- 暮色世界：首领奖励 ----
+        def("naga_scale", 6, Material.DIAMOND_CHESTPLATE, null, 1, 1, "娜迦鳞甲", "护甲 9、韧性 3、击退抗性 +30%", "娜迦的遗物");
+        def("lich_staff", 6, Material.STICK, "blaze_rod", 1, 1, "巫妖法杖", "右键发火球，只伤怪、不点火（冷却 2 秒）", "巫妖的遗物");
+        def("lich_crown", 6, Material.GOLDEN_HELMET, null, 1, 1, "巫妖王冠", "护甲 4、生命 +2 颗心、不会损坏", "巫妖的遗物");
+        def("hydra_fang", 6, Material.NETHERITE_SWORD, null, 1, 1, "九头蛇之牙", "攻击 11、火焰附加 II", "九头蛇的遗物");
     }
 
     static final Set<EntityType> BOSSES = Set.of(EntityType.ELDER_GUARDIAN, EntityType.WARDEN, EntityType.WITHER, EntityType.ENDER_DRAGON);
@@ -138,11 +147,11 @@ final class MoonItems implements Listener {
     }
 
     static NamedTextColor color(int pool) {
-        return pool == 1 ? NamedTextColor.RED : pool == 2 ? NamedTextColor.DARK_PURPLE : NamedTextColor.GOLD;
+        return pool == 1 ? NamedTextColor.RED : pool == 2 ? NamedTextColor.DARK_PURPLE : pool >= 5 ? NamedTextColor.DARK_GREEN : NamedTextColor.GOLD;
     }
 
     static String poolName(int pool) {
-        return pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : "死月凋零";
+        return pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : pool == 5 ? "暮色世界" : pool == 6 ? "暮色首领" : "死月凋零";
     }
 
     // ---------- 物品 ----------
@@ -161,6 +170,7 @@ final class MoonItems implements Listener {
         if (d.pool() >= 3) m.setEnchantmentGlintOverride(true);
         if (m instanceof PotionMeta pm) pm.setColor(id.equals("blood_potion") ? Color.fromRGB(0xB0102A) : Color.fromRGB(0x8A3FD1));
         m.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id);
+        if (plugin.twilightBoss != null) plugin.twilightBoss.decorate(id, m);
         it.setItemMeta(m);
         return it;
     }
@@ -379,6 +389,7 @@ final class MoonItems implements Listener {
         Player k = m.getKiller();
         if (k == null || !(m instanceof Enemy) || m.fromMobSpawner() || BOSSES.contains(m.getType())) return;
         if (m.getWorld().getEnvironment() != org.bukkit.World.Environment.NORMAL) return;
+        if (plugin.twilight != null && plugin.twilight.is(m.getWorld())) return; // 暮色世界有自己的掉落
         Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
         int kind = Math.max(tag == null ? 0 : tag, plugin.gameplay.moon());
         if (kind <= 0 || kind > 3) return;

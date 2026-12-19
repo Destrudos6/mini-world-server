@@ -53,6 +53,13 @@
 - 网页代码在 `web/`（Cloudflare Worker + Durable Object）。想让 Actions 自动部署网页，在仓库 Settings → Secrets 加 `CF_API_TOKEN`
 - 桥接插件在 `custom/jianghu`，第一次启动自动生成密钥并向网页注册（密钥只存在服务器的 `plugins/JiangHu/config.yml`，不进仓库）
 
+## 暮色世界
+
+- 独立世界 `world_twilight`，开服自动创建/加载（只有阴暗群系，永远黄昏）
+- 建门：主世界挖 2×2 水源，四周 12 格种花（至少 8 朵），往水里扔一颗钻石；走进去就到暮色世界，那边自动生成回程门
+- Lv.20 才能进；门的连接存在服务器 `plugins/JiangHu/twilight-portals.yml`
+- 等级门槛、怪物强度、首领血量等都在 `plugins/JiangHu/config.yml` 的 `twilight:` 下；菜单「管理」里能开关、直达
+
 ## 自定义插件
 
 在 `custom/` 下建一个文件夹，比如 `custom/pomodoro/`，放一个能 `gradle build` 的 Paper 插件项目，

@@ -110,3 +110,36 @@ level-bonus:
   mining-percent-per-level: 1    # 每级挖掘速度 +百分之几
   speed-percent-per-level: 0.25  # 每级移动速度 +百分之几
   drop-per-level: 0.015          # 每级月相道具掉率多乘多少（Lv.40 = ×1.6）
+
+# ---------------- 暮色世界 ----------------
+# 独立世界 world_twilight：只有黑森林、沼泽、蘑菇岛、原始松木针叶林、河流，永远黄昏、晴天
+# 建门：主世界挖 2×2 水源，四周 12 格种花，往水里扔一颗钻石
+twilight:
+  enabled: true              # 关掉后玩家进不去（管理员照常），菜单「管理」里也能开关
+  min-level: 20              # 进入需要的专注等级（Lv.20 = 登堂入室，230 小时）
+  dusk-time: 12600           # 锁定在几点（12000 日落，13000 入夜）
+  portal-min-flowers: 8      # 门四周 12 格里至少几朵花
+  portal-allow-grass: true   # 其余格子可以是草/蕨
+  mob-health: 1.5            # 敌对怪血量倍数（在全服血量加成之上再乘）
+  mob-attack: 1.5            # 敌对怪攻击倍数
+  loot-multiplier: 1.5       # 原版掉落和经验的倍数（刷怪笼的怪不算）
+  moon-item-chance: 0.01     # 打怪掉一件血月道具的概率（乘专注等级掉宝加成）
+  token-chance: 0.01         # 打怪掉首领信物的概率（三种随机，乘专注等级掉宝加成）
+  summon-cooldown: 600       # 同一个人召唤首领的冷却（秒）
+  boss-idle-minutes: 20      # 首领多少分钟没人在 48 格内就消失
+  lich-staff-cooldown: 2     # 巫妖法杖冷却（秒）
+  lich-staff-damage: 7       # 巫妖法杖火球伤害
+  # 首领：health 血量（上限 1024），attack 攻击，scale 体型倍数（上限 16）
+  bosses:
+    naga:     # 娜迦：放大的蠹虫，会猛扑、缠住人、叫小蛇
+      health: 300
+      attack: 8
+      scale: 5
+    lich:     # 巫妖：放大的骷髅，会放三连火球、叫亡灵（亡灵在时减伤）、瞬移
+      health: 400
+      attack: 7
+      scale: 2.5
+    hydra:    # 九头蛇：放大的劫掠兽，会喷火、震地击飞
+      health: 600
+      attack: 12
+      scale: 1.6

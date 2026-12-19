@@ -209,6 +209,12 @@ final class MenuGui implements Listener {
         feature(g, 37, p, "GSit.Sit", Material.OAK_STAIRS, "坐下", "", "sit");
         feature(g, 38, p, "GSit.Lay", Material.CYAN_BED, "躺下", "", "lay");
         feature(g, 39, p, "GSit.Crawl", Material.LEATHER_BOOTS, "爬行", "", "crawl");
+        if (plugin.twilight != null) {
+            List<String> lore = new ArrayList<>(plugin.twilight.guide());
+            lore.add("点一下把说明发到聊天栏");
+            set(g, 41, item(Material.DARK_OAK_SAPLING, "暮色世界", NamedTextColor.GOLD, lore.toArray(new String[0])),
+                    e -> { p.closeInventory(); plugin.twilight.sendGuide(p); });
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());
@@ -271,6 +277,13 @@ final class MenuGui implements Listener {
         set(g, 41, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE), run(p, "weather clear"));
         set(g, 42, item(Material.WATER_BUCKET, "下雨", NamedTextColor.WHITE), run(p, "weather rain"));
         set(g, 43, item(Material.ELYTRA, "我的飞行开关", NamedTextColor.WHITE), run(p, "fly"));
+        if (plugin.twilight != null) {
+            boolean on = plugin.twilight.enabled();
+            set(g, 45, item(on ? Material.LIME_DYE : Material.GRAY_DYE, "暮色世界：" + (on ? "开放中" : "已关闭"), NamedTextColor.GOLD, on ? "点一下关闭（管理员照常能进）" : "点一下开放"),
+                    e -> confirm(p, on ? "关闭暮色世界？" : "开放暮色世界？", () -> { plugin.twilight.toggle(p); openAdmin(p); }, () -> openAdmin(p)));
+            set(g, 46, item(Material.DARK_OAK_SAPLING, "去暮色世界", NamedTextColor.WHITE, "管理员直达"), e -> { p.closeInventory(); plugin.twilight.adminTp(p); });
+            set(g, 47, item(Material.GRASS_BLOCK, "回主世界", NamedTextColor.WHITE, "出生点"), e -> { p.closeInventory(); plugin.twilight.adminBack(p); });
+        }
         set(g, 49, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
         set(g, 53, item(Material.COMPASS, "网页管理", NamedTextColor.WHITE, "网页上能看到所有玩家"), run(p, "web"));
         bottomBar(g);

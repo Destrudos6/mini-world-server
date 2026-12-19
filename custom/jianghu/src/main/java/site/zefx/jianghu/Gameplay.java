@@ -281,6 +281,7 @@ class Gameplay implements Listener {
         if (BOSSES.contains(m.getType())) return; // Boss 保持原样
         boost(m, Attribute.ATTACK_DAMAGE, 1.15); // 平时攻击也稍微痛一点（血量统一在 onAnySpawn 里加）
         if (moon == 0 || m.getWorld().getEnvironment() != World.Environment.NORMAL) return;
+        if (plugin.twilight != null && plugin.twilight.is(m.getWorld())) return; // 月相只在主世界
         if (why != CreatureSpawnEvent.SpawnReason.NATURAL && why != CreatureSpawnEvent.SpawnReason.REINFORCEMENTS) return;
         empower(m, moon);
         double pack = moon == 3 ? 0.3 : moon == 2 ? 0.4 : 0.25;
@@ -406,7 +407,7 @@ class Gameplay implements Listener {
         double avg = MOB_COINS.getOrDefault(m.getType(), 0.1);
         if (m instanceof org.bukkit.entity.Slime s && s.getSize() <= 1) avg = 0.05;
         Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
-        int kind = Math.max(tag == null ? 0 : tag, moon);
+        int kind = Math.max(tag == null ? 0 : tag, plugin.twilight != null && plugin.twilight.is(m.getWorld()) ? 0 : moon);
         boolean blood = kind > 0;
         if (kind == 3) avg *= 10;
         else if (kind == 2) avg *= 4;

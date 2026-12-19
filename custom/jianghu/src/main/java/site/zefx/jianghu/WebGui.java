@@ -323,6 +323,11 @@ final class WebGui implements Listener {
                 plugin.moonItems.give(p, a[1], d.amount());
                 say(p, "已给你 " + d.name() + " ×" + d.amount(), true);
             }
+            case "twboss" -> {
+                if (!p.hasPermission("jianghu.admin") || a.length < 2) return;
+                close(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.twilightBoss.adminSummon(p, a[1]), 2L);
+            }
             case "moonwither" -> {
                 if (!p.hasPermission("jianghu.admin") || a.length < 2) return;
                 close(p);
@@ -378,6 +383,8 @@ final class WebGui implements Listener {
         if (act.equals("here:jh+bloodmoon")) return "开启或结束血月（全服）";
         if (act.equals("here:jh+blackmoon")) return "开启或结束黑月（全服）";
         if (act.equals("here:jh+deathmoon")) return "开启或结束死月（全服，怪会拆墙）";
+        if (act.equals("here:jh+twilight+toggle")) return plugin.twilight != null && plugin.twilight.enabled() ? "关闭暮色世界（玩家进不去，管理员照常）" : "开放暮色世界";
+        if (act.startsWith("twboss:")) return "在前方召唤首领";
         if (act.startsWith("moonwither:")) return "在前方 15 格召唤" + MoonWither.name(act.endsWith("3") ? 3 : act.endsWith("2") ? 2 : 1);
         if (act.startsWith("here:repair") || act.startsWith("here:feed") || act.startsWith("here:heal")) {
             String kind = act.startsWith("here:repair") ? "repair" : act.startsWith("here:feed") ? "feed" : "heal";
@@ -513,7 +520,8 @@ final class WebGui implements Listener {
         s.append("</div><h3>常用</h3><div class=\"grid\">");
         s.append(btn("回城", "出生点", "cmd:spawn", "")).append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"))
                 .append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""))
-                .append(btn("附近的人", "", "cmd:near", "")).append(btn("网页密码", "设置 / 修改", "cmd:jh+password", ""));
+                .append(btn("附近的人", "", "cmd:near", "")).append(btn("网页密码", "设置 / 修改", "cmd:jh+password", ""))
+                .append("<a class=\"tile\" href=\"twilight.html\"><b>暮色世界</b><small>怎么去 · Lv.").append(plugin.twilight == null ? 20 : plugin.twilight.minLevel()).append(" 可进</small></a>");
         s.append("</div><h3>工具</h3><div class=\"grid\">");
         s.append(locked(p, "simplebackpack.use", "随身背包", "", "cmd:bp")).append(locked(p, "essentials.workbench", "工作台", "", "cmd:wb"))
                 .append(locked(p, "essentials.enderchest", "末影箱", "", "cmd:ec")).append(locked(p, "essentials.anvil", "铁砧", "", "cmd:anvil"))
@@ -808,6 +816,25 @@ final class WebGui implements Listener {
         return s.append("</div></div>").append(END).toString();
     }
 
+    /** 暮色世界说明（玩家菜单里没有直接传送，靠自己建门） */
+    private String twilightPage(Player p) {
+        StringBuilder s = new StringBuilder(head("暮色世界")).append(top(p, "menu")).append("<div class=\"body\">");
+        s.append("<div class=\"cats\"><span class=\"hint\">一直是黄昏的阴暗森林，怪物更强、掉落更好，还有三个首领</span><a href=\"menu.html\" class=\"back\">返回</a></div>");
+        s.append("<h3>怎么去</h3><div class=\"rows\">");
+        List<String> g = plugin.twilight.guide();
+        for (int i = 0; i < Math.min(4, g.size()); i++) s.append("<div class=\"row\"><small>").append(esc(g.get(i))).append("</small></div>");
+        s.append("</div><h3>规则</h3><div class=\"rows\">");
+        JsonObject c = plugin.cache.get(p.getUniqueId());
+        int need = plugin.twilight.minLevel(), my = c == null ? -1 : c.get("level").getAsInt();
+        JsonObject r = plugin.rank(need);
+        String st = !plugin.twilight.enabled() ? "现在暂时关闭" : Twilight.admin(p) || my >= need ? "你可以进" : my < 0 ? "正在同步你的等级" : "你现在 Lv." + my + "，还进不去";
+        s.append("<div class=\"row\"><b>进入</b><small>需要 Lv.").append(need).append(r == null ? "" : " " + esc(r.get("name").getAsString())).append(" · ").append(esc(st)).append("</small></div>");
+        s.append("<div class=\"row\"><b>怪物</b><small>血和攻击都更高，打死掉得更多；偶尔掉血月道具和首领信物</small></div>");
+        s.append("<div class=\"row\"><b>首领</b><small>娜迦、巫妖、九头蛇：拿对应的信物在暮色世界右键召唤，打败掉专属装备</small></div>");
+        s.append("<div class=\"row\"><b>回来</b><small>走进那边的门回到你进去的门旁边；死了在主世界复活</small></div>");
+        return s.append("</div></div>").append(END).toString();
+    }
+
     private String admin(Player p) {
         StringBuilder s = new StringBuilder(head("管理")).append(top(p, "admin")).append("<div class=\"body\"><h3>玩家（点名字进去调数据）</h3><div class=\"grid\">");
         int n = 0;
@@ -831,19 +858,28 @@ final class WebGui implements Listener {
         s.append("<a class=\"tile\" href=\"moonitems-1.html\"><b>月相道具</b><small>点一下给自己</small></a>")
                 .append(btn("血月凋零", "召唤到身边", "moonwither:1", "")).append(btn("黑月凋零", "召唤到身边", "moonwither:2", ""))
                 .append(btn("死月凋零", "召唤到身边", "moonwither:3", ""));
+        if (plugin.twilight != null) {
+            boolean on = plugin.twilight.enabled();
+            s.append("</div><h3>暮色世界</h3><div class=\"grid\">");
+            s.append(btn(on ? "已开放" : "已关闭", on ? "点一下关闭" : "点一下开放", "here:jh+twilight+toggle", on ? "" : "danger"))
+                    .append(btn("去暮色世界", "管理员直达", "cmd:jh+twilight+tp", "")).append(btn("回主世界", "出生点", "cmd:jh+twilight+back", ""))
+                    .append("<a class=\"tile\" href=\"moonitems-4.html\"><b>暮色道具</b><small>信物和首领奖励</small></a>");
+            for (TwilightBoss.Type t : TwilightBoss.TYPES.values()) s.append(btn("召唤" + t.name(), "前方 8 格", "twboss:" + t.id(), ""));
+        }
         return s.append("</div></div>").append(END).toString();
     }
 
     /** 管理：月相道具列表（三页：血月 / 黑月 / 死月和凋零武器） */
     private String moonItems(Player p, int pool) {
         StringBuilder s = new StringBuilder(head("月相道具")).append(top(p, "admin")).append("<div class=\"body\"><div class=\"cats\">");
-        String[] tabs = {"血月", "黑月", "死月 · 凋零武器"};
-        for (int i = 1; i <= 3; i++)
+        String[] tabs = {"血月", "黑月", "死月 · 凋零武器", "暮色"};
+        for (int i = 1; i <= 4; i++)
             s.append("<a href=\"moonitems-").append(i).append(".html\" class=\"").append(i == pool ? "on" : "").append("\">").append(tabs[i - 1]).append("</a>");
         s.append("<span class=\"hint\">点一下给自己一份 · /jh give 玩家 id 数量</span><a href=\"admin.html\" class=\"back\">返回</a></div><div class=\"grid\" style=\"margin-top:10px\">");
         for (MoonItems.Def d : MoonItems.DEFS.values()) {
-            if (d.pool() != pool && !(pool == 3 && d.pool() == 4)) continue;
-            s.append(btn(d.name(), d.id(), "moongive:" + d.id(), d.pool() == 4 ? "hi" : ""));
+            if (d.pool() != pool && !(pool == 3 && d.pool() == 4) && !(pool == 4 && d.pool() >= 5)) continue;
+            if (pool == 4 && d.pool() < 5) continue;
+            s.append(btn(d.name(), d.id(), "moongive:" + d.id(), d.pool() == 4 || d.pool() == 6 ? "hi" : ""));
         }
         return s.append("</div></div>").append(END).toString();
     }
@@ -895,10 +931,11 @@ final class WebGui implements Listener {
         pages.put("players", players(p));
         pages.put("claims", claims(p));
         pages.put("homes", homes(p));
+        if (plugin.twilight != null) pages.put("twilight", twilightPage(p));
         if (p.hasPermission("jianghu.admin")) {
             pages.put("admin", admin(p));
             pages.put("player", player(p));
-            for (int i = 1; i <= 3; i++) pages.put("moonitems-" + i, moonItems(p, i));
+            for (int i = 1; i <= 4; i++) pages.put("moonitems-" + i, moonItems(p, i));
         }
         String sum = String.valueOf(pages.hashCode());
         if (!force && sum.equals(rendered.get(p.getUniqueId()))) return;

@@ -1,8 +1,8 @@
-name: JiangHu
+name: MiniWorld
 version: '1.0.0'
 main: site.zefx.jianghu.JiangHu
 api-version: '26.3'
-description: 专注计时 ↔ 游戏等级、金币、商店
+description: 迷你世界：专注计时 ↔ 游戏等级、金币、商店
 authors: [Destrudos6]
 softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]
 commands:

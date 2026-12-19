@@ -22,11 +22,11 @@ final class LevelBonus implements Listener {
 
     LevelBonus(JiangHu plugin) {
         this.plugin = plugin;
-        kHealth = new NamespacedKey(plugin, "lv_health");
-        kAttack = new NamespacedKey(plugin, "lv_attack");
-        kArmor = new NamespacedKey(plugin, "lv_armor");
-        kMining = new NamespacedKey(plugin, "lv_mining");
-        kSpeed = new NamespacedKey(plugin, "lv_speed");
+        kHealth = JiangHu.key("lv_health");
+        kAttack = JiangHu.key("lv_attack");
+        kArmor = JiangHu.key("lv_armor");
+        kMining = JiangHu.key("lv_mining");
+        kSpeed = JiangHu.key("lv_speed");
     }
 
     private double cfg(String k, double d) {

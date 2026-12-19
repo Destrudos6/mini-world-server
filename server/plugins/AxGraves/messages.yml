@@ -1,0 +1,51 @@
+# AxGraves 消息（中文）
+# 保留原版颜色代码和占位符：%player% %despawn-time% %item% %xp% %world% %x% %y% %z% %time% %value% %number% %min% %max% %current% %latest% %file%
+
+hologram:
+- '&#FF0000☠ &#FF0000&l%player% &#FF0000☠'
+- '&#00CC00⌛ &#00FF00%despawn-time% &#00CC00⌛'
+- '&#00AAFF%item% &f件物品 &8| &#00AAFF%xp% &f经验'
+
+help:
+- ' '
+- <gradient:#FF00FF:#DD00FF><b>AxGraves</b></gradient> <#FF55FF>帮助
+- ' <#FF55FF>➤ <white>/axgraves reload <#DDDDDD>| <#FFAAFF>重新加载插件'
+- ' <#FF55FF>➤ <white>/axgraves list <#DDDDDD>| <#FFAAFF>列出已生成的墓碑'
+- ' <#FF55FF>➤ <white>/axgraves tp <#DDDDDD>| <#FFAAFF>传送到最近的墓碑'
+- ' '
+
+gui-name: '&0%player% 的墓碑'
+
+# 服务器重启后有时找不到主人名字，会用这个名字代替
+unknown-player: 未知玩家
+
+reload:
+  success: '&#33FF33插件已成功重新加载！'
+  failed: '&#FF3333插件重新加载失败！&f%file%&#FF3333 文件有问题，请看控制台或用 YAML 校验工具修好错误！'
+
+interact:
+  not-your-grave: '&#FFAAFF你只能打开自己的墓碑！'
+
+death-message:
+  enabled: false
+  message: '&#FFAAAA你倒在了 &f%world% %x%, %y%, %z%&#FFAAAA！'
+
+grave-list:
+  header: '&#FF00FF&l=== 墓碑列表 ==='
+  grave: '&#FF00FF[传送] &#FFAAFF%player% &7- &#FFAAFF%world% %x%, %y%, %z% &7(%time%)'
+  no-graves: '&#FFAAFF没有找到墓碑！'
+
+commands:
+  invalid-value: '&#FF0000无效的参数：&#BB0000%value%'
+  invalid-command: '&#FF0000无效的命令或子命令！'
+  missing-argument: '&#FF0000缺少参数！你必须给 &#BB0000%value%&#FF0000 指定一个值。'
+  no-permission: '&#FF0000你没有权限使用这个命令！'
+  out-of-range: '&#FF0000数字 &#BB0000%number% &#FF0000必须在 &#BB0000%min% &#FF0000到 &#BB0000%max%&#FF0000 之间！'
+  player-only: '&#FF0000只有玩家可以使用这个命令！'
+  invalid-player: '&#FF0000找不到玩家 &#BB0000%player%&#FF0000！'
+  invalid-selector: '&#FF0000不能在这个命令里使用该选择器！'
+
+update-notifier: '&#FF88FFAxGraves 有新版本可用！ &#DDDDDD(&#FFFFFF当前：&#FF0000%current% &#DDDDDD| &#FFFFFF最新：&#00FF00%latest%&#DDDDDD)'
+
+# 不要修改
+version: 6

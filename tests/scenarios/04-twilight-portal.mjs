@@ -15,7 +15,7 @@ export default {
     const p = await t.bot("TestPlayer");
     await resetPlayer(t, "TestPlayer");
     await setLevel(t, p, 0);
-    const fresh = !fs.existsSync(t.server.file("plugins/JiangHu/twilight-state.yml"));
+    const fresh = !fs.existsSync(t.server.file("plugins/MiniWorld/twilight-state.yml"));
     if (!fresh) t.note("暮色世界在这个环境里已经解锁过（不是新环境），跳过「未解锁被弹开」那一步");
 
     t.step(`在 (${X},${Y},${Z}) 附近铺一块草地平台，挖 2×2 的坑（控制台搭场地）`);
@@ -106,7 +106,7 @@ export default {
     await t.sleep(1500);
     const dim = await dimension(t, "TestPlayer");
     t.check(/twilight/.test(dim), `进入了暮色世界（${dim}）`);
-    t.check(fs.existsSync(t.server.file("plugins/JiangHu/twilight-state.yml")), "解锁记录写进了 twilight-state.yml");
+    t.check(fs.existsSync(t.server.file("plugins/MiniWorld/twilight-state.yml")), "解锁记录写进了 twilight-state.yml");
 
     t.step("暮色世界那头有回程门：往前走进去回主世界");
     await t.sleep(3500);

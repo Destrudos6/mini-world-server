@@ -10,7 +10,7 @@
 - **服务端**：Paper 26.3，跑在简幻欢面板（play.simpfun.cn，游戏端口 43057）。面板只开放游戏端口，**不能新开端口**。
 - **一键部署**：面板「启动脚本」里只粘贴 `start.sh`。每次开服它从 GitHub 拉本仓库最新版，交给 `deploy.sh` 铺配置、装插件、开服。**仓库就是服务器的全部配置**（世界存档和玩家数据除外）。
 - **专注系统**：网页番茄钟 https://mc.zefx.site （Cloudflare Worker `mc-jianghu`，代码在 `web/`），专注时长换「专注等级」（40 级）和金币，金币在商店换游戏物品。
-- **自写插件 JiangHu**（`custom/jianghu`，包名 `site.zefx.jianghu`）：把网页和游戏连起来，并实现了绝大部分自定义玩法：等级特权、商店、飞行券、月相（血月/黑月/死月）、月相道具和月相凋零、暮色世界和三个首领、MCGUI 网页式菜单、管理模式、资源包合成下发等。
+- **自写插件 MiniWorld**（`plugin.yml` 显示名；模块目录 `custom/jianghu`，包名 `site.zefx.jianghu`，旧版数据目录 `plugins/JiangHu` 由部署脚本自动迁到 `plugins/MiniWorld`）：把网页和游戏连起来，并实现了绝大部分自定义玩法：等级特权、商店、飞行券、月相（血月/黑月/死月）、月相道具和月相凋零、暮色世界和三个首领、MCGUI 网页式菜单、管理模式、资源包合成下发等。
 - **用户**：中文用户，英文弱，偏好 GUI（菜单点选）而不是命令；为 2027 年考研自律而做专注系统（满级 985 小时）。
 
 ## 2. 文件地图
@@ -51,7 +51,7 @@
 
 ## 4. 黄金规则
 
-1. **公开仓库**：绝不提交密钥、令牌、密码、`plugins/JiangHu/config.yml` 里的 `key`、`ops.json`、玩家数据（`usercache.json`、`playerdata/`、LuckPerms `users/` 等）、世界存档。编译产物（`build/`、`.gradle/`、`build-out/`）、测试报告和截图（`test-report*/`）、测试缓存、Minecraft 客户端/服务端 jar、原版贴图也不提交（见 `.gitignore`）。
+1. **公开仓库**：绝不提交密钥、令牌、密码、`plugins/MiniWorld/config.yml` 里的 `key`、`ops.json`、玩家数据（`usercache.json`、`playerdata/`、LuckPerms `users/` 等）、世界存档。编译产物（`build/`、`.gradle/`、`build-out/`）、测试报告和截图（`test-report*/`）、测试缓存、Minecraft 客户端/服务端 jar、原版贴图也不提交（见 `.gitignore`）。
 2. **脚本必须是 POSIX sh**：面板用 dash 跑脚本，`[[ ]]`、数组、`echo -e` 都会出错。用 `[ ]`、`case`、`printf`。
 3. **几乎所有改动都要重启服务器才生效**（面板只在开服时拉仓库）。网页（Worker）改动不需要重启服务器，但需要部署 Worker。每次改完都要告诉用户「要不要重启、要重启几次」。
 4. **不擅自开端口、不删云实例、不花钱、不注册付费服务**。面板只有游戏端口 43057。
@@ -69,7 +69,7 @@
 |---|---|
 | [docs/01-architecture.md](docs/01-architecture.md) | 总览与架构：面板、start.sh→deploy.sh、server/ 与 server-init/、Actions、Worker、数据流 |
 | [docs/02-gameplay.md](docs/02-gameplay.md) | 玩法设计全集：40 级表、金币商店、飞行券、领地、月相、62 件道具、月相凋零、等级加成、暮色世界、管理模式、白名单、皮肤、重生 |
-| [docs/03-plugin-code-map.md](docs/03-plugin-code-map.md) | JiangHu 插件代码地图：每个类、关键方法、事件、PDC 键、config.yml 每一项、网页接口 |
+| [docs/03-plugin-code-map.md](docs/03-plugin-code-map.md) | MiniWorld 插件（`custom/jianghu`）代码地图：每个类、关键方法、事件、PDC 键、config.yml 每一项、网页接口 |
 | [docs/04-howto.md](docs/04-howto.md) | 操作手册：改配置、加删插件、加道具、加首领/模型、换材质、资源包、部署网页、白名单、管理员、重启换种子删世界、本地测试服 |
 | [docs/05-assets-and-licenses.md](docs/05-assets-and-licenses.md) | 素材来源与授权：能用什么、怎么核对、怎么署名 |
 | [docs/06-pitfalls.md](docs/06-pitfalls.md) | 踩坑与经验 + 未实测清单 |

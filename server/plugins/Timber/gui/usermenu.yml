@@ -1,0 +1,36 @@
+# Timber 用户菜单（中文）
+gui:
+  title: 砍树菜单
+  logscount:
+    title: '&e你砍下了 {count} 根原木'
+    lore:
+    - ''
+    - '&7砍树排行榜即将开放。'
+  top:
+    title: '&6砍树排行榜'
+    format: '&e#{pos} &6{player} &7- &a{count} 根'
+    empty: '&7还没有数据'
+treecuting:
+  enable:
+    title: '&b设置：&3一键砍树'
+    lore:
+    - '  '
+    - '&7状态：§a开启'
+    - '&7开启一键砍树'
+  disable:
+    title: '&b设置：&3一键砍树'
+    lore:
+    - '  '
+    - '&7状态：&4关闭'
+    - '&7关闭一键砍树'
+effects:
+  title: '&e粒子效果'
+  description: '&b当前粒子：&a{particle}'
+  descriptionnotselected:
+  - '  '
+  - '&7左键点击打开粒子菜单'
+  descriptionselected:
+  - '  '
+  - '&7右键点击移除粒子'
+  selectmessage: '§b你选择了粒子：&a{particle}'
+norightmessage: '&4你没有权限。'

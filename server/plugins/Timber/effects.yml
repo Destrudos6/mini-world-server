@@ -1,0 +1,49 @@
+effects:
+  1:
+    particle: HEART
+    guiitem: PLAYER_HEAD
+    title: "爱心"
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvYThkYTdlMjU1ZTA5YzhiMzc4ZWM4NmMwYjkyMmZhODY0YzRiMTlkMGU1ZTVkYTRkOGM3M2MyYjU2OWMyMjUwMiJ9fX0="
+  2:
+    particle: HAPPY_VILLAGER
+    title: "开心村民"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNDFiODMwZWI0MDgyYWNlYzgzNmJjODM1ZTQwYTExMjgyYmI1MTE5MzMxNWY5MTE4NDMzN2U4ZDM1NTU1ODMifX19"
+  3:
+    particle: NOTE
+    title: "音符"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZTgyYjBiN2M2OGU4ODgwMDAzMGU2NzQ1MjJhYWI0MDM5NmZhNTQzMDcyYjk0OWMwNjAwZTY2YzJlZDM1MmZmMCJ9fX0="
+  4:
+    particle: CRIT
+    title: "暴击"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNzlhYTMyYWI3NTY2MDIzYTZkMmU2MjdiNDg4OTRlZGU5NWU2ZjYyYjhlMWI1NDQ1NzMwNGUwYmQxMTFiMTZmZCJ9fX0="
+  5:
+    particle: DRAGON_BREATH
+    title: "龙息"
+    guiitem: DRAGON_HEAD
+  6:
+    particle: ENCHANTED_HIT
+    title: "附魔打击"
+    guiitem: IRON_SWORD
+  7:
+    particle: FLAME
+    title: "火焰"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOWQxZmJmZGE0ODczZTJhOWMyMzU5M2I0YTgwZTc5MWRjMzVlZTAxMDljYjc2ZDAwYWUxODFjYzBjMjRhMmM0ZCJ9fX0="
+  8:
+    particle: BUBBLE
+    title: "气泡"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvOTMwZjgxYjhjN2E3ZDA5NGUwMTcyYjE4ZTIwOWE1NGMzNjI4N2JmMjIzZWRmYWVjZDg1YTE2MjY1MjUyZDVlNSJ9fX0="
+  9:
+    particle: LAVA
+    title: "岩浆"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvNTVhYWRhZDBhMGIwOTlmNjYyNTY3ZTQ3MjNiODQ0OTlkNGI2MzRiOTFmOGQxZWIxY2I5ZTIyMTQyNGUzOWZlYSJ9fX0="
+  10:
+    particle: SQUID_INK
+    title: "鱿鱼墨水"
+    guiitem: PLAYER_HEAD
+    skull: "eyJ0ZXh0dXJlcyI6eyJTS0lOIjp7InVybCI6Imh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZTQyNjhiOTlkMmY2NTVhODMwYWJhMDdmOWVmZGY3MjBjODE1YTVkZWRjZGY4YTk0NTMzY2QxNzUxNWVkZjk2MSJ9fX0="

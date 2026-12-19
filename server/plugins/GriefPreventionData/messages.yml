@@ -1,0 +1,474 @@
+# GriefPrevention 消息（中文）
+# 键名与官方 messages.yml 保持一致，覆盖全部文本；占位符 {0} {1} {2} 不要删。
+
+Messages:
+  RespectingClaims:
+    Text: 现在会遵守领地规则。
+  IgnoringClaims:
+    Text: 现在会忽略领地规则。
+  SuccessfulAbandon:
+    Text: 已放弃领地。你现在有 {0} 个可用领地格子。
+  RestoreNatureActivate:
+    Text: 准备恢复自然！右键点击恢复自然，用 /basicclaims 停止。
+  RestoreNatureAggressiveActivate:
+    Text: 已开启强力模式。不要在你想要保留的建筑下面使用！右键点击强力恢复自然，用 /basicclaims 停止。
+  FillModeActive:
+    Text: 已开启填充模式，半径 {0}。右键点击区域进行填充。
+  TransferClaimPermission:
+    Text: 该命令需要管理领地权限。
+  TransferClaimMissing:
+    Text: 这里没有领地。请站在你要转移的管理领地里面。
+  TransferClaimAdminOnly:
+    Text: 只能把管理领地转移给玩家。
+  PlayerNotFound2:
+    Text: 最近没有叫这个名字的玩家登录过。
+  TransferTopLevel:
+    Text: 只能转移顶层领地（不能是子领地）。请站在子领地外面再试。
+  TransferSuccess:
+    Text: 领地已转移。
+  TrustListNoClaim:
+    Text: 请站在你想查看的领地里面。
+  ClearPermsOwnerOnly:
+    Text: 只有领地主人可以清空所有权限。
+  UntrustIndividualAllClaims:
+    Text: 已撤销 {0} 在你所有领地的权限。要设置单个领地的权限，请站在那个领地里面。
+  UntrustEveryoneAllClaims:
+    Text: 已清空你所有领地的权限。要设置单个领地的权限，请站在那个领地里面。
+  NoPermissionTrust:
+    Text: 你没有 {0} 的权限来管理这里的权限。
+  ClearPermissionsOneClaim:
+    Text: 已清空这个领地的权限。要给所有领地设置权限，请站在领地外面。
+  UntrustIndividualSingleClaim:
+    Text: 已撤销 {0} 在这个领地的权限。要给所有领地设置权限，请站在领地外面。
+  OnlySellBlocks:
+    Text: 领地格子只能出售，不能购买。
+  BlockPurchaseCost:
+    Text: 每个领地格子需要 {0}，你的余额是 {1}。
+  ClaimBlockLimit:
+    Text: 你已达到领地格子上限，不能再买了。
+  InsufficientFunds:
+    Text: 你的钱不够。需要 {0}，你只有 {1}。
+  MaxBonusReached:
+    Text: 无法再购买 {0} 个领地格子。服务器最多额外给 {1} 个领地格子。
+  PurchaseConfirmation:
+    Text: 已从你的账户扣除 {0}。你现在有 {1} 个可用领地格子。
+  OnlyPurchaseBlocks:
+    Text: 领地格子只能购买，不能出售。
+  BlockSaleValue:
+    Text: 每个领地格子价值 {0}。你有 {1} 个可以出售。
+  NotEnoughBlocksForSale:
+    Text: 你没有那么多可出售的领地格子。
+  BlockSaleConfirmation:
+    Text: 已向你的账户存入 {0}。你现在有 {1} 个可用领地格子。
+  AdminClaimsMode:
+    Text: 已进入管理领地模式。创建的领地免费，其他管理员也可以编辑。
+  BasicClaimsMode:
+    Text: 已回到普通领地创建模式。
+  SubdivisionMode:
+    Text: 子领地模式。用铲子在你已有的领地里划分子领地，用 /basicclaims 退出。
+  SubdivisionVideo2:
+    Text: 点击查看子领地教程：{0}
+  DeleteClaimMissing:
+    Text: 这里没有领地。
+  DeletionSubdivisionWarning:
+    Text: 这个领地包含子领地。如果确定要删除，请再输入一次 /deleteclaim。
+  DeleteSuccess:
+    Text: 领地已删除。
+  CantDeleteAdminClaim:
+    Text: 你没有权限删除管理领地。
+  DeleteAllSuccess:
+    Text: 已删除 {0} 的所有领地。
+  NoDeletePermission:
+    Text: 你没有权限删除领地。
+  AllAdminDeleted:
+    Text: 已删除所有管理领地。
+  AdjustBlocksSuccess:
+    Text: 已把 {0} 的额外领地格子调整 {1}，新的额外领地格子总数：{2}。
+  NotTrappedHere:
+    Text: 这里可以建造，自己想办法出来吧。
+  RescuePending:
+    Text: 原地停留 10 秒，就会把你传出去。请稍等。
+  NonSiegeWorld:
+    Text: 这个世界禁用了围攻。
+  AlreadySieging:
+    Text: 你已经在一场围攻中。
+  NotSiegableThere:
+    Text: '{0} 在那里没有受保护。'
+  SiegeTooFarAway:
+    Text: 你离得太远，无法围攻。
+  NoSiegeYourself:
+    Text: 不能围攻自己，别闹了。
+  NoSiegeDefenseless:
+    Text: 那个玩家毫无防备，换个目标吧。
+  AlreadyUnderSiegePlayer:
+    Text: '{0} 已经在被围攻了，一起上吧！'
+  AlreadyUnderSiegeArea:
+    Text: 那片区域已经在被围攻了，一起上吧！
+  NoSiegeAdminClaim:
+    Text: 这个区域禁用了围攻。
+  SiegeOnCooldown:
+    Text: 你还在对这个防守者或领地的围攻冷却中，换个目标吧。
+  SiegeAlert:
+    Text: 你被围攻了！现在退出游戏你会死。你必须击败 {0}、等他放弃，或者逃跑。
+  SiegeConfirmed:
+    Text: 围攻开始了！现在退出游戏你会死。你必须击败 {0}、把他赶走，或者认输离开。
+  AbandonClaimMissing:
+    Text: 请站在你要删除的领地里面，或者使用 /abandonallclaims。
+  NotYourClaim:
+    Text: 这不是你的领地。
+  DeleteTopLevelClaim:
+    Text: 要删除子领地，请站在子领地里面。否则用 /abandontoplevelclaim 删除这个领地连同所有子领地。
+  AbandonSuccess:
+    Text: 已放弃领地。你现在有 {0} 个可用领地格子。
+  ConfirmAbandonAllClaims:
+    Text: 确定要放弃你的所有领地吗？请输入 /abandonallclaims confirm 确认。
+  CantGrantThatPermission:
+    Text: 你不能授予自己没有的权限。
+  GrantPermissionNoClaim:
+    Text: 请站在你想授予权限的领地里面。
+  GrantPermissionConfirmation:
+    Text: 已授予 {0} 权限：{1}（{2}）。
+  ManageUniversalPermissionsInstruction:
+    Text: 要管理你所有领地的权限，请站在领地外面。
+  ManageOneClaimPermissionsInstruction:
+    Text: 要管理某个领地的权限，请站在那个领地里面。
+  CollectivePublic:
+    Text: 所有人
+  BuildPermission:
+    Text: 建造
+  ContainersPermission:
+    Text: 使用容器和动物
+  AccessPermission:
+    Text: 使用按钮和拉杆
+  PermissionsPermission:
+    Text: 管理权限
+  LocationCurrentClaim:
+    Text: 在这个领地
+  LocationAllClaims:
+    Text: 在你所有领地
+  PvPImmunityStart:
+    Text: 只要你的背包是空的，你就不会受到其他玩家攻击。
+  SiegeNoDrop:
+    Text: 在围攻中不能把物品丢给别人。
+  DonateItemsInstruction:
+    Text: 要捐出手里的物品，请再左键点击箱子一次。
+  ChestFull:
+    Text: 这个箱子满了。
+  DonationSuccess:
+    Text: 物品已放进箱子！
+  PlayerTooCloseForFire2:
+    Text: 你不能在离其他玩家这么近的地方点火。
+  TooDeepToClaim:
+    Text: 这个箱子太深了，无法保护。考虑把它移到浅一点的地方。
+  ChestClaimConfirmation:
+    Text: 这个箱子已受保护。
+  AutomaticClaimNotification:
+    Text: 这个箱子和附近的方块已受到保护，不会被破坏或偷东西。
+  AutomaticClaimOtherClaimTooClose:
+    Text: 无法为你的箱子创建领地，附近有另一个领地太近了！
+  UnprotectedChestWarning:
+    Text: 这个箱子没有受保护。考虑用金铲子扩大已有领地或新建一个领地。
+  ThatPlayerPvPImmune:
+    Text: 你不能攻击毫无防备的玩家。
+  CantFightWhileImmune:
+    Text: 你受 PvP 保护时不能攻击别人。
+  NoDamageClaimedEntity:
+    Text: 那属于 {0}。
+  ShovelBasicClaimMode:
+    Text: 铲子已切回普通领地模式。
+  RemainingBlocks:
+    Text: 你最多还能圈 {0} 个格子。
+  CreativeBasicsVideo2:
+    Text: 点击查看领地教程：{0}
+  SurvivalBasicsVideo2:
+    Text: 点击查看领地教程：{0}
+  TrappedChatKeyword:
+    Text: 被困;卡住;出不去了
+  TrappedInstructions:
+    Text: 你被困在别人的领地里了吗？试试 /trapped 命令。
+  PvPNoDrop:
+    Text: PvP 战斗中不能丢弃物品。
+  SiegeNoTeleport:
+    Text: 被围攻时不能传送出去。
+  BesiegedNoTeleport:
+    Text: 不能传送进被围攻的区域。
+  SiegeNoContainers:
+    Text: 围攻中不能打开容器。
+  PvPNoContainers:
+    Text: PvP 战斗中不能打开容器。
+  PvPImmunityEnd:
+    Text: 现在可以和其他玩家战斗了。
+  NoBedPermission:
+    Text: '{0} 没有给你权限睡在这里。'
+  NoWildernessBuckets:
+    Text: 你只能在领地内或地下倒桶。
+  NoLavaNearOtherPlayer:
+    Text: 你不能在离 {0} 这么近的地方放岩浆。
+  TooFarAway:
+    Text: 太远了。
+  BlockNotClaimed:
+    Text: 没有人认领这个方块。
+  BlockClaimed:
+    Text: 这个方块已被 {0} 认领。
+  SiegeNoShovel:
+    Text: 围攻中不能使用铲子。
+  RestoreNaturePlayerInChunk:
+    Text: 无法恢复，{0} 在这个区块里。
+  NoCreateClaimPermission:
+    Text: 你没有圈地的权限。
+  ResizeNeedMoreBlocks:
+    Text: 你的领地格子不够这么大，还差 {0} 个。
+  NoCreativeUnClaim:
+    Text: 你不能取消认领这块地，只能扩大已有领地或新建领地。
+  ClaimResizeSuccess:
+    Text: 领地已调整大小，还剩 {0} 个可用领地格子。
+  ResizeFailOverlap:
+    Text: 不能在这里调整，会和附近的另一个领地重叠。
+  ResizeStart:
+    Text: 正在调整领地大小。请在新角的位置再用铲子点一下。
+  ResizeFailOverlapSubdivision:
+    Text: 不能在这里创建子领地，会和其他子领地重叠。考虑用 /abandonclaim 删除它，或者用铲子在角落调整大小。
+  SubdivisionStart:
+    Text: 子领地角已设置！请在这个新子领地的对角位置用铲子点一下。
+  CreateSubdivisionOverlap:
+    Text: 你选择的区域和其他子领地重叠。
+  SubdivisionSuccess:
+    Text: 子领地已创建！用 /trust 和朋友分享它。
+  CreateClaimFailOverlap:
+    Text: 不能在这里创建领地，会和你其他领地重叠。用 /abandonclaim 删除它，或者用铲子在角落调整大小。
+  CreateClaimFailOverlapOtherPlayer:
+    Text: 不能在这里创建领地，会和 {0} 的领地重叠。
+  ClaimsDisabledWorld:
+    Text: 这个世界禁用了领地。
+  ClaimStart:
+    Text: 领地角已设置！请在对面角落再用铲子点一下，圈出一块矩形领地。要取消，把铲子收起来。
+  NewClaimTooNarrow:
+    Text: 这个领地太小了，领地至少要有 {0} 格宽。
+  CreateClaimInsufficientBlocks:
+    Text: 你的领地格子不够圈下整片区域，还差 {0} 个。
+  AbandonClaimAdvertisement:
+    Text: 要删除其他领地来释放格子，请用 /abandonclaim。
+  CreateClaimFailOverlapShort:
+    Text: 你选择的区域和已有领地重叠。
+  CreateClaimSuccess:
+    Text: 领地已创建！用 /trust 和朋友分享它。
+  SiegeWinDoorsOpen:
+    Text: 恭喜！按钮和拉杆暂时解锁了。
+  RescueAbortedMoved:
+    Text: 你动了！救援已取消。
+  SiegeDoorsLockedEjection:
+    Text: 搜刮时间到了！你已被赶出领地。
+  NoModifyDuringSiege:
+    Text: 围攻期间不能修改领地。
+  OnlyOwnersModifyClaims:
+    Text: 只有 {0} 可以修改这个领地。
+  NoBuildUnderSiege:
+    Text: 这个领地正被 {0} 围攻，任何人都不能在这里建造。
+  NoBuildPvP:
+    Text: PvP 战斗中不能在领地里建造。
+  NoBuildPermission:
+    Text: 你没有 {0} 的权限在这里建造。
+  NonSiegeMaterial:
+    Text: 这种材料太硬了，破坏不了。
+  NoOwnerBuildUnderSiege:
+    Text: 被围攻时不能做任何修改。
+  NoAccessPermission:
+    Text: 你没有 {0} 的权限使用那个。
+  NoContainersSiege:
+    Text: 这个领地正被 {0} 围攻，现在任何人都不能打开这里的容器。
+  NoContainersPermission:
+    Text: 你没有 {0} 的权限使用那个。
+  OwnerNameForAdminClaims:
+    Text: 管理员
+  UnknownPlayerName:
+    Text: 某人
+  ClaimTooSmallForEntities:
+    Text: 这个领地不够大，放不下那么多实体。试着扩大领地。
+  TooManyEntitiesInClaim:
+    Text: 这个领地的实体太多了。试着扩大领地，或者移走一些动物、怪物、画或矿车。
+  YouHaveNoClaims:
+    Text: 你还没有任何领地。
+  ConfirmFluidRemoval:
+    Text: 放弃这个领地会清掉里面的岩浆。如果确定，请再输入一次 /abandonclaim。
+  AutoBanNotify:
+    Text: 已自动封禁 {0}（{1}），详情看日志。
+  AdjustGroupBlocksSuccess:
+    Text: 已把拥有 {0} 权限的玩家的额外领地格子调整 {1}，新的额外总数：{2}。
+  InvalidPermissionID:
+    Text: 请指定一个玩家名字，或者用 [方括号] 括起来的权限。
+  HowToClaimRegex:
+    Text: (^|.*\W)(how|如何|怎么|怎样)\W.*\W(claim|protect|lock|圈地|领地|保护|锁箱)(\W.*|$)
+  NoBuildOutsideClaims:
+    Text: 你必须先圈地才能在这里建造。
+  PlayerOfflineTime:
+    Text: '  上次登录：{0} 天前。'
+  BuildingOutsideClaims:
+    Text: 其他玩家也可以在这里建造。考虑创建领地来保护你的建筑！
+  TrappedWontWorkHere:
+    Text: 抱歉，找不到安全的位置传送你。请联系管理员。
+  CommandBannedInPvP:
+    Text: PvP 战斗中不能使用那个命令。
+  UnclaimCleanupWarning:
+    Text: 你放弃的领地可能会被其他玩家改动或被管理员清理。如果里面有想保留的建筑，请重新圈回来。
+  BuySellNotConfigured:
+    Text: 抱歉，领地格子的购买和出售已禁用。
+  NoTeleportPvPCombat:
+    Text: 和其他玩家战斗时不能传送。
+  NoTNTDamageAboveSeaLevel:
+    Text: 警告：TNT 不会破坏海平面以上的方块。
+  NoTNTDamageClaims:
+    Text: 警告：TNT 不会破坏领地内的方块。
+  IgnoreClaimsAdvertisement:
+    Text: 要忽略领地限制，请用 /ignoreclaims。
+  NoPermissionForCommand:
+    Text: 你没有权限这么做。
+  ClaimsListNoPermission:
+    Text: 你没有权限查看其他玩家的领地。
+  ExplosivesDisabled:
+    Text: 这个领地现在防爆了。再输入一次 /claimexplosions 可以关闭防护。
+  ExplosivesEnabled:
+    Text: 这个领地现在会被爆炸破坏。再输入一次 /claimexplosions 可以重新开启防护。
+  ClaimExplosivesAdvertisement:
+    Text: 要让爆炸物破坏这个领地里的方块，请用 /claimexplosions。
+  PlayerInPvPSafeZone:
+    Text: 那个玩家在 PvP 安全区里。
+  NoPistonsOutsideClaims:
+    Text: 警告：活塞不能推动领地外的方块。
+  SoftMuted:
+    Text: 已禁言 {0}。
+  UnSoftMuted:
+    Text: 已解除 {0} 的禁言。
+  DropUnlockAdvertisement:
+    Text: 其他玩家捡不了你掉的东西，除非你先用 /unlockdrops。
+  PickupBlockedExplanation:
+    Text: 除非 {0} 使用 /unlockdrops，否则你不能捡这个。
+  DropUnlockConfirmation:
+    Text: 已解锁你的掉落物，其他玩家现在可以捡了（直到你下次死亡）。
+  DropUnlockOthersConfirmation:
+    Text: 已解锁 {0} 的掉落物。
+  AdvertiseACandACB:
+    Text: 你可以用 /acb 给自己增加领地格子，或者用 /adminclaims 创建免费的管理领地。
+  AdvertiseAdminClaims:
+    Text: 你可以改用 /adminclaims 创建管理领地，和其他管理员共享。
+  AdvertiseACB:
+    Text: 你可以用 /acb 给自己增加领地格子。
+  NotYourPet:
+    Text: 那属于 {0}，除非用 /givepet 转给你。
+  PetGiveawayConfirmation:
+    Text: 宠物已转移。
+  PetTransferCancellation:
+    Text: 已取消转移宠物。
+  ReadyToTransferPet:
+    Text: 准备好了！右键点击你想送出的宠物，或者用 /givepet cancel 取消。
+  AvoidGriefClaimLand:
+    Text: 防止被拆家！圈了地，你的领地就不会被破坏。
+  BecomeMayor:
+    Text: 把领地划分成子领地，当个镇长吧！
+  ClaimCreationFailedOverClaimCountLimit:
+    Text: 你的领地数量已达上限。创建新领地前先用 /abandonclaim 删掉一个。
+  CreateClaimFailOverlapRegion:
+    Text: 你不能圈下整片区域，因为这里不允许你建造。
+  ResizeFailOverlapRegion:
+    Text: 你没有在那里建造的权限，所以不能圈那片区域。
+  ShowNearbyClaims:
+    Text: 附近找到了 {0} 个领地。
+  NoChatUntilMove:
+    Text: 抱歉，你得先稍微动一动才能聊天，这里有很多刷屏机器人 :)
+  SiegeImmune:
+    Text: 那个玩家不受 /siege 影响。
+  SetClaimBlocksSuccess:
+    Text: 已更新累计领地格子。
+  IgnoreConfirmation:
+    Text: 你已开始忽略那个玩家的聊天。
+  NotIgnoringPlayer:
+    Text: 你没有忽略那个玩家。
+  UnIgnoreConfirmation:
+    Text: 你已不再忽略那个玩家的聊天。
+  SeparateConfirmation:
+    Text: 这些玩家现在会在聊天里互相忽略。
+  UnSeparateConfirmation:
+    Text: 这些玩家现在不会在聊天里互相忽略了。
+  NotIgnoringAnyone:
+    Text: 你没有被任何人忽略。
+  TrustListHeader:
+    Text: 这里的明确权限：
+  Manage:
+    Text: 管理
+  Build:
+    Text: 建造
+  Containers:
+    Text: 容器
+  Access:
+    Text: 使用
+  HasSubclaimRestriction:
+    Text: 这个子领地不继承父领地的权限
+  StartBlockMath:
+    Text: '{0} 个游玩获得 + {1} 个额外 = 共 {2} 个。'
+  ClaimsListHeader:
+    Text: 领地列表：
+  ContinueBlockMath:
+    Text: （-{0} 个）
+  EndBlockMath:
+    Text: ' = 还剩 {0} 个可用'
+  NoClaimDuringPvP:
+    Text: PvP 战斗中不能圈地。
+  UntrustAllOwnerOnly:
+    Text: 只有领地主人可以清空它的所有权限。
+  ManagersDontUntrustManagers:
+    Text: 只有领地主人可以撤销管理员。
+  BookAuthor:
+    Text: 迷你世界
+  BookTitle:
+    Text: 如何圈地
+  BookIntro:
+    Text: 圈地来保护你的东西吧！点击上面的链接，3 分钟以内学会圈地 :)
+  BookDisabledChestClaims:
+    Text: '  在本服务器，放箱子不会自动帮你圈地。'
+  BookUsefulCommands:
+    Text: 常用命令：
+  BookLink:
+    Text: 点击：{0}
+  BookTools:
+    Text: 我们的圈地工具是 {0} 和 {1}。
+  ResizeClaimTooNarrow:
+    Text: 这个新尺寸太小了，领地至少要 {0} 格宽。
+  ResizeClaimInsufficientArea:
+    Text: 这个领地太小了，领地至少要使用 {0} 个领地格子。
+  NoProfanity:
+    Text: 请注意你的用词。
+  PlayerNotIgnorable:
+    Text: 你不能忽略那个玩家。
+  NoEnoughBlocksForChestClaim:
+    Text: 因为你没有可用的领地格子，所以没有自动帮你圈地。你可以用 /claimslist 查看剩余领地格子。
+  IsIgnoringYou:
+    Text: 那个玩家正在忽略你。
+  MustHoldModificationToolForThat:
+    Text: 你手里必须拿着金铲子才能这么做。
+  StandInClaimToResize:
+    Text: 请站在你想调整大小的领地里面。
+  ClaimsExtendToSky:
+    Text: 领地的范围总是延伸到最高建筑高度。
+  ClaimsAutoExtendDownward:
+    Text: 当你在领地下面放方块时，领地会自动向下延伸。
+  MinimumRadius:
+    Text: 最小半径是 {0}。
+  ClaimTooSmallForActiveBlocks:
+    Text: 这个领地太小了，放不下任何主动方块（漏斗、刷怪笼、信标……）。请先扩大领地。
+  TooManyActiveBlocksInClaim:
+    Text: 这个领地的主动方块（漏斗、刷怪笼、信标……）已达上限。请扩大领地，或者先移走其他主动方块。
+  ConsoleOnlyCommand:
+    Text: 这个命令只能在服务器控制台执行。
+  WorldNotFound:
+    Text: 找不到那个世界。
+  AdjustBlocksAllSuccess:
+    Text: 已把所有在线玩家的额外领地格子调整 {0}。
+  TooMuchIpOverlap:
+    Text: 抱歉，用你的 IP 登录的玩家太多了。
+  StandInSubclaim:
+    Text: 你需要站在子领地里面才能限制它
+  SubclaimRestricted:
+    Text: 这个子领地不再继承父领地的权限
+  SubclaimUnrestricted:
+    Text: 这个子领地现在会继承父领地的权限
+  NetherPortalTrapDetectionMessage:
+    Text: 你好像卡在下界传送门里了。如果是这样，我们会在几秒后把你救出来！

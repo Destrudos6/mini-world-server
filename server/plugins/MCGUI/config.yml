@@ -15,7 +15,7 @@ ui-alias: false
 # one falls back to its default.
 chat:
   # The word inside the brackets, in front of everything this plugin says.
-  prefix: "MCGUI"
+  prefix: "迷你世界"
   colour:
     # The word in the brackets, and the brackets around it.
     prefix: "#3670f8"

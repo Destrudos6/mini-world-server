@@ -295,6 +295,8 @@ custom:jianghu            本仓库 custom/<模块名>/
 
 ## 12. 本地测试服（Paper 26.3）+ 离线机器人
 
+> **现在有一键自动测试了**：`sh scripts/test/run.sh`（quick）/ `sh scripts/test/run.sh full`（加真客户端截图），`sh scripts/test/run.sh serve` 只搭环境。原理、写剧本、读报告见 [docs/10](10-testing.md)。下面是手动搭测试服的老办法，留作参考。
+
 沙箱（Hark 环境）是 **aarch64**，要下 aarch64 的 JDK；`/tmp` 可能被清空，放到工作区目录更稳。
 
 ```sh

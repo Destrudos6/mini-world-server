@@ -64,17 +64,21 @@ export default {
     t.check(hp0 > 0, `找到了血月凋零（血量 ${hp0}）`);
 
     t.step("伤害按血量倍数折算：同样打 30 点，血月凋零掉的血应该是普通凋零的 1/3");
+    // 先定住它：凋零的头颅打死玩家会给它回 5 血，测量就不准了（CI 上出现过 TestPlayer 被打死、比例算成 7.9）
+    await t.server.cmd(`data merge entity ${sel} {NoAI:1b}`);
+    await t.sleep(300);
     await t.server.cmd(`minecraft:summon wither -290 151 -300 {Tags:["mwt_w"],NoAI:1b}`);
     await t.sleep(600);
     const nsel = "@e[tag=mwt_w,limit=1]";
     const n0 = await entityNumber(t, nsel, "Health");
+    const hpBefore = await entityNumber(t, sel, "Health");
     await t.server.cmd(`damage ${sel} 30 minecraft:player_attack by Hachimew`);
     await t.server.cmd(`damage ${nsel} 30 minecraft:player_attack by Hachimew`);
     await t.sleep(600);
     const hp1 = await entityNumber(t, sel, "Health");
     const n1 = await entityNumber(t, nsel, "Health");
-    const ratio = (n0 - n1) / Math.max(0.01, hp0 - hp1);
-    t.check(ratio > 2.5 && ratio < 3.5, `普通凋零掉 ${(n0 - n1).toFixed(1)}，血月凋零掉 ${(hp0 - hp1).toFixed(1)}，比例 ${ratio.toFixed(2)}（期望约 3）`);
+    const ratio = (n0 - n1) / Math.max(0.01, hpBefore - hp1);
+    t.check(ratio > 2.5 && ratio < 3.5, `普通凋零掉 ${(n0 - n1).toFixed(1)}，血月凋零掉 ${(hpBefore - hp1).toFixed(1)}，比例 ${ratio.toFixed(2)}（期望约 3）`);
     await t.server.cmd("minecraft:kill @e[tag=mwt_w]");
 
     t.step("打死它");

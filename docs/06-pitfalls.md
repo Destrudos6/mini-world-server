@@ -73,6 +73,18 @@
 43. **BlueMap 网页地图**：用户觉得没用、费带宽，12-19 已删除；`deploy.sh` 会清理残留。面板端口 14318 不再使用。别再加网页地图。
 44. **游戏内开始专注**：做过又删了，用户认为专注应该离开游戏去做。
 
+## 自动测试（2026-12-19，详见 docs/10）
+
+45. **26.x 改了命令和规则名**：gamerule 改成蛇形新名（`advance_time`、`advance_weather`、`spawn_mobs`、`mob_griefing`、`send_command_feedback`），旧名 `doDaylightCycle` 等会报未知；控制台命令一律带 `minecraft:` 前缀，免得被 Essentials 同名命令（`time`、`give`、`kill`…）截走；在暮色世界执行要 `execute in minecraft:world_twilight run …`；`execute in 暮色 run time set` 改的却是主世界时间（时间不按维度分）。测试框架的 `server.cmd()` 会把「未知命令/参数错误」当成测试代码的错直接报出来。
+46. **mineflayer 只支持到 26.1 协议**：测试服额外装 ViaVersion + ViaBackwards 让机器人进 26.3（只在 `tests/test-plugins.txt`，**绝不写进 plugins.txt**）。mineflayer 自带的拒绝资源包在新协议下会多发一个坏包把连接弄断 → 机器人直接回原始的 `resource_pack_receive` 包。物品名字/说明在 26.x 是 NBT 组件，要先 `nbt.simplify` 再取文字。
+47. **GriefPrevention 登录冷却**：默认同一个人退出 60 秒内不能再进，和外观包提示「重新进服点『是』」矛盾；机器人反复进出也被挡 → `patches.txt` 改成 0。
+48. **`patches.txt` 对 CRLF 文件不生效**：TAB 的 `config.yml` 是 Windows 换行，整行比较永远对不上，所以 TAB 排序一直缺 lv01–lv40 组 → `deploy.sh` 比较时忽略行尾 `\r`。以后新加补丁先 `cat -A` 看一眼目标文件的换行。
+49. **26.x 客户端在 Xvfb 上开不了 OpenGL**：客户端改用 SDL3 + 自研渲染层，GLX 下报 `Couldn't find matching GLX visual` → 设 `SDL_VIDEO_FORCE_EGL=1` 走 EGL（Mesa llvmpipe）。
+50. **真客户端加载资源包时按键会丢**：重载资源时整屏是 Mojang 红色加载页，软件渲染下要十几到几十秒；要等它消失再操作。游戏里没开界面时按 Esc 会打开暂停菜单，别用 Esc「保险地关界面」。
+51. **MCGUI 用地图画界面**，打开后软件渲染下 5 秒左右才画完；`mcgui open jh/u-<uuid前8位>/<页面> <玩家>` 可以在控制台直接开某一页（页面由 JiangHu 在玩家打开菜单时写出，管理页只在管理模式下写）。
+52. **Hark 沙箱的 `/tmp` 和家目录在内存盘上**：之前的剧本 11（网页 + 浏览器）总被杀，其实是 `/tmp` 里堆了 4 GB 旧文件吃掉了内存。测试缓存放工作区，开工先清 `/tmp`。
+53. **magnetic 跨世界报错（未修，第三方 bug）**：玩家被打死回主世界后，另一个世界里的怪才死、击杀算在他头上时，magnetic 算距离抛 `Cannot measure distance between …`。只影响那一次掉落自动入包；已登记在 `tests/log-ignore.txt`。
+
 ## 已知但没修的小问题（代码层面）
 
 - `WebGui.sensitive()` 里 `act.startsWith("buy:") && !act.contains(":")` 永远为 false（死代码）；实际效果是购买不需要再点两次，正好符合注释意图，但写法是错的。

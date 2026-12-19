@@ -1,0 +1,168 @@
+# 10 自动测试
+
+改了功能，就让机器人和真客户端替你把服务器从头玩一遍。写于 2026-12-19。
+
+## 1. 一条命令
+
+```sh
+sh scripts/test/run.sh            # quick：编译插件 + 11 个剧本（机器人进服、网页），约 10 分钟
+sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截图（首领模型、道具图标、菜单），约 20~30 分钟
+sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
+sh scripts/test/run.sh list       # 列出全部剧本
+sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查用，见第 6 节）
+```
+
+- 退出码：`0` 全部通过，`1` 有剧本失败，`2` 测试环境本身没搭起来。
+- 报告：`test-report/report.md`（中文结论、失败原因、失败前的服务器日志、截图审阅清单）、`test-report/index.html`（截图一览）、`test-report/results.json`、`test-report/logs/`（`server.log` 测试服、`worker.log` 本地网页、`client.log` 真客户端、`scenarios/<剧本>.log` 每个剧本的详细过程）。
+- 需要：Linux（x86_64 或 aarch64）、Node.js 20+、Python 3、`curl`、`unzip`。JDK 25、Gradle 9.2.1、Playwright 浏览器第一次运行时自动下到缓存。full 还要 `Xvfb`、`xdotool`、ImageMagick（`import`）、Mesa（llvmpipe 软件渲染，含 EGL）。
+- 环境变量（都可不设）：
+  | 变量 | 默认 | 作用 |
+  |---|---|---|
+  | `MWT_CACHE` | `~/.cache/mws-test` | 下载缓存（JDK、Gradle、底包、测试插件、客户端文件、浏览器） |
+  | `MWT_WORK` | `/tmp/mws-test` | 临时测试服目录（每次清空重建） |
+  | `MWT_HEAP` | `1536` | 测试服 Java 堆（MB） |
+  | `MWT_CLIENT_HEAP` | `1536` | 真客户端 Java 堆（MB） |
+  | `MWT_DISPLAY` | 自动开一个 Xvfb | 用已有的 X 屏幕（如 `:99`） |
+  | `MWT_KEEP=1` | | 测完不删临时目录 |
+  | `MWT_ATTACH=1` | | 接到 `serve` 开着的环境上跑剧本（省开服时间） |
+  | `BOT_VERSION` | `26.1` | 机器人用的协议版本 |
+
+## 2. 原理
+
+```
+run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
+  └ tests/harness/main.mjs
+      1. gradle build custom/jianghu → jianghu.jar
+      2. 本地网页：scripts/build_worker.py（JH_TEST=1）→ wrangler dev（本机 127.0.0.1:8787，SQLite 在临时目录）
+      3. 测试服：用仓库自己的 deploy.sh 搭 Paper 26.3 + plugins.lock 全部插件（和正式服同一条部署路径）
+         + 刚编译的 jianghu.jar + 只给测试用的 ViaVersion/ViaBackwards；JiangHu 的 api 指向本地网页
+      4. 依次跑 tests/scenarios/NN-*.mjs；每个剧本结束后检查这段时间的服务器日志有没有报错
+      5. 写报告；GitHub Actions 里再写中文摘要
+```
+
+- **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
+- **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
+- **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。机器人不装资源包，所以看到的是箱子菜单（`MenuGui`），不是 MCGUI。
+- **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录 → 专注（测试版网页可选 0.1 分钟）→ 升级 → 商店下单（游戏里到货）→ 管理员管理页 → 手机尺寸，每步截图。
+- **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
+  - 自己实现的最小启动器：按 Mojang 版本清单下载官方客户端 jar、库、资源（跳过声音，约 110 MB）。aarch64 上把 LWJGL 原生库换成 Maven Central 的 arm64 版。
+  - 离线账号 `Hachimew`（在 admins.txt 里），`--quickPlayMultiplayer` 直接进测试服。
+  - 预先写好 `servers.dat`，把测试服的「服务器资源包」设成「启用」→ 进服自动接受资源包，不弹确认框。
+  - 预先写好 `options.txt`：中文界面、关声音、跳过第一次启动引导和多人游戏警告、GUI 缩放 2、1280×720。
+  - 在 Xvfb 虚拟屏幕上用 Mesa llvmpipe 软件渲染（**必须 `SDL_VIDEO_FORCE_EGL=1`**，见第 8 节）；`xdotool` 按键打字；ImageMagick `import` 截全屏。
+  - 剧本：进服 → 开管理模式 → 去暮色世界 → 在高空铺一块平台当摄影棚 → 依次召唤三个首领（定住 NoAI）、换角度对准截图 → 回主世界 → 用 `/jh give` 把全部月相道具分两批放进背包、按 E 截图 → `/menu` 打开 MCGUI 主菜单 → 控制台 `mcgui open jh/u-<uuid前8位>/<页面> Hachimew` 逐页截图（商店、等级、领地、家、玩家、暮色、管理各标签、月相道具 4 页）。
+  - **像素规则**（`checkPixels`）：品红缺贴图像素（R、B>230，G<30）超过 0.3% 失败；全黑/全一个颜色失败；指定区域（如画面中间）颜色变化太小算「空的」失败。像素规则只抓明显问题，**模型长得对不对要人/Agent 看图判断**。
+
+## 3. 剧本清单
+
+| 剧本 | 测什么 |
+|---|---|
+| 01-join-whitelist | 白名单里的人能进、名单外被挡；默认不是 OP；离线 UUID；插件把在线玩家同步到网页；`/jh info` |
+| 02-admin-mode | 管理模式：菜单开（确认）→ OP、能切创造；关 → 撤 OP；控制台 deop 后 65 秒不会被加回；重进默认关 |
+| 03-menu | 箱子菜单：按钮齐全、未解锁按钮灰色并写「Lv.X 解锁」、等级奖励页、商店、关闭 |
+| 04-twilight-portal | 机器人亲手建暮色之门（倒 4 桶水、种 12 朵花、扔钻石）；没人到 Lv.20 走进门被挡；到 Lv.20 全服解锁、进门、回程门回主世界 |
+| 05-level-perks | 网页改等级 → 插件同步 → 随身工作台、坐下等特权和生命/攻击加成按等级生效、降级收回 |
+| 06-shop | 箱子商店：金币不够买不了；买了扣网页金币、东西进背包 |
+| 07-bosses | 管理菜单去暮色世界、召唤三个首领（菜单 + 命令）、Boss 血条、击败广播、捡起奖励 |
+| 08-moon | 血月/黑月/死月开关（标题、怪被加强、结束广播）；月相凋零召唤、伤害按倍数折算、能打死 |
+| 09-moon-items | 代表性月相道具：飞行券包、催熟粉、连锁斧、雷击箭等实际使用的效果 |
+| 10-resource-pack | 资源包合成 → 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
+| 11-web | 网页（见上） |
+| 12-client-screens | 真客户端截图（只在 full） |
+
+## 4. 写新剧本
+
+在 `tests/scenarios/` 加 `NN-名字.mjs`（两位数字开头才会被当成剧本；`_lib.mjs` 是共用小步骤）：
+
+```js
+import { resetPlayer, setLevel, adminOn, adminOff, tp, arena } from "./_lib.mjs";
+
+export default {
+  title: "一句话说测什么",
+  timeout: 180000,          // 可选，默认 180 秒
+  // modes: ["full"],       // 可选，只在 full 跑
+  // allowErrors: true,     // 可选，本剧本允许服务器日志有报错（一般别用）
+  async run(t) {
+    const p = await t.bot("TestPlayer");           // 机器人进服（剧本结束自动下线）；Hachimew 是管理员，Stranger 不在白名单
+    await resetPlayer(t, "TestPlayer");            // 清背包、回生存、回出生点
+    await setLevel(t, p, 8);                       // 像网页管理员一样改等级，等插件同步
+
+    t.step("做什么（会出现在报告里）");
+    const m = p.cmd("jh wb");                      // 机器人打命令（不带 /）
+    await p.waitMsg(/打开了工作台|Lv\.8 解锁/, 5000, m);
+    p.cmd("menu"); await p.waitWindow(/^菜单$/); await p.click(/^商店$/);   // 箱子界面
+    await t.server.cmd("minecraft:give TestPlayer diamond 1");             // 控制台命令（写错会直接报「测试代码的问题」）
+    t.check(p.has(/diamond/), "背包里有钻石");      // 断言；t.eq(实际, 期望, 说明)
+    t.note("观察到的、值得记一笔的事");
+    // t.worker.admin("coins", "TestPlayer", 500, "set") 改网页数据；t.worker.player("TestPlayer") 读网页数据
+  },
+};
+```
+
+要点：
+
+- **控制台命令用 26.x 写法**，带 `minecraft:` 前缀，免得被 Essentials 同名命令截走：gamerule 用蛇形新名（`advance_time`、`advance_weather`、`spawn_mobs`、`mob_griefing`、`send_command_feedback`），不是旧的 `doDaylightCycle` 等；效果时长用 `infinite`；在别的维度执行用 `execute in minecraft:world_twilight run …`。`t.server.cmd()` 会检查「未知命令/参数错误」并直接报错。
+- 等消息时先 `const m = p.mark()` 再操作，`waitMsg(re, 超时, m)` 只看之后的消息，避免匹配到旧消息。
+- 剧本之间共用一个测试服，**结束前把自己改过的东西改回去**（模式、gamerule、管理模式）。
+- 要真客户端看画面的，加到剧本 12 或新写一个 `modes: ["full"]` 的剧本，用 `t.startClient(名字)`、`t.client.chat()`、`t.client.key()`、`t.client.shot(file, 规则)`，截图路径用 `t.screen(名字, 应该看到什么)` 取（会登记进报告和 index.html）。
+- 日志里新出现的报错默认算失败。确认无害才加进 `tests/log-ignore.txt`，**必须写原因**。
+- 只对测试服生效的配置改动写进 `tests/server-overrides.txt`（格式同 `patches.txt`），每条写清原因。
+
+## 5. 读报告与截图
+
+1. 先看 `report.md` 开头的结论和「结果一览」。
+2. 失败的剧本有：失败原因（第一行就是关键）、这段时间服务器日志里的报错、做到哪一步、失败前最后 25 行服务器日志。更细的过程（机器人收到的每条消息、点了哪格）在 `logs/scenarios/<剧本>.log`。
+3. 「环境警告」里如果有「测试配置改动没生效」「有插件没装上」，先处理它，后面的失败可能都是它引起的。
+4. full 模式要**逐张看截图**：打开 `index.html`，对照每张图下的「应该看到」。重点看：
+   - 首领：是暮色森林风格的模型，不是放大的蠹虫/骷髅/劫掠兽；没有紫黑方块；血条名字对。
+   - 背包：每格是各自的道具图标，没有紫黑方块，不是一排排同样的纸。
+   - 菜单：中文正常、按钮不重叠、不被截断、图标显示。
+5. GitHub Actions：每次运行的摘要页有中文要点；Artifacts 里 `test-report-quick` / `test-report-full` 是完整报告，`screenshots` 是截图和 index.html（下载解压后用浏览器打开 index.html）。
+
+## 6. 排查技巧
+
+- **serve 模式**：一个终端 `sh scripts/test/run.sh serve`（搭好环境就停着），另一个终端 `MWT_ATTACH=1 sh scripts/test/run.sh quick 07` 反复跑某个剧本，省掉每次 1~2 分钟的编译和开服。控制台命令：`echo "命令" >> /tmp/mws-test/console.txt`；日志在 `test-report-serve/logs/server.log`。注意 attach 时环境不是全新的（比如 04 的「未解锁被挡」会跳过）。
+- 真客户端排查：`MWT_ATTACH=1 sh scripts/test/run.sh full 12`；或者自己开 `Xvfb :95`，`DISPLAY=:95 xdotool …` 按键、`DISPLAY=:95 import -window root x.png` 截图。
+- 想保留测试服目录看文件：`MWT_KEEP=1`。
+- 底包坏了（比如上次建底包时被打断）：删掉缓存里的 `base-*` 目录，下次自动重建。
+
+## 7. GitHub Actions（`.github/workflows/test.yml`）
+
+- **push 到 main / PR**：跑 quick（只改 docs 或 .md 的推送不跑）。
+- **每天北京时间 05:30**（「更新插件版本」04:00 之后）+ **手动**（Actions 页面 → 自动测试 → Run workflow，可选 full/quick、只跑某些剧本）：跑 full。
+- 机器：`ubuntu-latest`（x86_64，4 核 16 GB）。full 额外 `apt-get install xvfb xdotool imagemagick mesa…`。
+- 缓存：底包、测试插件、客户端文件按 `plugins.lock` 等文件的哈希缓存；Gradle 和 npm 由各自的 setup 动作缓存。
+- 只读权限（`contents: read`），不部署任何东西，不需要任何密钥。
+
+## 8. 已知局限
+
+- 机器人用 26.1 协议经 ViaVersion 转换，个别 26.2/26.3 新内容（新方块、新物品组件）机器人看到的可能是转换后的样子；物品自定义名字/说明能读到。
+- 机器人没有资源包，MCGUI 界面只能靠真客户端截图看，**点击 MCGUI 按钮没有自动化**（只用 `mcgui open` 直接打开各页截图）。
+- 真客户端是软件渲染：慢（每张图要等几秒）、画质设置低（视距 4），光影/高画质下的问题测不出来；也没有测 Windows/macOS 客户端的字体和排版差异（以前出过「Windows 上长名字挤出界面」）。
+- 首领在截图时是定住的（NoAI），攻击动画、技能特效没测；模型是否「像」只能看图判断。
+- 多人真实交互（两个真人同时开菜单、网络卡顿）、国内网络下下载资源包的速度、面板环境（root、dash、国内镜像）测不了。
+- 月相道具只测了代表性的几件的效果；全部 62 件只看了图标。
+
+## 9. 故障排查
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| 11-web 跑一半测试服没了、`Killed` | 内存不够。Hark 沙箱的 `/tmp` 和家目录在内存盘上，旧文件会吃掉内存：清掉 `/tmp` 里的大文件，`MWT_CACHE` 放到工作区目录；`MWT_HEAP=1024`。 |
+| 客户端日志 `Failed to create backend OpenGL … Couldn't find matching GLX visual` | 26.x 客户端用 SDL3 建窗口，在 Xvfb 上 GLX 找不到它要的 sRGB 视觉 → 已用 `SDL_VIDEO_FORCE_EGL=1` 改走 EGL。要装 Mesa 的 EGL（Ubuntu：`libegl1 libegl-mesa0`）。 |
+| `Vulkan is not supported` | 正常，客户端先试 Vulkan 再退回 OpenGL。 |
+| 客户端按键没反应 | 资源包重载时是红色 Mojang 加载页，按键会丢；`waitReady()` 会等它消失。另外**别在游戏里没开界面时按 Esc**（会打开暂停菜单）。 |
+| `Failed to fetch user properties … 401` | 离线账号，正常。 |
+| 机器人进不去、被踢「You are logging in too fast」类 | GriefPrevention 登录冷却；现在正式配置已改 0。 |
+| 「控制台命令写错了（测试代码的问题）」 | 26.x 改了命令/规则名，照第 4 节改。 |
+| 「剧本本身通过了，但这段时间服务器日志里有报错」 | 真报错先修；确认无害再加 `tests/log-ignore.txt` 并写原因。 |
+| 「测试配置改动没生效：找不到整行」 | 插件升级改了配置写法，更新 `tests/server-overrides.txt`。 |
+| 「另一个测试还在跑」 | 同一台机器同时只能跑一个；确认没在跑就删 `/tmp/mws-test.pid`。 |
+
+## 10. 测试发现的问题（2026-12-19 第一次全量测试）
+
+| 问题 | 处理 |
+|---|---|
+| `patches.txt` 对 Windows 换行（CRLF）的配置文件不生效：TAB 的 `config.yml` 是 CRLF，排序那行永远对不上，所以 TAB 排序一直没有 lv01–lv40 组（每个等级组都提示不在排序列表里） | 已修：`deploy.sh` 比较时忽略行尾 `\r`、替换时保留 `\r`。下次重启生效 |
+| GriefPrevention 默认「退出后 60 秒内不能再进」，和外观包提示「想要的话重新进服点『是』」矛盾 | 已修：`patches.txt` 把 `LoginCooldownSeconds` 改成 0（白名单小服不怕刷屏）。配置文件已存在，下次重启生效 |
+| magnetic（自动入包）跨世界报错：玩家被打死回到主世界后，另一个世界里的怪才死（击杀记在这个玩家头上），它算距离抛 `Cannot measure distance between …` | 第三方插件的 bug，只影响那一次「掉落自动入包」。未修，日志检查里登记为已知无害（`tests/log-ignore.txt`） |
+| 截图审阅结论 | 见 docs/08 本次提交那一条 |

@@ -7,7 +7,7 @@ import path from "node:path";
 import { offlineUuid } from "../harness/util.mjs";
 
 const BOSSES = [
-  { id: "naga", name: "娜迦", type: "silverfish", cam: [0, 6, 16], expect: "娜迦：暮色森林风格的绿色大蛇头 + 后面一节节身体（BetterModel 模型），不是一只放大的蠹虫；上方有「娜迦」Boss 血条" },
+  { id: "naga", name: "娜迦", type: "silverfish", cam: [6, 22, 14], expect: "娜迦：暮色森林风格的绿色大蛇头 + 后面一节节身体（BetterModel 模型），不是一只放大的蠹虫；上方有「娜迦」Boss 血条" },
   { id: "lich", name: "巫妖", type: "skeleton", cam: [-7, 1.5, 3], expect: "巫妖：戴金冠、披斗篷的骷髅法师模型，手里没有法杖；上方有「巫妖」Boss 血条" },
   { id: "hydra", name: "九头蛇", type: "ravager", cam: [-14, 4, 6], expect: "九头蛇：深色大身体 + 3 个长脖子的头（BetterModel 模型），不是劫掠兽；上方有「九头蛇」Boss 血条" },
 ];
@@ -65,11 +65,17 @@ export default {
       const sel = `@e[type=minecraft:${b.type},limit=1,nbt={BukkitValues:{"jianghu:tw_boss":"${b.id}"}}]`;
       const found = await S.cmd(`execute in ${TW} if entity ${sel}`, /Test passed|Test failed/, 8000);
       if (!/passed/.test(found)) { bad.push(`${b.name} 没召唤出来`); continue; }
+      // 定住：NoAI + 移动速度 0（娜迦的冲撞是插件推的，光 NoAI 还会往前窜）
       await S.cmd(`execute in ${TW} run data merge entity ${sel} {NoAI:1b}`);
-      const posLine = await S.cmd(`execute in ${TW} run data get entity ${sel} Pos`, /has the following entity data/, 8000);
-      const [x, y, z] = (posLine.match(/-?[\d.]+(?=d)/g) || []).map(Number);
-      await S.cmd(`execute in ${TW} run minecraft:tp ${NAME} ${(x + b.cam[0]).toFixed(1)} ${(y + b.cam[1]).toFixed(1)} ${(z + b.cam[2]).toFixed(1)} facing ${x.toFixed(1)} ${(y + 1.2).toFixed(1)} ${z.toFixed(1)}`);
-      await t.sleep(7000); // 等模型和动画在软件渲染下画出来
+      await S.cmd(`execute in ${TW} run minecraft:attribute ${sel} minecraft:movement_speed base set 0`).catch(() => {});
+      await S.cmd(`execute in ${TW} run minecraft:effect give ${sel} minecraft:slowness infinite 255 true`).catch(() => {});
+      // 站到首领旁边（相对它现在的位置）对准它；等模型画出来后再对一次，免得它挪了位置
+      for (const wait of [5000, 3000]) {
+        const posLine = await S.cmd(`execute in ${TW} run data get entity ${sel} Pos`, /has the following entity data/, 8000);
+        const [x, y, z] = (posLine.match(/-?[\d.]+(?=d)/g) || []).map(Number);
+        await S.cmd(`execute in ${TW} run minecraft:tp ${NAME} ${(x + b.cam[0]).toFixed(1)} ${(y + b.cam[1]).toFixed(1)} ${(z + b.cam[2]).toFixed(1)} facing ${x.toFixed(1)} ${(y + 1.2).toFixed(1)} ${z.toFixed(1)}`);
+        await t.sleep(wait); // 等区块和模型在软件渲染下画出来
+      }
       await shot(`c03-boss-${b.id}`, b.expect, { region: CENTER, regionName: "画面中间（首领）" });
       await S.cmd(`execute in ${TW} run minecraft:kill ${sel}`);
       await t.sleep(1000);

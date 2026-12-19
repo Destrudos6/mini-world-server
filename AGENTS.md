@@ -35,6 +35,8 @@
 | `custom/jianghu/src/main/resources/pack/` | 道具外观资源（由 `scripts/gen_item_looks.py` 生成） | 脚本 |
 | `web/worker.js`、`web/app.html` | 网页后端（Worker + Durable Object）和前端单页 | 人 |
 | `scripts/` | 生成/构建脚本（见 docs/03、docs/04） | 人 |
+| `scripts/test/run.sh`、`tests/` | 自动测试：一键入口、测试框架（`tests/harness/`）、剧本（`tests/scenarios/`）、只给测试服的插件/配置（见 docs/10） | 人 |
+| `.github/workflows/test.yml` | 自动测试：push/PR 跑 quick；每天 05:30（北京时间）+ 手动跑 full（含真客户端截图） | 人 |
 | `.github/workflows/update.yml` | 每天 04:00（北京时间）+ 推送时：编译 custom 插件、更新 lock、生成分组、生成网页图标、（有密钥时）部署网页 | 人 |
 | `docs/` | 本套文档 | 人 |
 
@@ -45,19 +47,21 @@
 3. [`docs/01-architecture.md`](docs/01-architecture.md) —— 部署链路和数据流。
 4. 按任务挑：改玩法看 [02](docs/02-gameplay.md) + [03](docs/03-plugin-code-map.md)；具体操作看 [04](docs/04-howto.md)；换材质看 [05](docs/05-assets-and-licenses.md)。
 5. [`docs/06-pitfalls.md`](docs/06-pitfalls.md) —— 已经踩过的坑，别再踩一遍。
+6. [`docs/10-testing.md`](docs/10-testing.md) —— 自动测试怎么跑、怎么加剧本（改完功能要用）。
 
 ## 4. 黄金规则
 
-1. **公开仓库**：绝不提交密钥、令牌、密码、`plugins/JiangHu/config.yml` 里的 `key`、`ops.json`、玩家数据（`usercache.json`、`playerdata/`、LuckPerms `users/` 等）、世界存档。编译产物（`build/`、`.gradle/`、`build-out/`）也不提交（见 `.gitignore`）。
+1. **公开仓库**：绝不提交密钥、令牌、密码、`plugins/JiangHu/config.yml` 里的 `key`、`ops.json`、玩家数据（`usercache.json`、`playerdata/`、LuckPerms `users/` 等）、世界存档。编译产物（`build/`、`.gradle/`、`build-out/`）、测试报告和截图（`test-report*/`）、测试缓存、Minecraft 客户端/服务端 jar、原版贴图也不提交（见 `.gitignore`）。
 2. **脚本必须是 POSIX sh**：面板用 dash 跑脚本，`[[ ]]`、数组、`echo -e` 都会出错。用 `[ ]`、`case`、`printf`。
 3. **几乎所有改动都要重启服务器才生效**（面板只在开服时拉仓库）。网页（Worker）改动不需要重启服务器，但需要部署 Worker。每次改完都要告诉用户「要不要重启、要重启几次」。
 4. **不擅自开端口、不删云实例、不花钱、不注册付费服务**。面板只有游戏端口 43057。
 5. **GUI 优先**：新功能先做进菜单（MCGUI 页面 + 箱子界面兜底），命令只作备用。可能误操作的按钮要「点两次确认」。未解锁的功能要提示「Lv.X 解锁，还差 N 小时」，不要只说「没有权限」。
 6. **克制**：只做用户要求的东西，不顺手加系统、不起花哨名字，中文朴素。
-7. **验证再报告**：能编译的要编译通过；能在本地 Paper 测试服跑的要跑；做不到的（真客户端画面、多人交互）在汇报里**列出未实测项**。
-8. **提交身份**：`git -c user.name=Hark -c user.email=hark@users.noreply.github.com commit ...`（或其他 Agent 用自己的身份，但要统一、可辨认）。推送前 `git pull --rebase`，Actions 会自动往 main 推 lock 提交，经常冲突。
-9. **素材授权**：只用开放授权且允许本服使用方式的素材，署名写进 `credits.txt`。暮色森林只能用 1.21.x 分支（CC BY-NC-SA 4.0），26.x 分支已改为保留所有权利。详见 docs/05。
-10. **改了 `MoonItems` 的道具表**就要同时改 `scripts/gen_item_looks.py` 的 `LOOKS`（脚本会 assert 检查）并重新生成 `pack/`。
+7. **验证再报告**：能编译的要编译通过；能在本地 Paper 测试服跑的要跑；做不到的（多人真实交互、面板国内网络等）在汇报里**列出未实测项**。
+8. **改功能必须加/改剧本并跑通 quick**：改了玩法、菜单、命令、网页、部署脚本或配置，就在 `tests/scenarios/` 加或改对应剧本，`sh scripts/test/run.sh` 全部通过再提交（推送后 Actions 也会跑一遍，看结果）。**外观改动**（资源包、首领模型、道具图标、MCGUI 页面）还要跑 full（本地 `sh scripts/test/run.sh full`，或 Actions 手动跑「自动测试」选 full），**逐张看截图**，在汇报里写看图结论。详见 [docs/10](docs/10-testing.md)。
+9. **提交身份**：`git -c user.name=Hark -c user.email=hark@users.noreply.github.com commit ...`（或其他 Agent 用自己的身份，但要统一、可辨认）。推送前 `git pull --rebase`，Actions 会自动往 main 推 lock 提交，经常冲突。
+10. **素材授权**：只用开放授权且允许本服使用方式的素材，署名写进 `credits.txt`。暮色森林只能用 1.21.x 分支（CC BY-NC-SA 4.0），26.x 分支已改为保留所有权利。详见 docs/05。
+11. **改了 `MoonItems` 的道具表**就要同时改 `scripts/gen_item_looks.py` 的 `LOOKS`（脚本会 assert 检查）并重新生成 `pack/`。
 
 ## 5. 文档索引
 
@@ -72,9 +76,10 @@
 | [docs/07-user-preferences.md](docs/07-user-preferences.md) | 用户偏好与协作约定 |
 | [docs/08-changelog.md](docs/08-changelog.md) | 变更日志（按提交） |
 | [docs/09-roadmap.md](docs/09-roadmap.md) | 待办与路线图 |
+| [docs/10-testing.md](docs/10-testing.md) | 自动测试：一条命令、原理、写剧本、读报告与截图、Actions、局限、故障排查 |
 
 ## 6. 最常见的三件事（速查）
 
 - **加白名单**：在 `whitelist.txt` 末尾加一行游戏 ID → 提交推送 → 重启服务器。（或让用户在面板控制台 `whitelist add 名字`，插件会自动改成离线 UUID。）
 - **加/删插件**：改 `plugins.txt` → 推送 → 等 Actions「更新插件版本」跑完（它会改 `plugins.lock`）→ 重启。新插件生成配置后若要打补丁，还要再重启一次。
-- **改插件代码**：改 `custom/jianghu/**` → 本地 `gradle build -x test` 通过 → 推送 → Actions 编译并更新 lock → 重启。
+- **改插件代码**：改 `custom/jianghu/**` → 本地 `gradle build -x test` 通过 → 加/改剧本，`sh scripts/test/run.sh` 全过 → 推送 → Actions 编译并更新 lock → 重启。

@@ -106,7 +106,12 @@ export class Bot {
     while (Date.now() - t0 < timeout) {
       const w = this.bot.currentWindow;
       // 界面的格子内容比「打开界面」晚一个包到，等有东西了再返回
-      if (w && (!titleRe || titleRe.test(plain(textOf(w.title)))) && (w.slots.slice(0, w.inventoryStart ?? w.slots.length).some(Boolean) || Date.now() - t0 > 2500)) return w;
+      if (w && (!titleRe || titleRe.test(plain(textOf(w.title)))) && (w.slots.slice(0, w.inventoryStart ?? w.slots.length).some(Boolean) || Date.now() - t0 > 2500)) {
+        // 服务器有时紧接着又开一次同名界面（窗口号变了），点旧窗口的格子会被忽略：等一下确认窗口没换
+        await sleep(400);
+        if (this.bot.currentWindow === w) return w;
+        continue;
+      }
       await sleep(100);
     }
     const w = this.bot.currentWindow;

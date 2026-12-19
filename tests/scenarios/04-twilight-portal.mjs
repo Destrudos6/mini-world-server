@@ -94,13 +94,14 @@ export default {
     }
 
     t.step("TestPlayer 到了 Lv.20 → 全服解锁 → 走进门到暮色世界");
-    m = p.mark();
+    const m0 = p.mark();
     await setLevel(t, p, 20);
-    if (fresh) await p.waitMsg(/暮色世界向所有人开放了/, 15000, m); // 升级那一刻全服广播
     await tp(t, p, X - 2.5, Y + 1, Z + 0.5, -90, 0);
     await t.sleep(3500); // 门有 3 秒防连跳
     m = p.mark();
     await tp(t, p, X + 1.0, Y + 0.3, Z + 1.0, -90, 0);
+    // 插件每 30 秒、以及有人走进门时检查一次：有 Lv.20 的人在线就全服解锁并广播（可能在升级后、也可能在进门时）
+    if (fresh) await p.waitMsg(/暮色世界向所有人开放了/, 15000, m0);
     await p.waitMsg(/^暮色世界$/, 30000, m);
     await t.sleep(1500);
     const dim = await dimension(t, "TestPlayer");

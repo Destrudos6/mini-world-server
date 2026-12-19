@@ -39,3 +39,5 @@ plugins/BlueMap/webserver.conf|port: 8100|port: 14318
 plugins/AuraSkills/config.yml|default_language: en|default_language: zh-CN
 # 领地插件：地表（海平面以上）苦力怕爆炸也破坏领地外方块，跟原版一样；领地内仍受「爆炸开关」控制；TNT 等其他爆炸保持地表不破坏
 plugins/GriefPreventionData/config.yml|  BlockSurfaceCreeperExplosions: true|  BlockSurfaceCreeperExplosions: false
+# 领地插件：TNT 等其他爆炸在领地外地表也破坏方块（领地内仍受「爆炸开关」控制）
+plugins/GriefPreventionData/config.yml|  BlockSurfaceOtherExplosions: true|  BlockSurfaceOtherExplosions: false

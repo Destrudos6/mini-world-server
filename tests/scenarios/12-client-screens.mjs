@@ -8,7 +8,8 @@ import { offlineUuid } from "../harness/util.mjs";
 
 const BOSSES = [
   { id: "naga", name: "娜迦", type: "silverfish", cam: [6, 22, 14], expect: "娜迦：暮色森林风格的绿色大蛇头 + 后面一节节身体（BetterModel 模型），不是一只放大的蠹虫；上方有「娜迦」Boss 血条" },
-  { id: "lich", name: "巫妖", type: "skeleton", cam: [-7, 1.5, 3], expect: "巫妖：戴金冠、披斗篷的骷髅法师模型，手里没有法杖；上方有「巫妖」Boss 血条" },
+  // face：把首领转过来朝着镜头偏 face 度（3/4 正面），看得到脸、领子和斗篷（侧面看领子只是一根紫色斜杆）
+  { id: "lich", name: "巫妖", type: "skeleton", cam: [-7, 1.5, 3], face: 35, expect: "巫妖：戴金冠、披紫斗篷的骷髅法师模型，头后有一圈竖起的紫色高领（模型自带，侧面看像一根斜杆），手里没有法杖；上方有「巫妖」Boss 血条" },
   { id: "hydra", name: "九头蛇", type: "ravager", cam: [-14, 4, 6], expect: "九头蛇：深色大身体 + 3 个长脖子的头（BetterModel 模型），不是劫掠兽；上方有「九头蛇」Boss 血条" },
 ];
 
@@ -56,6 +57,7 @@ export default {
     await S.cmd(`execute in ${TW} run minecraft:forceload add ${AX - R} ${AZ - R} ${AX + R} ${AZ + R}`).catch(() => {});
     await t.sleep(2000);
     await S.cmd(`execute in ${TW} run minecraft:fill ${AX - R} ${AY - 1} ${AZ - R} ${AX + R} ${AY - 1} ${AZ + R} minecraft:grass_block`);
+    await S.cmd(`minecraft:attribute ${NAME} minecraft:block_interaction_range base set 0`).catch((e) => t.note(`改方块交互距离失败：${e.message}`)); // 准星对着的方块不画黑框
 
     for (const b of BOSSES) {
       t.step(`召唤${b.name}，定住，站远一点对准它截图`);
@@ -69,11 +71,18 @@ export default {
       await S.cmd(`execute in ${TW} run data merge entity ${sel} {NoAI:1b}`);
       await S.cmd(`execute in ${TW} run minecraft:attribute ${sel} minecraft:movement_speed base set 0`).catch(() => {});
       await S.cmd(`execute in ${TW} run minecraft:effect give ${sel} minecraft:slowness infinite 255 true`).catch(() => {});
-      // 站到首领旁边（相对它现在的位置）对准它；等模型画出来后再对一次，免得它挪了位置
+      // 站到首领旁边（相对它现在的位置）对准它；等模型画出来后再对一次，免得它挪了位置。
+      // 镜头位置脚下放一块屏障：创造模式没在飞，tp 到半空会掉下去（2026-12-19 娜迦俯拍就是掉到平台上、只拍到草地）
       for (const wait of [5000, 3000]) {
         const posLine = await S.cmd(`execute in ${TW} run data get entity ${sel} Pos`, /has the following entity data/, 8000);
         const [x, y, z] = (posLine.match(/-?[\d.]+(?=d)/g) || []).map(Number);
-        await S.cmd(`execute in ${TW} run minecraft:tp ${NAME} ${(x + b.cam[0]).toFixed(1)} ${(y + b.cam[1]).toFixed(1)} ${(z + b.cam[2]).toFixed(1)} facing ${x.toFixed(1)} ${(y + 1.2).toFixed(1)} ${z.toFixed(1)}`);
+        const [cx, cy, cz] = [x + b.cam[0], y + b.cam[1], z + b.cam[2]];
+        if (b.face != null) { // 首领转向镜头（再偏一点成 3/4 正面）；MC 的 yaw：朝向 = (-sin, cos)
+          const yaw = (Math.atan2(-(cx - x), cz - z) * 180) / Math.PI + b.face;
+          await S.cmd(`execute in ${TW} run minecraft:tp ${sel} ${x.toFixed(2)} ${y.toFixed(2)} ${z.toFixed(2)} ${yaw.toFixed(1)} 0`).catch((e) => t.note(`${b.name}转向镜头失败：${e.message}`));
+        }
+        await S.cmd(`execute in ${TW} run minecraft:setblock ${Math.floor(cx)} ${Math.floor(cy) - 1} ${Math.floor(cz)} minecraft:barrier`).catch((e) => t.note(`镜头脚下放屏障失败：${e.message}`));
+        await S.cmd(`execute in ${TW} run minecraft:tp ${NAME} ${cx.toFixed(1)} ${cy.toFixed(1)} ${cz.toFixed(1)} facing ${x.toFixed(1)} ${(y + 1.2).toFixed(1)} ${z.toFixed(1)}`);
         await t.sleep(wait); // 等区块和模型在软件渲染下画出来
       }
       await shot(`c03-boss-${b.id}`, b.expect, { region: CENTER, regionName: "画面中间（首领）" });
@@ -82,6 +91,7 @@ export default {
       await S.cmd(`execute in ${TW} positioned ${AX} ${AY} ${AZ} run minecraft:kill @e[type=!player,distance=..40]`);
       await t.sleep(1500);
     }
+    await S.cmd(`minecraft:attribute ${NAME} minecraft:block_interaction_range base reset`).catch(() => {});
     await S.cmd(`execute in ${TW} run minecraft:forceload remove ${AX - R} ${AZ - R} ${AX + R} ${AZ + R}`).catch(() => {});
 
     t.step("回主世界，背包里放满月相道具，打开背包看图标");
@@ -119,10 +129,10 @@ export default {
       ["admin-moon", "管理 · 月相：血月/黑月/死月、月相凋零按钮"],
       ["admin-twilight", "管理 · 暮色：去暮色世界、召唤三个首领按钮"],
       ["admin-system", "管理 · 系统：重载、资源包等按钮"],
-      ["moonitems-1", "管理 · 月相道具第 1 页：道具图标 + 名字的格子，点了给自己"],
-      ["moonitems-2", "月相道具第 2 页"],
-      ["moonitems-3", "月相道具第 3 页"],
-      ["moonitems-4", "月相道具第 4 页"],
+      ["moonitems-1", "管理 · 月相道具第 1 页（血月）：顶部 4 个分类标签，下面是只有文字的格子（中文名 + 道具 id，按设计没有图标），点了给自己"],
+      ["moonitems-2", "月相道具第 2 页（黑月）：同上，文字格子"],
+      ["moonitems-3", "月相道具第 3 页（死月 · 凋零武器）：同上，凋零武器格子高亮"],
+      ["moonitems-4", "月相道具第 4 页（暮色）：首领信物和首领奖励，文字格子"],
     ];
     for (const [pg, expect] of pages) {
       if (!fs.existsSync(S.file(`plugins/MCGUI/pages/jh/${dir}/${pg}.html`)) && !fs.existsSync(S.file(`plugins/MCGUI/pages/jh/${dir}/${pg}`))) {

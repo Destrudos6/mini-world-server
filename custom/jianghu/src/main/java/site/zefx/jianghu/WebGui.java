@@ -863,10 +863,11 @@ final class WebGui implements Listener {
     private String twilightPage(Player p) {
         StringBuilder s = new StringBuilder(head("暮色世界")).append(top(p, "menu")).append("<div class=\"body\">");
         s.append("<div class=\"cats\"><span class=\"hint\">一直是黄昏的阴暗森林，怪物更强、掉落更好，还有三个首领</span><a href=\"menu.html\" class=\"back\">返回</a></div>");
-        s.append("<h3>怎么去</h3><div class=\"rows\">");
+        // 页面不能往下滚（.body 固定高度），两段之间收紧一点，不然最后一行「回来」被截掉一半
+        s.append("<h3 style=\"margin:6px 0 2px\">怎么去</h3><div class=\"rows\" style=\"margin-top:2px\">");
         List<String> g = plugin.twilight.guide();
         for (int i = 0; i < Math.min(4, g.size()); i++) s.append("<div class=\"row\"><small>").append(esc(g.get(i))).append("</small></div>");
-        s.append("</div><h3>规则</h3><div class=\"rows\">");
+        s.append("</div><h3 style=\"margin:6px 0 2px\">规则</h3><div class=\"rows\" style=\"margin-top:2px\">");
         JsonObject c = plugin.cache.get(p.getUniqueId());
         int need = plugin.twilight.minLevel(), my = c == null ? -1 : c.get("level").getAsInt();
         JsonObject r = plugin.rank(need);

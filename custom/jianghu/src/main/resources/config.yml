@@ -116,7 +116,7 @@ level-bonus:
 # 建门：主世界挖 2×2 水源，四周 12 格种花，往水里扔一颗钻石
 twilight:
   enabled: true              # 关掉后玩家进不去（管理员照常），菜单「管理」里也能开关
-  min-level: 20              # 进入需要的专注等级（Lv.20 = 登堂入室，230 小时）
+  min-level: 20              # 全服解锁等级：任一玩家达到这一级（Lv.20 = 登堂入室，230 小时），所有人都能进
   dusk-time: 12600           # 锁定在几点（12000 日落，13000 入夜）
   portal-min-flowers: 8      # 门四周 12 格里至少几朵花
   portal-allow-grass: true   # 其余格子可以是草/蕨

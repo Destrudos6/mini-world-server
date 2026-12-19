@@ -57,7 +57,7 @@
 
 - 独立世界 `world_twilight`，开服自动创建/加载（只有阴暗群系，永远黄昏）
 - 建门：主世界挖 2×2 水源，四周 12 格种花（至少 8 朵），往水里扔一颗钻石；走进去就到暮色世界，那边自动生成回程门
-- Lv.20 才能进；门的连接存在服务器 `plugins/JiangHu/twilight-portals.yml`
+- 服务器里有一位玩家达到 Lv.20 后全服解锁，所有人都能进（解锁记录在 `plugins/JiangHu/twilight-state.yml`）；门的连接存在服务器 `plugins/JiangHu/twilight-portals.yml`
 - 等级门槛、怪物强度、首领血量等都在 `plugins/JiangHu/config.yml` 的 `twilight:` 下；菜单「管理」里能开关、直达
 
 ## 自定义插件

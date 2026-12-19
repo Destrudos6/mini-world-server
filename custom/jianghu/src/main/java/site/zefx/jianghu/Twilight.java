@@ -115,6 +115,40 @@ final class Twilight implements Listener {
         mobKey = mi.key("tw_mob");
         minionKey = mi.key("tw_minion");
         file = new File(plugin.getDataFolder(), "twilight-portals.yml");
+        stateFile = new File(plugin.getDataFolder(), "twilight-state.yml");
+    }
+
+    // ---------- 全服解锁：有一位玩家达到门槛等级，所有人都能进 ----------
+    private final File stateFile;
+    private String unlockedBy = null;
+
+    boolean unlocked() {
+        return unlockedBy != null;
+    }
+
+    private void loadState() {
+        if (stateFile.exists()) unlockedBy = YamlConfiguration.loadConfiguration(stateFile).getString("unlocked-by", null);
+    }
+
+    /** 检查在线玩家里有没有人达到门槛，达到就全服解锁并广播 */
+    void checkUnlock() {
+        if (unlocked()) return;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            JsonObject c = plugin.cache.get(p.getUniqueId());
+            if (c == null || !c.has("level") || c.get("level").getAsInt() < minLevel()) continue;
+            unlockedBy = p.getName();
+            YamlConfiguration y = new YamlConfiguration();
+            y.set("unlocked-by", unlockedBy);
+            y.set("unlocked-at", System.currentTimeMillis());
+            try {
+                plugin.getDataFolder().mkdirs();
+                y.save(stateFile);
+            } catch (Exception ex) {
+                plugin.getLogger().warning("暮色世界解锁状态保存失败：" + ex);
+            }
+            Bukkit.broadcast(Component.text("【暮色世界】" + p.getName() + " 达到 Lv." + minLevel() + "，暮色世界向所有人开放了！", NamedTextColor.GOLD));
+            return;
+        }
     }
 
     // =====================================================================
@@ -129,6 +163,8 @@ final class Twilight implements Listener {
             world = null;
         }
         load();
+        loadState();
+        Bukkit.getScheduler().runTaskTimer(plugin, this::checkUnlock, 200L, 600L);
         if (world == null) return;
         World main = Bukkit.getWorlds().get(0);
         world.setDifficulty(main.getDifficulty() == Difficulty.PEACEFUL ? Difficulty.HARD : main.getDifficulty());
@@ -239,22 +275,10 @@ final class Twilight implements Listener {
             if (tell) warn(p, "&7暮色世界暂时关闭了");
             return false;
         }
-        JsonObject c = plugin.cache.get(p.getUniqueId());
-        if (c == null) {
-            if (tell) warn(p, "&7还在和网页同步你的等级，几秒后再试");
-            return false;
-        }
-        int lv = c.get("level").getAsInt();
-        if (lv >= minLevel()) return true;
-        if (tell) {
-            JsonObject r = plugin.rank(minLevel());
-            String more = "";
-            if (r != null && c.has("hours")) {
-                double left = r.get("hours").getAsDouble() - c.get("hours").getAsDouble();
-                if (left > 0) more = String.format("，还差 %.1f 小时专注", left);
-            }
-            warn(p, "&7进入暮色世界需要 &fLv." + minLevel() + (r == null ? "" : " " + r.get("name").getAsString()) + "&7（你现在 Lv." + lv + more + "）");
-        }
+        if (unlocked()) return true;
+        checkUnlock();
+        if (unlocked()) return true;
+        if (tell) warn(p, "&7暮色世界还没解锁：要等服务器里有一位玩家达到 &fLv." + minLevel() + "&7，所有人就都能进");
         return false;
     }
 
@@ -369,7 +393,7 @@ final class Twilight implements Listener {
             save();
             c0.getWorld().spawnParticle(Particle.PORTAL, center.clone().add(0, 0.5, 0), 120, 1, 0.5, 1, 0.5);
             c0.getWorld().playSound(center, Sound.BLOCK_END_PORTAL_SPAWN, 0.8f, 1.2f);
-            if (p.isOnline()) JiangHu.msg(p, "&a暮色之门建好了！走进去就到暮色世界" + (canEnter(p, false) ? "" : "（需要 Lv." + minLevel() + " 才进得去）"));
+            if (p.isOnline()) JiangHu.msg(p, "&a暮色之门建好了！走进去就到暮色世界" + (canEnter(p, false) ? "" : "（服务器里有人达到 Lv." + minLevel() + " 后才进得去）"));
         }, 10L);
     }
 
@@ -764,7 +788,7 @@ final class Twilight implements Listener {
                 "2. 水坑四周一圈 12 格地面种上花（至少 " + need + " 朵花" + (grass ? "，其余可以是草" : "") + "）",
                 "3. 往水里扔一颗钻石：落雷后，水变成传送门",
                 "4. 走进门就到暮色世界，那边会自动建好回来的门",
-                "进入需要 Lv." + minLevel() + "；那里一直是黄昏，怪物更强、掉落更好",
+                "服务器里有一位玩家达到 Lv." + minLevel() + " 后，所有人都能进；那里一直是黄昏，怪物更强、掉落更好",
                 "打怪偶尔掉「首领信物」，在暮色世界右键召唤首领");
     }
 
@@ -772,11 +796,8 @@ final class Twilight implements Listener {
         JiangHu.msg(p, "&6暮色世界怎么去：");
         for (String l : guide()) p.sendMessage(Component.text("  " + l, NamedTextColor.GRAY));
         if (!enabled()) p.sendMessage(Component.text("  （现在暂时关闭）", NamedTextColor.DARK_GRAY));
-        else if (!admin(p)) {
-            JsonObject c = plugin.cache.get(p.getUniqueId());
-            if (c != null) p.sendMessage(Component.text("  你现在 Lv." + c.get("level").getAsInt() + (c.get("level").getAsInt() >= minLevel() ? "，可以进" : "，还进不去"),
-                    c.get("level").getAsInt() >= minLevel() ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-        }
+        else p.sendMessage(Component.text(unlocked() ? "  已解锁（" + unlockedBy + " 最先达到 Lv." + minLevel() + "），可以进" : "  还没解锁，等有人达到 Lv." + minLevel(),
+                unlocked() ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
     }
 
     // =====================================================================

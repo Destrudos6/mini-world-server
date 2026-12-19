@@ -325,8 +325,8 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
 - 有资源包且 MCGUI 可用 → MCGUI 网页式界面（鼠标点，像网页，`WebGui`，页面：菜单、商店、领地、家、玩家、等级、暮色说明，管理模式下多出管理各页）。没装资源包 → 箱子界面（`MenuGui`、`ShopGui`）。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）用原版对话框（`ShopDialogs`）。
-- MCGUI 页面**不能往下滚**（只支持整页滚动），所以长列表一律分页、管理页分标签。
-- 确认：MCGUI 里可能误操作的按钮「再点一次确认」（`WebGui.sensitive`）；箱子菜单弹确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
+- MCGUI 页面可以往下滚（滚轮或 W/S）：长列表直接滚动展示，商店每页 40 件可滚，顶部标签按数字键 1–7 切换；管理页仍分 6 个标签方便找。
+- 确认：MCGUI 里可能误操作的按钮「再点一次确认」（`WebGui.sensitive`，10 秒内有效）；箱子菜单弹确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
 
 ---
 

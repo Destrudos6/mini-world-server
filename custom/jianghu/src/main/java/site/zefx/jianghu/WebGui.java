@@ -205,6 +205,7 @@ final class WebGui implements Listener {
         rendered.remove(p.getUniqueId());
         armed.remove(p.getUniqueId());
         toast.remove(p.getUniqueId());
+        shopPick.remove(p.getUniqueId());
         Path d = root.resolve(dir(p));
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> deleteTree(d));
     }
@@ -256,6 +257,22 @@ final class WebGui implements Listener {
                 say(p, "已执行，结果看聊天栏", true);
             }
             case "buy" -> buy(p, act.substring(4, act.lastIndexOf(':')), Integer.parseInt(act.substring(act.lastIndexOf(':') + 1)));
+            case "sel" -> { // 点商品：选中它，数量回到 1
+                String k = act.substring(4);
+                String[] old = shopPick.get(p.getUniqueId());
+                if (old != null && old[0].equals(k)) shopPick.remove(p.getUniqueId());
+                else shopPick.put(p.getUniqueId(), new String[]{k, "1"});
+                writeAll(p, false);
+            }
+            case "qty" -> { // 调数量：qty:+1 / qty:-1 / qty:=8
+                String[] cur = shopPick.get(p.getUniqueId());
+                if (cur == null) return;
+                int n = Integer.parseInt(cur[1]);
+                String v = a[1];
+                n = v.startsWith("=") ? Integer.parseInt(v.substring(1)) : n + Integer.parseInt(v);
+                cur[1] = String.valueOf(Math.max(1, Math.min(64, n)));
+                writeAll(p, false);
+            }
             case "shopcat" -> {
                 shopQuery.remove(p.getUniqueId());
                 shopPos.put(p.getUniqueId(), new int[]{Integer.parseInt(a[1]), 0});
@@ -329,7 +346,7 @@ final class WebGui implements Listener {
 
     /** 需要二次确认的操作，返回提示文字；不需要返回 null */
     private String sensitive(Player p, String act) {
-        if (act.startsWith("buy:")) {
+        if (act.startsWith("buy:") && !act.contains(":")) { // 商店里先选中、再选份数、再点购买，本身就是确认，不再点两次
             String key = act.substring(4, act.lastIndexOf(':'));
             int n = Integer.parseInt(act.substring(act.lastIndexOf(':') + 1));
             for (JsonElement el : plugin.shop) {
@@ -496,11 +513,13 @@ final class WebGui implements Listener {
         return s.append(END).toString();
     }
 
-    private static final int SHOP_PER = 20;
+    private static final int SHOP_PER = 16;
 
     /** 每个玩家当前看的商店分类 / 页码 / 搜索词（只写当前这一页，商品多了也不卡） */
     private final Map<UUID, int[]> shopPos = new HashMap<>();
     private final Map<UUID, String> shopQuery = new HashMap<>();
+    /** 选中的商品 key 和份数 */
+    private final Map<UUID, String[]> shopPick = new HashMap<>();
 
     void shopSearch(Player p, String q) {
         q = q == null ? "" : q.trim();
@@ -548,6 +567,27 @@ final class WebGui implements Listener {
             s.append("<span class=\"pgn\">").append(pg + 1).append("/").append(pages).append("</span>");
             s.append(pg < pages - 1 ? "<a class=\"pg\" data-event=\"jh\" data-do=\"shoppg:" + (pg + 1) + "\">›</a>" : "<span class=\"pg off\">›</span>");
         }
+        s.append("</div>");
+        // 购买栏：点商品选中后在这里选份数再买
+        String[] pick = shopPick.get(p.getUniqueId());
+        JsonObject sel = null;
+        if (pick != null) for (JsonElement el : plugin.shop) if (el.getAsJsonObject().get("key").getAsString().equals(pick[0])) sel = el.getAsJsonObject();
+        s.append("<div class=\"pickbar\">");
+        if (sel == null) s.append("<small>点商品选数量</small>");
+        else {
+            int n = Integer.parseInt(pick[1]);
+            int each = Math.max(1, (int) Math.round(sel.get("price").getAsInt() * d));
+            String sid = sel.get("id").getAsString();
+            if (sid.startsWith("ticket:")) sid = sid.endsWith("global") ? "phantom_membrane" : "feather";
+            s.append(icons.contains(sid) ? "<img src=\"../icons/" + sid + ".png\">" : "<span class=\"noimg\"></span>");
+            s.append("<b class=\"pname\">").append(esc(sel.get("name").getAsString())).append("</b>");
+            s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"qty:-1\">−</span><span class=\"qn\">").append(n).append(" 份</span>")
+                    .append("<span class=\"buy\" data-event=\"jh\" data-do=\"qty:1\">+</span>");
+            for (int q2 : new int[]{1, 8, 16, 64})
+                s.append("<span class=\"buy").append(q2 == n ? " on" : "").append("\" data-event=\"jh\" data-do=\"qty:=").append(q2).append("\">").append(q2).append("</span>");
+            s.append("<small>共 ").append(sel.get("amount").getAsInt() * n).append(" 个</small>");
+            s.append("<span class=\"go\" data-event=\"jh\" data-do=\"buy:").append(esc(pick[0])).append(":").append(n).append("\">购买 · ").append(each * n).append(" 金币</span>");
+        }
         s.append("</div><div class=\"items\">");
         if (all.isEmpty()) s.append("<div class=\"row\"><small>没找到，换个词试试（比如「钻石」「附魔书」「锋利」）</small></div>");
         for (JsonObject it : all.subList(pg * SHOP_PER, Math.min(all.size(), (pg + 1) * SHOP_PER))) {
@@ -556,16 +596,13 @@ final class WebGui implements Listener {
             String id = it.get("id").getAsString();
             if (id.startsWith("ticket:")) id = id.endsWith("global") ? "phantom_membrane" : "feather";
             boolean lock = level < min;
-            s.append("<div class=\"item").append(lock ? " off" : "").append("\">");
+            String k = esc(it.get("key").getAsString());
+            boolean on = sel != null && pick[0].equals(it.get("key").getAsString());
+            s.append("<div class=\"item").append(lock ? " off" : "").append(on ? " sel" : "").append("\"")
+                    .append(lock ? "" : " data-event=\"jh\" data-do=\"sel:" + k + "\"").append(">");
             s.append(icons.contains(id) ? "<img src=\"../icons/" + id + ".png\">" : "<span class=\"noimg\"></span>");
             s.append("<div class=\"info\"><b>").append(esc(it.get("name").getAsString())).append("</b><small>×").append(it.get("amount").getAsInt())
-                    .append(" · ").append(price).append(" 金币</small></div>");
-            if (lock) s.append("<span class=\"lock\">Lv.").append(min).append("</span>");
-            else {
-                String k = esc(it.get("key").getAsString());
-                s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"buy:").append(k).append(":1\">买</span>");
-                s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"buy:").append(k).append(":8\">×8</span>");
-            }
+                    .append(" · ").append(price).append(" 金币").append(lock ? " · 需 Lv." + min : "").append("</small></div>");
             s.append("</div>");
         }
         return s.append("</div></div>").append(END).toString();

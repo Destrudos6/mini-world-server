@@ -41,8 +41,18 @@ h3 { font-size: 12px; color: #777; font-weight: 400; margin: 10px 0 6px; letter-
 .item img { width: 28px; height: 28px; image-rendering: pixelated; }
 .item .noimg { width: 28px; height: 28px; background: #2a2a2a; border-radius: 6px; }
 .item .info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.item .info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item.off { opacity: 0.45; }
+.item .info b { white-space: normal; word-break: break-all; line-height: 1.2; }
+.item { cursor: pointer; }
+.item:hover { background: #2a2a2a; }
+.item.sel { background: #33402f; }
+.item.off { opacity: 0.45; cursor: default; }
+.pickbar { display: flex; align-items: center; gap: 6px; margin-top: 10px; background: #1b1b1b; border-radius: 10px; padding: 6px 10px; min-height: 30px; }
+.pickbar img, .pickbar .noimg { width: 28px; height: 28px; image-rendering: pixelated; }
+.pickbar .pname { flex: 1; min-width: 0; word-break: break-all; }
+.pickbar .qn { min-width: 40px; text-align: center; }
+.buy.on { background: #ececec; color: #111; }
+.go { background: #3d7a4a; color: #fff; border-radius: 6px; padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.go:hover { background: #4e9a5e; }
 .buy { background: #2e2e2e; border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .buy:hover { background: #ececec; color: #111; }
 .lock { color: #777; font-size: 12px; }

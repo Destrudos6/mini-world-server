@@ -62,6 +62,9 @@ lmd
 # 船能爬上一格台阶，冰道更顺
 better-boat-movement
 
+# 模型引擎：暮色首领（娜迦、巫妖、九头蛇）用暮色森林的模型和动画；模型文件在 server/plugins/BetterModel/models
+bettermodel
+
 custom:jianghu
 
 # 想要再加：去掉前面的 #

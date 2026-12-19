@@ -1,0 +1,1 @@
+{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"jianghu:blood_mark","model":{"type":"minecraft:model","model":"jianghu:item/blood_mark"}}],"fallback":{"type":"minecraft:model","model":"minecraft:item/red_dye"}}}

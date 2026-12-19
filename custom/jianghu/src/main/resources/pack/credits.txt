@@ -1,0 +1,79 @@
+迷你世界服务器资源包 · 署名与许可
+
+本包由服务器自动合成：MC GUI 菜单界面、BetterModel 生成的暮色首领模型、江湖插件的道具外观。
+服务器不因此收取任何真实货币费用。
+
+【暮色森林（The Twilight Forest）素材】
+  作者：Team Twilight（https://github.com/TeamTwilight/twilightforest）
+  来源：1.21.x 分支 commit 2479136accd8d7e486ca9849123b9ab32c1a26ac
+  许可：CC BY-NC-SA 4.0（该分支 ASSET_LICENSE：https://creativecommons.org/licenses/by-nc-sa/4.0/）
+  首领模型（娜迦、巫妖、九头蛇）：几何取自模组 Java 代码（LGPL-2.1），贴图取自上述素材，
+  由本服转换为 BetterModel 模型并加了动画、缩放了尺寸——改编作品，同样按 CC BY-NC-SA 4.0 发布。
+  标注「改编」的道具贴图经过叠层/换色，同样按 CC BY-NC-SA 4.0 发布。
+  未使用暮色森林的音效和建筑（保留版权）。
+
+【本服自绘】标注「自绘」的像素图：CC0。
+
+【道具 → 贴图】
+  thunder_arrow: 本仓库自绘像素图（arrow_thunder） —— CC0（可随意使用）
+  blast_arrow: 本仓库自绘像素图（arrow_blast） —— CC0（可随意使用）
+  frost_arrow: 本仓库自绘像素图（arrow_frost） —— CC0（可随意使用）
+  blood_potion: 暮色森林 item/fiery_blood.png —— CC BY-NC-SA 4.0
+  blood_magnet: 暮色森林 item/ore_magnet.png —— CC BY-NC-SA 4.0
+  homing_arrow: 本仓库自绘像素图（arrow_homing） —— CC0（可随意使用）
+  hook_arrow: 本仓库自绘像素图（arrow_hook） —— CC0（可随意使用）
+  tp_arrow: 本仓库自绘像素图（arrow_tp） —— CC0（可随意使用）
+  light_arrow: 本仓库自绘像素图（arrow_light） —— CC0（可随意使用）
+  pierce_arrow: 本仓库自绘像素图（arrow_pierce） —— CC0（可随意使用）
+  ore_finder: 暮色森林 item/ore_meter.png —— CC BY-NC-SA 4.0
+  grow_powder: 暮色森林 item/transformation_powder.png —— CC BY-NC-SA 4.0
+  morph_potion: 暮色森林 item/greater_potion_flask.png + greater_potion_flask_3.png（液体染色） —— CC BY-NC-SA 4.0（改编）
+  firework_bow: 暮色森林 item/ice_bow*.png（弓和拉弓三帧，两层叠成一张） —— CC BY-NC-SA 4.0（改编）
+  horn: 暮色森林 item/crumble_horn.png —— CC BY-NC-SA 4.0
+  blood_mark: 本仓库自绘像素图（mark_blood） —— CC0（可随意使用）
+  thunder_bow: 暮色森林 item/ender_bow*.png（弓和拉弓三帧） —— CC BY-NC-SA 4.0
+  multi_bow: 暮色森林 item/triple_bow*.png（弓和拉弓三帧） —— CC BY-NC-SA 4.0
+  vampire_sword: 暮色森林 item/glass_sword_solid.png + item/glass_sword_clear.png（换色） —— CC BY-NC-SA 4.0（改编）
+  tree_axe: 暮色森林 item/steeleaf_axe.png —— CC BY-NC-SA 4.0
+  area_pick: 暮色森林 item/mazebreaker_pickaxe.png —— CC BY-NC-SA 4.0
+  home_compass: 暮色森林 item/moon_dial.png —— CC BY-NC-SA 4.0
+  storm_trident: 本仓库自绘像素图（trident） —— CC0（可随意使用）
+  boomerang_axe: 暮色森林 item/knightmetal_axe.png —— CC BY-NC-SA 4.0
+  slow_sword: 暮色森林 item/ice_sword_solid.png + item/ice_sword_clear.png（叠成一张） —— CC BY-NC-SA 4.0（改编）
+  wind_sword: 暮色森林 item/steeleaf_sword.png —— CC BY-NC-SA 4.0
+  thorns_chest: 暮色森林 item/knightmetal_chestplate.png —— CC BY-NC-SA 4.0
+  feather_boots: 暮色森林 item/arctic_boots.png + item/arctic_boots_overlay.png（叠成一张） —— CC BY-NC-SA 4.0（改编）
+  water_helmet: 暮色森林 item/yeti_helmet.png —— CC BY-NC-SA 4.0
+  jump_legs: 暮色森林 item/steeleaf_leggings.png —— CC BY-NC-SA 4.0
+  smelt_pick: 暮色森林 item/fiery_pickaxe.png —— CC BY-NC-SA 4.0
+  wide_hoe: 暮色森林 item/steeleaf_hoe.png —— CC BY-NC-SA 4.0
+  carry_glove: 本仓库自绘像素图（glove） —— CC0（可随意使用）
+  pet_ball: 暮色森林 item/ice_bomb.png —— CC BY-NC-SA 4.0
+  pocket_bench: 暮色森林 block/uncrafting_table_top.png —— CC BY-NC-SA 4.0
+  xp_bottle: 暮色森林 item/greater_potion_flask.png + greater_potion_flask_3.png（液体染色） —— CC BY-NC-SA 4.0（改编）
+  death_compass: 暮色森林 item/pocket_watch.png —— CC BY-NC-SA 4.0
+  fast_saddle: 本仓库自绘像素图（saddle） —— CC0（可随意使用）
+  rein: 暮色森林 item/red_thread.png —— CC BY-NC-SA 4.0
+  black_mark: 本仓库自绘像素图（mark_black） —— CC0（可随意使用）
+  totem_charm: 暮色森林 item/charm_of_keeping_3.png —— CC BY-NC-SA 4.0
+  shadow_cloak: 本仓库自绘像素图（cloak） —— CC0（可随意使用）
+  fly_pack: 暮色森林 item/raven_feather.png —— CC BY-NC-SA 4.0
+  unbreak_badge: 暮色森林 item/lich_shield_fill.png + item/lich_shield_frame.png（叠成一张） —— CC BY-NC-SA 4.0（改编）
+  death_skull: 原版外观（不改） —— -
+  execute_sword: 暮色森林 item/ironwood_sword.png —— CC BY-NC-SA 4.0
+  quake_mace: 暮色森林 item/block_and_chain.png —— CC BY-NC-SA 4.0
+  soul_scythe: 暮色森林 item/ironwood_hoe.png（换色） —— CC BY-NC-SA 4.0（改编）
+  thor_hammer: 暮色森林 item/fortification_scepter.png —— CC BY-NC-SA 4.0
+  ghost_coat: 暮色森林 item/phantom_chestplate.png —— CC BY-NC-SA 4.0
+  team_beacon: 暮色森林 item/lamp_of_cinders.png —— CC BY-NC-SA 4.0
+  death_mark: 本仓库自绘像素图（mark_death） —— CC0（可随意使用）
+  eclipse_blade: 暮色森林 item/knightmetal_sword.png（换色） —— CC BY-NC-SA 4.0（改编）
+  heaven_bow: 暮色森林 item/seeker_bow*.png（弓和拉弓三帧） —— CC BY-NC-SA 4.0
+  wither_staff: 暮色森林 item/lifedrain_scepter.png —— CC BY-NC-SA 4.0
+  naga_token: 暮色森林 item/naga_trophy.png —— CC BY-NC-SA 4.0
+  lich_token: 暮色森林 item/lich_trophy.png —— CC BY-NC-SA 4.0
+  hydra_token: 暮色森林 item/hydra_trophy.png —— CC BY-NC-SA 4.0
+  naga_scale: 暮色森林 item/naga_chestplate.png —— CC BY-NC-SA 4.0
+  lich_staff: 暮色森林 item/twilight_scepter.png —— CC BY-NC-SA 4.0
+  lich_crown: 本仓库自绘像素图（crown） —— CC0（可随意使用）
+  hydra_fang: 暮色森林 item/fiery_sword.png —— CC BY-NC-SA 4.0

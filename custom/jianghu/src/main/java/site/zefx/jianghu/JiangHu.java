@@ -79,6 +79,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     LevelBonus levelBonus;
     Twilight twilight;
     TwilightBoss twilightBoss;
+    LookPack lookPack;
+    TwilightModels twilightModels;
 
     WebGui webGui() {
         return webGui;
@@ -145,6 +147,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(wlFix, this);
         wlFix.start();
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
+        lookPack = new LookPack(this);
+        Bukkit.getPluginManager().registerEvents(lookPack, this);
+        // BetterModel 比本插件晚启用：等开服完成再连
+        Bukkit.getScheduler().runTask(this, () -> {
+            twilightModels = new TwilightModels(this);
+            twilightBoss.attachAll();
+        });
         Bukkit.getScheduler().runTask(this, this::hookTpa);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
         Bukkit.getScheduler().runTaskTimer(this, this::sync, 40L, period);

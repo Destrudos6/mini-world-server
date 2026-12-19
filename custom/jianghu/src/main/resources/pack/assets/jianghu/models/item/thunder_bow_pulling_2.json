@@ -1,0 +1,6 @@
+{
+ "parent": "minecraft:item/bow",
+ "textures": {
+  "layer0": "jianghu:item/thunder_bow_pulling_2"
+ }
+}

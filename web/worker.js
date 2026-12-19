@@ -188,6 +188,26 @@ export class Hub extends DurableObject {
   all(q, ...a) { return this.sql.exec(q, ...a).toArray(); }
   run(q, ...a) { this.sql.exec(q, ...a); }
 
+  // ---------- 资源包 ----------
+  packTables() {
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pack (id INTEGER PRIMARY KEY, sha TEXT, data BLOB);
+      CREATE TABLE IF NOT EXISTS pack_chunk (sha TEXT, n INTEGER, data BLOB, PRIMARY KEY(sha, n));
+      CREATE TABLE IF NOT EXISTS pack_meta (id INTEGER PRIMARY KEY, sha TEXT, size INTEGER, updated INTEGER);`);
+  }
+  packMeta() {
+    this.packTables();
+    const m = this.one("SELECT sha, size FROM pack_meta WHERE id = 1");
+    if (m) return m;
+    // 还没传过新版：用旧表里那一整包（MCGUI 界面包）
+    const old = this.one("SELECT sha, length(data) AS size FROM pack WHERE id = 1");
+    if (!old) return null;
+    this.ctx.storage.transactionSync(() => {
+      this.run("INSERT INTO pack_chunk SELECT sha, 0, data FROM pack WHERE id = 1");
+      this.run("INSERT OR REPLACE INTO pack_meta VALUES (1, ?, ?, ?)", old.sha, old.size, Date.now());
+    });
+    return old;
+  }
+
   event(uuid, type, data) {
     this.run("INSERT INTO events(uuid,type,data,created) VALUES(?,?,?,?)", uuid, type, JSON.stringify(data), Date.now());
   }
@@ -342,13 +362,20 @@ export class Hub extends DurableObject {
     const isZip = (req.headers.get("content-type") || "").includes("application/zip");
     const body = req.method === "POST" && !isZip ? await req.json().catch(() => ({})) : {};
 
-    // 界面资源包（MCGUI 造的），玩家进服时下载
+    // 服务器资源包（菜单界面 + 暮色首领模型 + 道具外观，江湖插件开服时合成上传），玩家进服时下载
+    // 分块存（每块 1 MB，Durable Object 单个值有大小上限），整包最多 20 MB
     if (path === "/pack.zip" || path === "/pack.sha1") {
-      this.run("CREATE TABLE IF NOT EXISTS pack (id INTEGER PRIMARY KEY, sha TEXT, data BLOB)");
-      const row = this.one("SELECT sha, data FROM pack WHERE id = 1");
-      if (!row) return new Response("no pack", { status: 404 });
-      if (path === "/pack.sha1") return new Response(row.sha, { headers: { "content-type": "text/plain", "cache-control": "no-cache" } });
-      return new Response(row.data, { headers: { "content-type": "application/zip", "cache-control": "public, max-age=60" } });
+      const meta = this.packMeta();
+      if (!meta) return new Response("no pack", { status: 404 });
+      if (path === "/pack.sha1") return new Response(meta.sha, { headers: { "content-type": "text/plain", "cache-control": "no-cache" } });
+      const parts = this.all("SELECT data FROM pack_chunk WHERE sha = ? ORDER BY n", meta.sha);
+      const out = new Uint8Array(meta.size);
+      let off = 0;
+      for (const r of parts) { const b = new Uint8Array(r.data); out.set(b, off); off += b.length; }
+      if (off !== meta.size) return new Response("pack broken", { status: 500 });
+      // 地址带 ?v=哈希 时内容永远不变，可以长缓存
+      const cc = url.searchParams.get("v") === meta.sha ? "public, max-age=31536000, immutable" : "public, max-age=60";
+      return new Response(out, { headers: { "content-type": "application/zip", "content-length": String(meta.size), "cache-control": cc, "etag": `"${meta.sha}"` } });
     }
 
     // 服务器接口
@@ -365,10 +392,15 @@ export class Hub extends DurableObject {
 
       if (path === "/api/server/pack") {
         const data = new Uint8Array(await req.arrayBuffer());
-        if (data.length < 100 || data.length > 1800000) return json({ error: "资源包大小不对" }, 400);
+        if (data.length < 100 || data.length > PACK_MAX) return json({ error: `资源包大小不对（${data.length} 字节，最多 ${PACK_MAX}）` }, 400);
         const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-1", data))].map((b) => b.toString(16).padStart(2, "0")).join("");
-        this.run("CREATE TABLE IF NOT EXISTS pack (id INTEGER PRIMARY KEY, sha TEXT, data BLOB)");
-        this.run("INSERT OR REPLACE INTO pack VALUES (1, ?, ?)", sha, data);
+        this.packTables();
+        this.ctx.storage.transactionSync(() => {
+          this.run("DELETE FROM pack_chunk");
+          for (let i = 0, n = 0; i < data.length; i += PACK_CHUNK, n++) this.run("INSERT INTO pack_chunk VALUES (?, ?, ?)", sha, n, data.slice(i, i + PACK_CHUNK));
+          this.run("INSERT OR REPLACE INTO pack_meta VALUES (1, ?, ?, ?)", sha, data.length, Date.now());
+          this.run("DELETE FROM pack"); // 旧版整包一行的表，换成分块后清掉
+        });
         return json({ ok: true, sha, size: data.length });
       }
       if (path === "/api/server/sync") {
@@ -557,6 +589,8 @@ export class Hub extends DurableObject {
   }
 }
 
+const PACK_CHUNK = 1000000; // 资源包每块大小（Durable Object 单个值上限 2 MB）
+const PACK_MAX = 20000000;
 const MOB_DAILY_CAP = 20; // 每天打怪最多拿多少金币（专注 1 小时 = 24，打怪只是零花；Boss 不算在内）
 const MAP_ORIGIN = "http://play.simpfun.cn:14318";
 

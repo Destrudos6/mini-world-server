@@ -213,7 +213,9 @@ resource-pack:
   port: 25602
   # serve and external: the URL players download the pack from. Blank (serve) means
   # http://127.0.0.1:<port>/pack.zip, which only works for a player on the same machine.
-  public-url: "https://mc.zefx.site/pack.zip"
+  # 留空：MCGUI 不自己发包。江湖插件把 MCGUI 的包和首领模型、道具外观合成一个包，统一传到
+  # https://mc.zefx.site/pack.zip 再下发；玩家装好那个包就算装了 MCGUI 的包（见 README「资源包」）
+  public-url: ""
   required: false
   prompt: "菜单界面需要一个很小的资源包（约 160 KB），请点「是」"
   # Another plugin that draws through Minecraft's text shader (BetterHud, HUDEngine, ItemsAdder's text

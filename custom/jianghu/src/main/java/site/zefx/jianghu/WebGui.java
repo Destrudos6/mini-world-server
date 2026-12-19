@@ -103,7 +103,6 @@ final class WebGui implements Listener {
             s.filter(Files::isDirectory).filter(p -> p.getFileName().toString().startsWith("u-")).forEach(WebGui::deleteTree);
         }
         Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::fetchIcons, 100L, 20L * 600);
-        Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, this::uploadPack, 60L);
     }
 
     private static void deleteTree(Path p) {
@@ -129,26 +128,6 @@ final class WebGui implements Listener {
                 }
             } catch (Exception ignored) {
             }
-        }
-    }
-
-    /** MCGUI 造的资源包传到网页上，玩家从 mc.zefx.site/pack.zip 下载（国内能连上） */
-    private void uploadPack() {
-        try {
-            Path pack = root.getParent().getParent().resolve("pack.zip");
-            if (!Files.exists(pack)) return;
-            byte[] data = Files.readAllBytes(pack);
-            String sha = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1").digest(data));
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
-            HttpResponse<String> cur = http.send(HttpRequest.newBuilder(URI.create(plugin.api.base() + "/pack.sha1")).timeout(Duration.ofSeconds(15)).header("user-agent", "JiangHu-Bridge/1.0").build(),
-                    HttpResponse.BodyHandlers.ofString());
-            if (cur.statusCode() == 200 && cur.body().trim().equals(sha)) return;
-            HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(plugin.api.base() + "/api/server/pack"))
-                    .timeout(Duration.ofSeconds(60)).header("x-server-key", plugin.api.key()).header("content-type", "application/zip")
-                    .header("user-agent", "JiangHu-Bridge/1.0").POST(HttpRequest.BodyPublishers.ofByteArray(data)).build(), HttpResponse.BodyHandlers.ofString());
-            plugin.getLogger().info(r.statusCode() == 200 ? "界面资源包已传到网页（" + data.length / 1024 + " KB）" : "上传界面资源包失败：" + r.body());
-        } catch (Exception e) {
-            plugin.getLogger().warning("上传界面资源包失败：" + e);
         }
     }
 

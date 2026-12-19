@@ -1,0 +1,1 @@
+{"model":{"type":"minecraft:select","property":"minecraft:custom_model_data","index":0,"cases":[{"when":"jianghu:boomerang_axe","model":{"type":"minecraft:model","model":"jianghu:item/boomerang_axe"}}],"fallback":{"type":"minecraft:model","model":"minecraft:item/iron_axe"}}}

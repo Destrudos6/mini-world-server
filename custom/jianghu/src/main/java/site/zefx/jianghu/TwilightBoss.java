@@ -53,7 +53,7 @@ import java.util.UUID;
 
 /**
  * 暮色世界的三个首领：原版生物放大 + 强化 + Boss 血条 + 几个简单技能。
- * 首领实体统一打 PDC 标记 jianghu:tw_boss = naga / lich / hydra（以后套 BetterModel 模型按这个认）。
+ * 首领实体统一打 PDC 标记 jianghu:tw_boss = naga / lich / hydra；装了 BetterModel 时按这个套上暮色森林的模型（TwilightModels）。
  */
 final class TwilightBoss implements Listener {
     record Type(String id, String name, EntityType entity, NamedTextColor color, BossBar.Color bar, String token, String[] rewards,
@@ -250,6 +250,7 @@ final class TwilightBoss implements Listener {
         });
         LivingEntity le = (LivingEntity) en;
         track(le);
+        model(le);
         at.getWorld().strikeLightningEffect(at);
         at.getWorld().playSound(at, Sound.ENTITY_WITHER_SPAWN, 0.6f, 1.3f);
         return le;
@@ -269,7 +270,34 @@ final class TwilightBoss implements Listener {
 
     @EventHandler
     public void onLoad(EntitiesLoadEvent e) {
-        for (Entity en : e.getEntities()) if (en instanceof LivingEntity le && isBoss(le)) track(le);
+        for (Entity en : e.getEntities())
+            if (en instanceof LivingEntity le && isBoss(le)) {
+                track(le);
+                // BetterModel 自己也会恢复模型；晚几 tick 换成我们的（只给装了包的人看）
+                Bukkit.getScheduler().runTaskLater(plugin, () -> model(le), 5L);
+            }
+    }
+
+    /** 套模型（BetterModel 不在或模型缺失时什么都不做，保持原版外观） */
+    private void model(LivingEntity le) {
+        Type t = TYPES.get(typeOf(le));
+        if (t != null && plugin.twilightModels != null && le.isValid()) plugin.twilightModels.attach(le, t.id(), t.scale());
+    }
+
+    /** 开服时已经加载着的首领 */
+    void attachAll() {
+        for (UUID id : new ArrayList<>(alive)) if (Bukkit.getEntity(id) instanceof LivingEntity le) model(le);
+    }
+
+    private void anim(LivingEntity le) {
+        if (plugin.twilightModels != null) plugin.twilightModels.attack(le);
+    }
+
+    /** 首领近身打中人：攻击动画 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBossHit(EntityDamageByEntityEvent e) {
+        if (MoonItems.checking) return;
+        if (e.getDamager() instanceof LivingEntity le && isBoss(le)) anim(le);
     }
 
     /** 召唤管理员身边（菜单「管理」用） */
@@ -331,6 +359,7 @@ final class TwilightBoss implements Listener {
 
     private void forget(UUID id) {
         alive.remove(id);
+        if (plugin.twilightModels != null) plugin.twilightModels.forget(id);
         cds.remove(id);
         BossBar bar = bars.remove(id);
         if (bar != null) for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(bar);
@@ -379,6 +408,7 @@ final class TwilightBoss implements Listener {
                 if (dist > 3 && dist < 16 && ready(le, 0, 6, rage)) {
                     Vector v = p.getLocation().toVector().subtract(le.getLocation().toVector()).setY(0).normalize().multiply(1.4).setY(0.35);
                     le.setVelocity(v);
+                    anim(le);
                     le.getWorld().playSound(le.getLocation(), Sound.ENTITY_SILVERFISH_AMBIENT, 1.5f, 0.5f);
                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
                         if (!le.isValid()) return;
@@ -397,6 +427,7 @@ final class TwilightBoss implements Listener {
                 // 三发火球
                 if (ready(le, 0, 4, rage)) {
                     if (le instanceof Mob m) m.lookAt(p);
+                    anim(le);
                     Location eye = le.getEyeLocation();
                     Vector base = p.getEyeLocation().toVector().subtract(eye.toVector()).normalize();
                     for (int i = -1; i <= 1; i++) {
@@ -428,6 +459,7 @@ final class TwilightBoss implements Listener {
                 // 喷火：前方扇形 9 格
                 if (dist < 9 && ready(le, 0, 5, rage)) {
                     if (le instanceof Mob m) m.lookAt(p);
+                    anim(le);
                     Location eye = le.getEyeLocation();
                     Vector fw = p.getLocation().toVector().subtract(le.getLocation().toVector()).setY(0).normalize();
                     for (int s = 1; s <= 9; s++)
@@ -443,6 +475,7 @@ final class TwilightBoss implements Listener {
                 }
                 // 震地：周围 6 格击飞
                 if (dist < 6 && ready(le, 1, 10, rage)) {
+                    anim(le);
                     le.getWorld().spawnParticle(Particle.EXPLOSION, le.getLocation(), 6, 2, 0.2, 2, 0);
                     le.getWorld().playSound(le.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 1.5f, 0.6f);
                     for (Player o : le.getWorld().getPlayers()) {

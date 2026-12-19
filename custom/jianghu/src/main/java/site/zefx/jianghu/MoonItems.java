@@ -166,6 +166,7 @@ final class MoonItems implements Listener {
         lore.add(Component.text(poolName(d.pool()) + (d.pool() == 4 ? "" : "掉落"), color(d.pool())).decoration(TextDecoration.ITALIC, false));
         m.lore(lore);
         if (d.model() != null) m.setItemModel(NamespacedKey.minecraft(d.model()));
+        look(id, m);
         if (d.stack() != it.getMaxStackSize()) m.setMaxStackSize(d.stack());
         if (d.pool() >= 3) m.setEnchantmentGlintOverride(true);
         if (m instanceof PotionMeta pm) pm.setColor(id.equals("blood_potion") ? Color.fromRGB(0xB0102A) : Color.fromRGB(0x8A3FD1));
@@ -173,6 +174,53 @@ final class MoonItems implements Listener {
         if (plugin.twilightBoss != null) plugin.twilightBoss.decorate(id, m);
         it.setItemMeta(m);
         return it;
+    }
+
+    /**
+     * 外观：custom_model_data 写一个 "jianghu:<道具id>"。服务器的资源包里，原版物品定义按这个字符串换成我们的模型；
+     * 没装资源包的玩家看到的就是原版样子（item_model 仍是原版物品，不会变成紫黑方块）。
+     */
+    static void look(String id, ItemMeta m) {
+        String want = "jianghu:" + id;
+        org.bukkit.inventory.meta.components.CustomModelDataComponent c = m.getCustomModelDataComponent();
+        if (c.getStrings().equals(List.of(want))) return;
+        c.setStrings(List.of(want));
+        m.setCustomModelDataComponent(c);
+    }
+
+    /** 以前发的道具没有外观标记：补上（返回是否改了） */
+    boolean refreshLook(ItemStack it) {
+        String id = id(it);
+        if (id == null || !DEFS.containsKey(id)) return false;
+        ItemMeta m = it.getItemMeta();
+        if (m.getCustomModelDataComponent().getStrings().equals(List.of("jianghu:" + id))) return false;
+        look(id, m);
+        it.setItemMeta(m);
+        return true;
+    }
+
+    void refreshLooks(org.bukkit.inventory.Inventory inv) {
+        if (inv == null) return;
+        ItemStack[] c = inv.getContents();
+        for (int i = 0; i < c.length; i++)
+            if (c[i] != null && refreshLook(c[i])) inv.setItem(i, c[i]);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoinLooks(org.bukkit.event.player.PlayerJoinEvent e) {
+        refreshLooks(e.getPlayer().getInventory());
+        refreshLooks(e.getPlayer().getEnderChest());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onOpenLooks(org.bukkit.event.inventory.InventoryOpenEvent e) {
+        refreshLooks(e.getInventory()); // 箱子、木桶等（玩家背包进服时已经补过）
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPickupLooks(org.bukkit.event.entity.EntityPickupItemEvent e) {
+        ItemStack it = e.getItem().getItemStack();
+        if (refreshLook(it)) e.getItem().setItemStack(it);
     }
 
     /** 道具 id；普通物品返回 null */

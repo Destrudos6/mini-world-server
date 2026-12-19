@@ -143,3 +143,10 @@ twilight:
       health: 600
       attack: 12
       scale: 1.6
+
+# 资源包：菜单界面（MCGUI）+ 暮色首领模型（BetterModel）+ 特殊道具外观，开服时自动合成一个包，
+# 传到网页 mc.zefx.site/pack.zip，玩家进服时弹窗下载。拒绝也能玩，只是看到原版样子
+resource-pack:
+  enabled: true
+  required: false            # true = 不下载就进不了服（不建议）
+  prompt: "菜单界面、暮色世界和特殊道具的外观，需要下载"

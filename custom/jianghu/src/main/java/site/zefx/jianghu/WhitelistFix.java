@@ -23,7 +23,8 @@ import java.util.UUID;
  * 白名单：开服时、有人用这两个命令后、以及每分钟，把名单里的 UUID 改成按名字算的离线 UUID，再重载白名单。
  * OP：直接改服务器内存里的 OP 名单（不改文件，改文件要重启才生效）：
  *   - OP 名单里 UUID 不对的条目换成离线 UUID；
- *   - 仓库 admins.txt 里的人（部署时放在 .deploy/src/admins.txt）一定是 OP，进服时再按他实际的 UUID 补一次，马上生效。
+ *   只修正已有的 OP 记录，不新增 OP。admins.txt 里的人平时不是 OP，在菜单里开「管理模式」才是（见 AdminMode）。
+ *   控制台 deop 某人时，按名字算的离线 UUID 也一并撤掉，保证 deop 之后不会被加回来。
  */
 class WhitelistFix implements Listener {
     private final JiangHu plugin;
@@ -71,49 +72,38 @@ class WhitelistFix implements Listener {
         return Bukkit.getOnlineMode() ? null : offline(name);
     }
 
-    /** 每分钟：OP 名单里 UUID 不对的换成对的；admins.txt 里的人补成 OP */
+    /** 每分钟：OP 名单里 UUID 不对的换成对的（只改已有的 OP 记录，不新增） */
     void fixOps() {
-        boolean offlineMode = !Bukkit.getOnlineMode();
-        if (offlineMode) {
-            for (org.bukkit.OfflinePlayer o : new java.util.ArrayList<>(Bukkit.getOperators())) {
-                String name = o.getName();
-                if (name == null || name.isBlank()) continue;
-                UUID want = offline(name);
-                if (want.equals(o.getUniqueId())) continue;
-                o.setOp(false);
-                named(name, want).setOp(true);
-                plugin.getLogger().info("OP " + name + " 的 UUID 不对（" + o.getUniqueId() + "），已换成离线 UUID " + want + "，马上生效");
-            }
-        }
-        for (String n : admins()) {
-            org.bukkit.entity.Player online = Bukkit.getPlayerExact(n);
-            if (online != null) {
-                if (!online.isOp()) {
-                    online.setOp(true);
-                    plugin.getLogger().info("admins.txt 里的 " + n + " 不是 OP，已补上（" + online.getUniqueId() + "）");
-                }
-                continue;
-            }
-            UUID want = expected(n);
-            if (want == null) continue; // 正版模式：等他进服时按实际 UUID 补
-            org.bukkit.OfflinePlayer o = named(n, want);
-            if (!o.isOp()) {
-                o.setOp(true);
-                plugin.getLogger().info("admins.txt 里的 " + n + " 不是 OP，已补上（" + want + "）");
-            }
+        if (Bukkit.getOnlineMode()) return;
+        for (org.bukkit.OfflinePlayer o : new java.util.ArrayList<>(Bukkit.getOperators())) {
+            String name = o.getName();
+            if (name == null || name.isBlank()) continue;
+            UUID want = offline(name);
+            if (want.equals(o.getUniqueId())) continue;
+            o.setOp(false);
+            named(name, want).setOp(true);
+            plugin.getLogger().info("OP " + name + " 的 UUID 不对（" + o.getUniqueId() + "），已换成离线 UUID " + want + "，马上生效");
         }
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
-        org.bukkit.entity.Player p = e.getPlayer();
-        if (p.isOp()) return;
-        for (String n : admins()) {
-            if (!n.equalsIgnoreCase(p.getName())) continue;
-            p.setOp(true); // 按他这次进服实际用的 UUID 给，权限和命令列表立刻刷新
-            plugin.getLogger().info("管理员 " + p.getName() + " 进服时不是 OP（UUID " + p.getUniqueId() + "），已补上");
-            return;
+    /** 控制台 / 玩家 deop 某人：OP 名单里同名的条目（不管 UUID 对不对）全部撤掉 */
+    @SuppressWarnings("deprecation")
+    private void deopAll(String name) {
+        if (name == null || !name.matches("[A-Za-z0-9_]{2,16}")) return;
+        for (org.bukkit.OfflinePlayer o : new java.util.ArrayList<>(Bukkit.getOperators())) {
+            if (name.equalsIgnoreCase(o.getName())) {
+                o.setOp(false);
+                plugin.getLogger().info("deop " + name + "：撤掉 OP 记录 " + o.getUniqueId());
+            }
         }
+        if (!Bukkit.getOnlineMode()) {
+            String exact = name;
+            for (String n : admins()) if (n.equalsIgnoreCase(name)) exact = n; // 离线 UUID 区分大小写
+            org.bukkit.OfflinePlayer o = Bukkit.getOfflinePlayer(offline(exact));
+            if (o.isOp()) o.setOp(false);
+        }
+        org.bukkit.entity.Player p = Bukkit.getPlayerExact(name);
+        if (p != null && p.isOp()) p.setOp(false);
     }
 
     static UUID offline(String name) {
@@ -127,13 +117,21 @@ class WhitelistFix implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerCmd(PlayerCommandPreprocessEvent e) {
+        if (e.isCancelled() || !e.getPlayer().hasPermission("minecraft.command.deop") && e.getMessage().toLowerCase(java.util.Locale.ROOT).matches("/(minecraft:)?deop\\b.*")) return;
         later(e.getMessage().startsWith("/") ? e.getMessage().substring(1) : e.getMessage());
     }
 
     private void later(String cmd) {
-        if (Bukkit.getOnlineMode()) return;
         String c = cmd.trim().toLowerCase(java.util.Locale.ROOT);
         if (c.startsWith("minecraft:")) c = c.substring(10);
+        if (c.startsWith("deop ")) {
+            String[] parts = cmd.trim().split("\\s+");
+            String name = parts.length > 1 ? parts[1] : "";
+            // 原版 deop 在离线模式下可能按正版 UUID 找人、撤不掉；稍后按名字再撤一遍
+            for (long t : new long[]{2L, 20L}) Bukkit.getScheduler().runTaskLater(plugin, () -> deopAll(name), t);
+            return;
+        }
+        if (Bukkit.getOnlineMode()) return;
         if (!c.startsWith("whitelist") && !c.startsWith("op ")) return;
         // 正版 UUID 查询可能是异步的，多检查几次
         for (long t : new long[]{20L, 60L, 200L}) Bukkit.getScheduler().runTaskLater(plugin, () -> { check(); fixOps(); }, t);

@@ -174,6 +174,11 @@ final class WebGui implements Listener {
             flyKeep.put(p.getUniqueId(), new long[]{System.currentTimeMillis(), p.isFlying() ? 1 : 0});
     }
 
+    /** 关管理模式时：不要再把管理期间的飞行补回来 */
+    void forgetFlight(Player p) {
+        flyKeep.remove(p.getUniqueId());
+    }
+
     private void restoreFlight() {
         long now = System.currentTimeMillis();
         for (var it = flyKeep.entrySet().iterator(); it.hasNext(); ) {
@@ -332,12 +337,21 @@ final class WebGui implements Listener {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openTitle(p), 2L);
             }
+            case "adminmode" -> { // 管理员自己开/关管理模式（开启前已经点过两次确认）
+                if (!AdminMode.listed(p.getName())) return;
+                close(p);
+                boolean wasOn = plugin.adminMode.isOn(p);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (wasOn) plugin.adminMode.disable(p);
+                    else plugin.adminMode.enable(p);
+                }, 3L);
+            }
             case "web" -> {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> p.performCommand("web"), 2L);
             }
             case "pick" -> { // 管理员选玩家
-                if (!p.hasPermission("jianghu.admin")) return;
+                if (!AdminMode.active(p)) return;
                 adminTarget.put(p.getUniqueId(), a[1]);
                 armed.remove(p.getUniqueId());
                 writeAll(p, false);
@@ -345,24 +359,24 @@ final class WebGui implements Listener {
             }
             case "adm" -> admin(p, a);
             case "moongive" -> { // 管理员：月相道具给自己
-                if (!p.hasPermission("jianghu.admin") || a.length < 2 || !MoonItems.DEFS.containsKey(a[1])) return;
+                if (!AdminMode.active(p) || a.length < 2 || !MoonItems.DEFS.containsKey(a[1])) return;
                 MoonItems.Def d = MoonItems.DEFS.get(a[1]);
                 plugin.moonItems.give(p, a[1], d.amount());
                 say(p, "已给你 " + d.name() + " ×" + d.amount(), true);
             }
             case "twboss" -> {
-                if (!p.hasPermission("jianghu.admin") || a.length < 2) return;
+                if (!AdminMode.active(p) || a.length < 2) return;
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.twilightBoss.adminSummon(p, a[1]), 2L);
             }
             case "moonwither" -> {
-                if (!p.hasPermission("jianghu.admin") || a.length < 2) return;
+                if (!AdminMode.active(p) || a.length < 2) return;
                 close(p);
                 int kind = Integer.parseInt(a[1]);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.moonWither.adminSummon(p, kind), 2L);
             }
             case "admdata" -> {
-                if (!p.hasPermission("jianghu.admin")) return;
+                if (!AdminMode.active(p)) return;
                 close(p);
                 String t = adminTarget.getOrDefault(p.getUniqueId(), "");
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openAdminData(p, a.length > 1 ? a[1] : t), 2L);
@@ -401,6 +415,7 @@ final class WebGui implements Listener {
             return "购买";
         }
         if (act.startsWith("adm:")) return "修改玩家数据";
+        if (act.equals("adminmode") && !plugin.adminMode.isOn(p)) return "开启管理模式（成为 OP，全服会看到提示）";
         if (act.startsWith("here:trust+")) return "让 " + act.substring(11) + " 能在你的领地里建造";
         if (act.startsWith("here:untrust+")) return "取消 " + act.substring(13) + " 的领地权限";
         if (act.equals("here:claimexplosions")) return "切换领地爆炸";
@@ -446,7 +461,7 @@ final class WebGui implements Listener {
     }
 
     private void admin(Player p, String[] a) {
-        if (!p.hasPermission("jianghu.admin") || a.length < 5) return;
+        if (!AdminMode.active(p) || a.length < 5) return;
         String target = a[1], action = a[2], mode = a[4];
         int amount = Integer.parseInt(a[3]);
         boolean rw = a.length > 5 && a[5].equals("1");
@@ -513,7 +528,7 @@ final class WebGui implements Listener {
         s.append("<div class=\"nav\">");
         List<String[]> tabs = new ArrayList<>(List.of(new String[]{"menu", "菜单"}, new String[]{"shop", "商店"}, new String[]{"levels-" + levelPage(p), "等级"},
                 new String[]{"claims", "领地"}, new String[]{"homes", "家"}, new String[]{"players", "玩家"}));
-        if (p.hasPermission("jianghu.admin")) tabs.add(new String[]{"admin", "管理"});
+        if (AdminMode.active(p)) tabs.add(new String[]{"admin", "管理"});
         for (String[] t : tabs) {
             String k = t[0].split("-")[0];
             boolean on = active.equals(k) || (k.equals("admin") && active.equals("player"));
@@ -543,6 +558,8 @@ final class WebGui implements Listener {
         s.append(p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced") ? btn("粒子尾迹", "开 / 关", "here:jh+trail", "")
                 : locked(p, "jianghu.trail.basic", "粒子尾迹", "", ""));
         s.append(locked(p, "jianghu.title", "称号", "显示在名字后", "title"));
+        if (AdminMode.listed(p.getName())) // 只有 admins.txt 里的人看得到（这一排正好第 7 格，不会挤出界面）
+            s.append(plugin.adminMode.isOn(p) ? btn("管理模式：开", "点一下关闭", "adminmode", "hi") : btn("管理模式：关", "开启后成为 OP", "adminmode", ""));
         s.append("</div><h3>常用</h3><div class=\"grid\">");
         s.append(btn("回城", "出生点", "cmd:spawn", "")).append(locked(p, "essentials.back", "返回", "上一个位置", "cmd:back"))
                 .append(btn("接受传送", "", "here:tpaccept", "")).append(btn("拒绝传送", "", "here:tpdeny", ""))
@@ -1014,7 +1031,7 @@ final class WebGui implements Listener {
         pages.put("claims", claims(p));
         pages.put("homes", homes(p));
         if (plugin.twilight != null) pages.put("twilight", twilightPage(p));
-        if (p.hasPermission("jianghu.admin")) {
+        if (AdminMode.active(p)) {
             pages.put("admin", admin(p));
             pages.put("admin-players", adminPlayers(p));
             pages.put("admin-world", adminWorld(p));

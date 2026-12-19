@@ -71,6 +71,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private ShopDialogs dialogs;
     ShopGui shopGui;
     MenuGui menuGui;
+    AdminMode adminMode;
     Gameplay gameplay;
     WebGui webGui;
     MoonItems moonItems;
@@ -146,6 +147,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
         WhitelistFix wlFix = new WhitelistFix(this);
         Bukkit.getPluginManager().registerEvents(wlFix, this);
         wlFix.start();
+        adminMode = new AdminMode(this);
+        Bukkit.getPluginManager().registerEvents(adminMode, this);
+        adminMode.start();
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         lookPack = new LookPack(this);
         Bukkit.getPluginManager().registerEvents(lookPack, this);
@@ -233,7 +237,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (!syncing.compareAndSet(false, true)) return;
         List<Map<String, Object>> online = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers())
-            online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", p.isOp() || p.hasPermission("jianghu.admin")));
+            online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", AdminMode.active(p)));
         List<Long> sending = new ArrayList<>(acks);
         acks.clear();
         List<String> ops = new ArrayList<>();
@@ -902,7 +906,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "speed", "速度" -> gameplay.cycleFly(p);
             case "give" -> moonItems.adminGive(p, args);
             case "moonwither", "月相凋零" -> {
-                if (!p.hasPermission("jianghu.admin")) {
+                if (!AdminMode.active(p)) {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
@@ -911,7 +915,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "twilight", "暮色" -> {
                 String act = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
-                if (act.isEmpty() || !p.hasPermission("jianghu.admin")) {
+                if (act.isEmpty() || !AdminMode.active(p)) {
                     twilight.sendGuide(p);
                     return true;
                 }
@@ -925,10 +929,20 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     default -> twilight.sendGuide(p);
                 }
             }
+            case "adminmode", "管理模式" -> {
+                if (!AdminMode.listed(p.getName())) {
+                    msg(p, "&c只有 admins.txt 里的管理员能用");
+                    return true;
+                }
+                String a1 = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                if (a1.equals("on")) adminMode.enable(p); // 聊天确认 / 菜单确认之后走到这里
+                else if (a1.equals("off")) adminMode.disable(p);
+                else adminMode.toggle(p);
+            }
             case "ok" -> doConfirm(p, true);
             case "no" -> doConfirm(p, false);
             case "bloodmoon", "血月" -> {
-                if (!p.hasPermission("jianghu.admin")) {
+                if (!AdminMode.active(p)) {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
@@ -940,7 +954,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
             }
             case "deathmoon", "死月" -> {
-                if (!p.hasPermission("jianghu.admin")) {
+                if (!AdminMode.active(p)) {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
@@ -952,7 +966,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
             }
             case "blackmoon", "黑月" -> {
-                if (!p.hasPermission("jianghu.admin")) {
+                if (!AdminMode.active(p)) {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
@@ -991,6 +1005,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/jh trail &7开关粒子尾迹（需等级）");
                 msg(p, "&e/jh title 文字 &7设置自定义称号（需等级）");
                 msg(p, "&e/jh 暮色 &7暮色世界怎么去（建门方法，菜单「常用 → 暮色世界」里也有）");
+                if (AdminMode.listed(p.getName()))
+                    msg(p, "&e/jh adminmode &7开关管理模式（开了才是 OP、有管理栏；菜单里也有按钮）");
             }
             case "fly" -> {
                 String kind = args.length > 1 && (args[1].contains("全") || args[1].equalsIgnoreCase("global")) ? "global" : "claim";
@@ -1020,7 +1036,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, on == 1 ? "&7粒子尾迹已关闭" : "&a粒子尾迹已开启");
             }
             case "admin" -> {
-                if (!p.hasPermission("jianghu.admin")) {
+                if (!AdminMode.active(p)) {
                     msg(p, "&c只有管理员能用");
                     return true;
                 }
@@ -1053,13 +1069,18 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
-        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight") : List.of("help", "info", "fly", "trail", "title", "twilight");
+        if (args.length == 1 && sender instanceof Player sp && AdminMode.listed(sp.getName())) {
+            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight") : List.of("help", "info", "fly", "trail", "title", "twilight"));
+            l.add("adminmode");
+            return l;
+        }
+        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight") : List.of("help", "info", "fly", "trail", "title", "twilight");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("give")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 3 && args[0].equals("give")) return MoonItems.DEFS.keySet().stream().filter(k -> k.startsWith(args[2])).toList();
         if (args.length == 2 && args[0].equals("moonwither")) return List.of("blood", "black", "death");
-        if (args.length == 2 && args[0].equals("twilight") && sender.hasPermission("jianghu.admin")) return List.of("toggle", "tp", "back", "summon");
+        if (args.length == 2 && args[0].equals("twilight") && AdminMode.active(sender)) return List.of("toggle", "tp", "back", "summon");
         if (args.length == 3 && args[0].equals("twilight") && args[1].equals("summon")) return List.copyOf(TwilightBoss.TYPES.keySet());
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         return List.of();

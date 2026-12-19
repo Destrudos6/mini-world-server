@@ -152,7 +152,7 @@ final class MoonWither implements Listener {
 
     /** 管理员：在身边召唤 */
     void adminSummon(Player p, int kind) {
-        if (!p.hasPermission("jianghu.admin")) return;
+        if (!AdminMode.active(p)) return;
         org.bukkit.util.Vector d = p.getLocation().getDirection().setY(0);
         if (d.lengthSquared() < 0.01) d = new org.bukkit.util.Vector(1, 0, 0);
         d.normalize().multiply(15);

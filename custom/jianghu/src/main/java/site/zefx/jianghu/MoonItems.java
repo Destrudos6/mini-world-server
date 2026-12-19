@@ -507,7 +507,7 @@ final class MoonItems implements Listener {
 
     // ---------- 管理员 ----------
     void adminGive(Player by, String[] args) {
-        if (!by.hasPermission("jianghu.admin")) {
+        if (!AdminMode.active(by)) {
             JiangHu.msg(by, "&c只有管理员能用");
             return;
         }

@@ -87,7 +87,8 @@ if [ -f "$SRC/patches.txt" ]; then
 fi
 
 # ---------- 3b. 白名单和 OP（不验证正版时，UUID 由名字算出来） ----------
-# whitelist.txt：能进服的游戏 ID；admins.txt：同时给 OP。面板控制台 whitelist add 加的人也会保留
+# whitelist.txt：能进服的游戏 ID；admins.txt 里的人也加进白名单，但不给 OP（平时是普通玩家，游戏里开「管理模式」才是 OP）。
+# 面板控制台 whitelist add 加的人也会保留
 offline_uuid() {  # 和服务端一样：md5("OfflinePlayer:名字")，再标成第 3 版 UUID
   h=$(printf 'OfflinePlayer:%s' "$1" | md5sum | cut -c1-32)
   b6=$(( (0x$(printf '%s' "$h" | cut -c13-14) & 15) | 48 ))
@@ -117,8 +118,6 @@ merge_list() {  # merge_list 目标json 是否OP 名字...
 if command -v md5sum >/dev/null 2>&1; then
   # shellcheck disable=SC2046
   merge_list whitelist.json 0 $(names_of "$SRC/whitelist.txt") $(names_of "$SRC/admins.txt")
-  # shellcheck disable=SC2046
-  merge_list ops.json 1 $(names_of "$SRC/admins.txt")
 else
   echo "[部署] 没有 md5sum，跳过白名单（请在控制台用 whitelist add 加人）"
 fi

@@ -217,7 +217,16 @@ final class MenuGui implements Listener {
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());
-        if (p.hasPermission("jianghu.admin")) set(g, 53, item(Material.COMMAND_BLOCK, "管理员", NamedTextColor.GOLD, "管理玩家和服务器"), e -> openAdmin(p));
+        if (AdminMode.listed(p.getName())) { // 只有 admins.txt 里的人看得到
+            boolean am = plugin.adminMode.isOn(p);
+            set(g, 52, item(am ? Material.REDSTONE_TORCH : Material.LEVER, "管理模式：" + (am ? "开" : "关"), am ? NamedTextColor.GOLD : NamedTextColor.WHITE,
+                    am ? "点一下关闭：撤掉 OP、切回生存" : "开启后成为 OP，菜单多一个「管理员」", am ? "退出游戏或重启也会自动关" : "全服会看到一次提示"),
+                    e -> {
+                        if (am) { p.closeInventory(); plugin.adminMode.disable(p); }
+                        else confirm(p, "开启管理模式（成为 OP）？", () -> { p.closeInventory(); plugin.adminMode.enable(p); }, () -> open(p));
+                    });
+        }
+        if (AdminMode.active(p)) set(g, 53, item(Material.COMMAND_BLOCK, "管理员", NamedTextColor.GOLD, "管理玩家和服务器"), e -> openAdmin(p));
         bottomBar(g);
         p.openInventory(g.inv);
     }
@@ -265,7 +274,7 @@ final class MenuGui implements Listener {
     }
 
     void openAdmin(Player p, String tab) {
-        if (!p.hasPermission("jianghu.admin")) return;
+        if (!AdminMode.active(p)) return;
         String title = "管理员";
         for (String[] t : ADMIN_TABS) if (t[0].equals(tab)) title = "管理员 · " + t[1];
         Gui g = create("admin-" + tab, 6, title);
@@ -350,7 +359,7 @@ final class MenuGui implements Listener {
 
     /** 月相 / 暮色道具列表，点一下给自己一份；一页 45 个 */
     void openAdminItems(Player p, boolean twilight, int page) {
-        if (!p.hasPermission("jianghu.admin")) return;
+        if (!AdminMode.active(p)) return;
         List<MoonItems.Def> defs = new ArrayList<>();
         for (MoonItems.Def d : MoonItems.DEFS.values()) if ((d.pool() >= 5) == twilight) defs.add(d);
         int pages = Math.max(1, (defs.size() + 44) / 45);
@@ -392,7 +401,7 @@ final class MenuGui implements Listener {
     }
 
     void openAdminPlayer(Player p, String name) {
-        if (!p.hasPermission("jianghu.admin")) return;
+        if (!AdminMode.active(p)) return;
         Gui g = create("admin:" + name, 6, "管理 " + name);
         JsonObject c = viewOf(name);
         OfflinePlayer op = Bukkit.getOfflinePlayer(name);

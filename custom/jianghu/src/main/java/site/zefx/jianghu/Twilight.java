@@ -201,7 +201,7 @@ final class Twilight implements Listener {
     }
 
     static boolean admin(Player p) {
-        return p.isOp() || p.hasPermission("jianghu.admin");
+        return AdminMode.active(p); // admins.txt 里的人只在管理模式下算
     }
 
     /** 时间、天气锁住；玩家看到的也锁成黄昏晴天 */

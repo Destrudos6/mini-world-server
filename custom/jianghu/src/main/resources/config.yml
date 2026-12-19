@@ -25,3 +25,88 @@ death-moon-chance: 0.015
 # 所有生物的血量倍数（敌对 / 友好），玩家和 Boss 不变
 mob-health-hostile: 1.5
 mob-health-friendly: 1.5
+
+# ---------------- 月相道具 ----------------
+# 月相之夜打死怪掉道具的概率（按击杀者算，还会乘上专注等级的掉宝加成）
+moon-item-chance-blood: 0.02
+moon-item-chance-black: 0.03
+moon-item-chance-death: 0.05
+# 三枚月相印记兑换的金币（另给称号「月相猎人」）
+moon-mark-coins: 3000
+# 道具召来的雷会不会点着方块
+lightning-fire: false
+# 冷却（秒）
+ore-finder-cooldown: 30
+home-compass-cooldown: 600
+storm-dash-cooldown: 3
+wind-sword-cooldown: 4
+eclipse-wave-cooldown: 3
+thor-hammer-cooldown: 5
+team-beacon-cooldown: 300
+wither-staff-cooldown: 1
+ghost-coat-cooldown: 600
+# 数值
+ore-finder-radius: 16        # 洞穴探测器扫描半径
+ore-finder-seconds: 10       # 矿石发光多久
+ore-finder-uses: 20          # 能用几次
+grow-powder-radius: 4        # 催熟粉半径
+wide-hoe-radius: 2           # 广域锄头：2 = 5×5
+frost-seconds: 3             # 寒霜箭冻住几秒
+blast-arrow-radius: 3        # 爆裂箭范围
+blast-arrow-damage: 6        # 爆裂箭伤害
+morph-seconds: 60            # 变身药水持续秒数
+vampire-ratio: 0.15          # 吸血剑回血比例
+eclipse-vampire-ratio: 0.2   # 月蚀之刃回血比例
+execute-threshold: 0.2       # 处决：血量低于这个比例直接斩杀
+thorns-ratio: 0.3            # 反伤胸甲反弹比例
+wind-sword-damage: 6         # 风刃剑剑气伤害
+eclipse-wave-damage: 8       # 月蚀之刃剑气伤害
+boomerang-damage: 7          # 回旋斧伤害
+storm-dash-speed: 2.0        # 风暴三叉戟冲刺速度
+double-jump-power: 0.9       # 浮空护腿二段跳高度
+fast-saddle-speed: 1.6       # 快马鞍：马速倍数
+fast-saddle-jump: 1.4        # 快马鞍：跳跃倍数
+tree-axe-max: 128            # 连锁斧最多砍几块
+quake-damage-per-block: 2    # 震地锤：每格落差多少伤害
+quake-max-damage: 60         # 震地锤伤害上限
+quake-radius: 5              # 震地锤范围
+soul-scythe-per-kill: 0.05   # 吸魂镰刀：每杀一只加多少伤害
+soul-scythe-max: 10          # 吸魂镰刀：最多加多少
+ghost-coat-health: 8         # 幽灵外套免死后留多少血（8 = 4 颗心）
+wither-staff-damage: 8       # 凋零之杖直击伤害
+wither-staff-splash: 4       # 凋零之杖溅射伤害
+unbreak-badge-levels: 5      # 不碎徽章在铁砧上花几级经验
+fly-pack-tickets: 3          # 飞行券包给几张全图飞行券
+
+# ---------------- 月相凋零 ----------------
+# 月相开始后 1–3 分钟里掷一次，自然刷出月相凋零的概率
+moon-wither-chance-blood: 0.15
+moon-wither-chance-black: 0.35
+moon-wither-chance-death: 0.6
+# 多少分钟没有玩家在 64 格内就消失
+moon-wither-idle-minutes: 20
+# 强度：health 是血量倍数（基础 300），attack 是攻击倍数，scale 是体型倍数
+moon-wither:
+  blood:
+    health: 3
+    attack: 1.5
+    scale: 1
+  black:
+    health: 6
+    attack: 2
+    scale: 1.5
+  death:
+    health: 20
+    attack: 3
+    scale: 4
+
+# ---------------- 专注等级加成 ----------------
+# 按网页上的专注等级给角色加属性；创造/旁观模式不加
+level-bonus:
+  enabled: true
+  health-per-5-levels: 2         # 每 5 级加多少生命（2 = 1 颗心）
+  attack-percent-per-level: 1    # 每级攻击 +百分之几
+  armor-per-10-levels: 1         # 每 10 级加几点护甲
+  mining-percent-per-level: 1    # 每级挖掘速度 +百分之几
+  speed-percent-per-level: 0.25  # 每级移动速度 +百分之几
+  drop-per-level: 0.015          # 每级月相道具掉率多乘多少（Lv.40 = ×1.6）

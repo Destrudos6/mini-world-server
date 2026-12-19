@@ -73,6 +73,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     MenuGui menuGui;
     Gameplay gameplay;
     WebGui webGui;
+    MoonItems moonItems;
+    MoonPowers moonPowers;
+    MoonWither moonWither;
+    LevelBonus levelBonus;
 
     WebGui webGui() {
         return webGui;
@@ -93,6 +97,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        getConfig().options().copyDefaults(true); // 新加的配置项补进 config.yml，方便调
+        saveConfig();
         trailKey = new NamespacedKey(this, "trail");
         String key = getConfig().getString("key", "");
         boolean fresh = key == null || key.isBlank();
@@ -110,6 +116,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
         shopGui = new ShopGui(this);
         menuGui = new MenuGui(this);
         gameplay = new Gameplay(this);
+        levelBonus = new LevelBonus(this);
+        moonItems = new MoonItems(this);
+        moonPowers = new MoonPowers(this, moonItems);
+        moonWither = new MoonWither(this, moonItems);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -120,6 +130,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(shopGui, this);
         Bukkit.getPluginManager().registerEvents(menuGui, this);
         Bukkit.getPluginManager().registerEvents(gameplay, this);
+        Bukkit.getPluginManager().registerEvents(levelBonus, this);
+        Bukkit.getPluginManager().registerEvents(moonItems, this);
+        Bukkit.getPluginManager().registerEvents(moonPowers, this);
+        Bukkit.getPluginManager().registerEvents(moonWither, this);
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         Bukkit.getScheduler().runTask(this, this::hookTpa);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;
@@ -132,6 +146,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (moonPowers != null) moonPowers.shutdown();
         bars.forEach((u, b) -> {
             Player p = Bukkit.getPlayer(u);
             if (p != null) p.hideBossBar(b);
@@ -233,6 +248,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
         if (webGui != null) webGui.onSync();
+        if (levelBonus != null) levelBonus.refreshAll();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();
@@ -478,10 +494,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (inOwnClaim(p)) {
                     claimGrace.remove(p.getUniqueId());
                     if (!p.getAllowFlight()) {
+                        moonPowers.releaseDoubleJump(p);
                         p.setAllowFlight(true);
                         p.sendActionBar(Component.text("在自己领地里，双击空格可以飞", NamedTextColor.AQUA));
                     }
-                } else if (p.getAllowFlight()) {
+                } else if (p.getAllowFlight() && !moonPowers.doubleJump(p)) {
                     Long g = claimGrace.get(p.getUniqueId());
                     if (g == null) {
                         claimGrace.put(p.getUniqueId(), now + 3000);
@@ -494,7 +511,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 continue;
             }
             claimGrace.remove(p.getUniqueId());
-            if (p.isOp() || !p.getAllowFlight()) continue;
+            if (p.isOp() || !p.getAllowFlight() || moonPowers.doubleJump(p)) continue; // 浮空护腿的二段跳不算飞
             land(p, "&7飞行券到期，已为你加上缓降");
         }
     }
@@ -869,6 +886,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "" -> openMenu(p, "menu");
             case "password", "pw", "密码" -> dialogs.openWebPassword(p);
             case "speed", "速度" -> gameplay.cycleFly(p);
+            case "give" -> moonItems.adminGive(p, args);
+            case "moonwither", "月相凋零" -> {
+                if (!p.hasPermission("jianghu.admin")) {
+                    msg(p, "&c只有管理员能用");
+                    return true;
+                }
+                int kind = args.length > 1 ? switch (args[1]) { case "3", "death", "死月" -> 3; case "2", "black", "黑月" -> 2; default -> 1; } : 1;
+                moonWither.adminSummon(p, kind);
+            }
             case "ok" -> doConfirm(p, true);
             case "no" -> doConfirm(p, false);
             case "bloodmoon", "血月" -> {
@@ -996,9 +1022,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!command.getName().equals("jh")) return List.of();
-        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "fly", "trail", "title", "admin") : List.of("help", "info", "fly", "trail", "title");
+        if (args.length == 1) return sender.hasPermission("jianghu.admin") ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither") : List.of("help", "info", "fly", "trail", "title");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        if (args.length == 2 && args[0].equals("give")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
+        if (args.length == 3 && args[0].equals("give")) return MoonItems.DEFS.keySet().stream().filter(k -> k.startsWith(args[2])).toList();
+        if (args.length == 2 && args[0].equals("moonwither")) return List.of("blood", "black", "death");
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         return List.of();
     }

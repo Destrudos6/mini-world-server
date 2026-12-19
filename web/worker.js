@@ -452,6 +452,23 @@ export class Hub extends DurableObject {
         this.coins(uuid, -amount, reason);
         return json({ ok: true, coins: p.coins - amount });
       }
+      if (path === "/api/server/grant") { // 游戏里的道具发东西：飞行券、金币、称号
+        const n = Math.floor(Number(body.amount));
+        const reason = String(body.reason || "游戏道具").replace(/[^\p{L}\p{N} ×·（）()]/gu, "").slice(0, 30);
+        if (body.kind === "fly_global" || body.kind === "fly_claim") {
+          if (!(n > 0 && n <= 20)) return json({ error: "数量不对" }, 400);
+          this.run(`UPDATE players SET ${body.kind} = ${body.kind} + ? WHERE uuid = ?`, n, uuid);
+          this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", uuid, 0, `${reason}：${body.kind === "fly_global" ? "全图" : "领地"}飞行券 +${n}`, Date.now());
+          return json({ ok: true });
+        }
+        if (body.kind === "coins") {
+          if (!(n > 0 && n <= 100000)) return json({ error: "数量不对" }, 400);
+          this.coins(uuid, n, reason);
+          return json({ ok: true });
+        }
+        if (body.kind === "title") return json(this.setTitle(uuid, body.text, true));
+        return json({ error: "未知类型" }, 400);
+      }
       if (path === "/api/server/fly") return json(this.useTicket(uuid, body.kind));
       if (path === "/api/server/title") return json(this.setTitle(uuid, body.text));
       if (path === "/api/server/focus") {

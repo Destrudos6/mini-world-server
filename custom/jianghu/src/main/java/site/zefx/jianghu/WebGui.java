@@ -317,6 +317,18 @@ final class WebGui implements Listener {
                 open(p, "player");
             }
             case "adm" -> admin(p, a);
+            case "moongive" -> { // 管理员：月相道具给自己
+                if (!p.hasPermission("jianghu.admin") || a.length < 2 || !MoonItems.DEFS.containsKey(a[1])) return;
+                MoonItems.Def d = MoonItems.DEFS.get(a[1]);
+                plugin.moonItems.give(p, a[1], d.amount());
+                say(p, "已给你 " + d.name() + " ×" + d.amount(), true);
+            }
+            case "moonwither" -> {
+                if (!p.hasPermission("jianghu.admin") || a.length < 2) return;
+                close(p);
+                int kind = Integer.parseInt(a[1]);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.moonWither.adminSummon(p, kind), 2L);
+            }
             case "admdata" -> {
                 if (!p.hasPermission("jianghu.admin")) return;
                 close(p);
@@ -366,6 +378,7 @@ final class WebGui implements Listener {
         if (act.equals("here:jh+bloodmoon")) return "开启或结束血月（全服）";
         if (act.equals("here:jh+blackmoon")) return "开启或结束黑月（全服）";
         if (act.equals("here:jh+deathmoon")) return "开启或结束死月（全服，怪会拆墙）";
+        if (act.startsWith("moonwither:")) return "在前方 15 格召唤" + MoonWither.name(act.endsWith("3") ? 3 : act.endsWith("2") ? 2 : 1);
         if (act.startsWith("here:repair") || act.startsWith("here:feed") || act.startsWith("here:heal")) {
             String kind = act.startsWith("here:repair") ? "repair" : act.startsWith("here:feed") ? "feed" : "heal";
             int price = plugin.utilityPrice(p, kind);
@@ -624,7 +637,11 @@ final class WebGui implements Listener {
         for (int i = 0; i < pages; i++)
             s.append("<a href=\"levels-").append(i).append(".html\" class=\"").append(i == pg ? "on" : "").append("\">Lv.").append(i * LV_PER + 1)
                     .append("–").append(Math.min(max, i * LV_PER + LV_PER)).append("</a>");
-        s.append("</div><div class=\"rows\">");
+        s.append("</div>");
+        if (plugin.levelBonus != null)
+            s.append("<div style=\"margin-top:6px;color:#b5b5b5;font-size:12px\">当前加成（Lv.").append(my).append("）：")
+                    .append(esc(plugin.levelBonus.summary(my))).append("</div>");
+        s.append("<div class=\"rows\">");
         for (JsonElement el : plugin.ranks) {
             JsonObject r = el.getAsJsonObject();
             int lv = r.get("level").getAsInt();
@@ -811,6 +828,23 @@ final class WebGui implements Listener {
                 .append(btn("晴天", "", "here:weather+clear", "")).append(btn("下雨", "", "here:weather+rain", ""))
                 .append(btn("清掉落物", "附近 100 格", "here:remove+drops+100", "")).append(btn("血月", "今晚开始 / 结束", "here:jh+bloodmoon", "")).append(btn("黑月", "今晚开始 / 结束", "here:jh+blackmoon", "")).append(btn("死月", "今晚开始 / 结束", "here:jh+deathmoon", "")).append(btn("保存世界", "", "here:save-all", ""))
                 .append(btn("网页管理", "看所有玩家", "web", ""));
+        s.append("<a class=\"tile\" href=\"moonitems-1.html\"><b>月相道具</b><small>点一下给自己</small></a>")
+                .append(btn("血月凋零", "召唤到身边", "moonwither:1", "")).append(btn("黑月凋零", "召唤到身边", "moonwither:2", ""))
+                .append(btn("死月凋零", "召唤到身边", "moonwither:3", ""));
+        return s.append("</div></div>").append(END).toString();
+    }
+
+    /** 管理：月相道具列表（三页：血月 / 黑月 / 死月和凋零武器） */
+    private String moonItems(Player p, int pool) {
+        StringBuilder s = new StringBuilder(head("月相道具")).append(top(p, "admin")).append("<div class=\"body\"><div class=\"cats\">");
+        String[] tabs = {"血月", "黑月", "死月 · 凋零武器"};
+        for (int i = 1; i <= 3; i++)
+            s.append("<a href=\"moonitems-").append(i).append(".html\" class=\"").append(i == pool ? "on" : "").append("\">").append(tabs[i - 1]).append("</a>");
+        s.append("<span class=\"hint\">点一下给自己一份 · /jh give 玩家 id 数量</span><a href=\"admin.html\" class=\"back\">返回</a></div><div class=\"grid\" style=\"margin-top:10px\">");
+        for (MoonItems.Def d : MoonItems.DEFS.values()) {
+            if (d.pool() != pool && !(pool == 3 && d.pool() == 4)) continue;
+            s.append(btn(d.name(), d.id(), "moongive:" + d.id(), d.pool() == 4 ? "hi" : ""));
+        }
         return s.append("</div></div>").append(END).toString();
     }
 
@@ -864,6 +898,7 @@ final class WebGui implements Listener {
         if (p.hasPermission("jianghu.admin")) {
             pages.put("admin", admin(p));
             pages.put("player", player(p));
+            for (int i = 1; i <= 3; i++) pages.put("moonitems-" + i, moonItems(p, i));
         }
         String sum = String.valueOf(pages.hashCode());
         if (!force && sum.equals(rendered.get(p.getUniqueId()))) return;

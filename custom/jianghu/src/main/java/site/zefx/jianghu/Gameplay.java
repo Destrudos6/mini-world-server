@@ -172,6 +172,7 @@ class Gameplay implements Listener {
             p.playSound(p.getLocation(), kind >= 2 ? Sound.ENTITY_ENDER_DRAGON_GROWL : Sound.ENTITY_WITHER_SPAWN, 0.6f, kind == 3 ? 0.3f : kind == 2 ? 0.5f : 0.6f);
             if (kind == 3) p.playSound(p.getLocation(), Sound.ENTITY_WARDEN_EMERGE, 0.8f, 0.6f);
         }
+        if (plugin.moonWither != null && w.getEnvironment() == World.Environment.NORMAL) plugin.moonWither.onMoonStart(kind);
         // 已经在外面的怪也一起变强
         for (LivingEntity m : w.getLivingEntities())
             if (m instanceof Enemy && !m.fromMobSpawner()) empower(m, kind);

@@ -134,6 +134,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(moonItems, this);
         Bukkit.getPluginManager().registerEvents(moonPowers, this);
         Bukkit.getPluginManager().registerEvents(moonWither, this);
+        WhitelistFix wlFix = new WhitelistFix(this);
+        Bukkit.getPluginManager().registerEvents(wlFix, this);
+        wlFix.start();
         Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         Bukkit.getScheduler().runTask(this, this::hookTpa);
         long period = Math.max(2, getConfig().getInt("sync-seconds", 5)) * 20L;

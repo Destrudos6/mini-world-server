@@ -32,7 +32,7 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 | 只想给初始值、之后允许面板上改 | 放进 `server-init/<同样路径>` | 只在服务器上没有该文件时生效 |
 | 等级表、权限、升级奖励 | `ranks.txt`（格式见文件头；`-` 开头的权限是禁止） | 推送 → Actions 生成分组 → 重启；网页需要重新部署才会用新门槛（第 8 节） |
 | 商店价格 | `shop.txt` 手写区（标记行以上）；想批量重算跑 `scripts/gen_shop.py`（第 10 节） | 推送 → 重新部署网页（商品表打包在 Worker 里）；插件 30 分钟内自动拿到新表，或重启 |
-| JiangHu 插件数值 | 线上：服务器 `plugins/JiangHu/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
+| MiniWorld 插件数值（模块 jianghu） | 线上：服务器 `plugins/MiniWorld/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
 | MCGUI / BetterModel 配置 | `server/plugins/MCGUI/config.yml`、`server/plugins/BetterModel/config.yml` | 重启 |
 
 ### patches.txt 的坑
@@ -201,7 +201,7 @@ custom:jianghu            本仓库 custom/<模块名>/
   3. 插件 jar 里 `pack/`（按 `files.txt` 清单）。
   - 同名文件：`atlases/*.json` 合并 `sources`，其他后来的覆盖前面的（会打日志）。
   - zip 里文件时间固定为 2000-01-01，内容不变哈希就不变（玩家不重复下载）。
-  - 输出 `plugins/JiangHu/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。
+  - 输出 `plugins/MiniWorld/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。
 - 上传：先 `GET /pack.sha1` 看网页上是不是同一个包，不是才 `POST /api/server/pack`（带服务器密钥）。网页分块存，**上限 20 MB**（目前约 330 KB）。
 - 下发：玩家进服 1 秒后，`sendResourcePacks`，地址 `https://mc.zefx.site/pack.zip?v=<sha1>`，带 sha1 校验，`required` 取 config（默认 false，可拒绝），提示文字取 `resource-pack.prompt` + 大小。包变了在线玩家会收到新包。
 - MCGUI 配置成 `resource-pack.mode: external`、`public-url: ""`：它自己不开端口发包（面板没有 25602 端口），由 LookPack 统一下发；MCGUI 通过 `UIFramework.hasPack(p)` 判断玩家有没有它的包——玩家装了合成包就算装了。**如果 MCGUI 升级后不认合成包了，菜单会退回箱子界面**（检查方法：装好包后 `/menu` 打开的是不是网页式界面）。
@@ -284,10 +284,10 @@ custom:jianghu            本仓库 custom/<模块名>/
 - **删世界（删档）**：让用户在面板文件管理里删：
   - `world/`（主世界；**暮色世界也在里面**：`world/dimensions/minecraft/world_twilight`，删 `world/` 就一起删了；只想重置暮色世界就只删这个子目录）
   - `world_nether/`、`world_the_end/`
-  - `plugins/JiangHu/twilight-portals.yml`（门的坐标，旧世界的门没了必须删）
+  - `plugins/MiniWorld/twilight-portals.yml`（门的坐标，旧世界的门没了必须删）
   - 建议一起删（旧世界的数据，未实测）：`plugins/GriefPreventionData/ClaimData/`（领地）、`plugins/CoreProtect/database.db`（方块记录）、`plugins/AxGraves/` 里的墓碑数据、Essentials `userdata/` 里的家坐标。
-  - `plugins/JiangHu/twilight-state.yml`（全服解锁记录）：想重新锁上暮色世界就删，不删则保持已解锁。
-  - **不要删** `plugins/JiangHu/config.yml`（里面有服务器密钥）。如果连它也删了：开服后插件生成新密钥会被网页拒绝 → 网页管理页点「重置服务器密钥」→ 插件一分钟内自动重新注册。
+  - `plugins/MiniWorld/twilight-state.yml`（全服解锁记录）：想重新锁上暮色世界就删，不删则保持已解锁。
+  - **不要删** `plugins/MiniWorld/config.yml`（里面有服务器密钥）。如果连它也删了：开服后插件生成新密钥会被网页拒绝 → 网页管理页点「重置服务器密钥」→ 插件一分钟内自动重新注册。
   - 网页上的等级、金币不受影响；进服后插件自动补回 LuckPerms 等级分组和升级送的领地格（`claim_synced` 标记在玩家数据里，删了 `world/playerdata` 才会重新补）。
   - 数据包 `zhuanzhu-menu` 每次开服由 `server/world/datapacks/` 复制进去，删世界后会自动回来。
 
@@ -322,7 +322,7 @@ SERVER_MEMORY=4096 JAVA=$JAVA_HOME/bin/java sh /path/to/mws/deploy.sh /path/to/m
 ```
 
 - 它最后会 `exec java ... paper.jar`。要用自己刚编的插件：先跑一遍让它装好，停服，把 `build/libs/jianghu.jar` 覆盖到 `plugins/jianghu.jar` 再直接 `java -jar paper.jar --nogui`（不要再跑 deploy.sh，否则 sha 不同会被换回 lock 里的版本）；或者在 `server.conf` 设 `AUTO_UPDATE=0`。
-- 测试服**不要连生产网页**：先把 `plugins/JiangHu/config.yml` 的 `api` 改成测试 Worker 地址（第 8 节），否则会用一个新密钥去注册生产网页（会被拒，也可能污染数据）。
+- 测试服**不要连生产网页**：先把 `plugins/MiniWorld/config.yml` 的 `api` 改成测试 Worker 地址（第 8 节），否则会用一个新密钥去注册生产网页（会被拒，也可能污染数据）。
 - 测试时可以把 `server.properties` 的 `white-list` 改成 false，或把机器人名字加进白名单。
 - 机器人：之前用 Node 的 mineflayer 一类离线机器人进服测试（协议跟不上 26.3 时，测试服额外装 ViaVersion + ViaBackwards 让旧协议机器人能进；**只装在测试服，别写进 plugins.txt**；具体版本未核实）。机器人能测：进服、命令、权限、事件、掉落、首领生成、OP/模式切换；测不了：MCGUI 界面画面和点击、资源包显示、模型朝向、手感。
 - 测完把要汇报的「已测 / 未测」分清楚。

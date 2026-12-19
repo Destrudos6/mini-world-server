@@ -35,7 +35,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
       1. gradle build custom/jianghu → jianghu.jar
       2. 本地网页：scripts/build_worker.py（JH_TEST=1）→ wrangler dev（本机 127.0.0.1:8787，SQLite 在临时目录）
       3. 测试服：用仓库自己的 deploy.sh 搭 Paper 26.3 + plugins.lock 全部插件（和正式服同一条部署路径）
-         + 刚编译的 jianghu.jar + 只给测试用的 ViaVersion/ViaBackwards；JiangHu 的 api 指向本地网页
+         + 刚编译的 jianghu.jar + 只给测试用的 ViaVersion/ViaBackwards；MiniWorld（`plugins/MiniWorld`）的 api 指向本地网页
       4. 依次跑 tests/scenarios/NN-*.mjs；每个剧本结束后检查这段时间的服务器日志有没有报错
       5. 写报告；GitHub Actions 里再写中文摘要
 ```
@@ -69,6 +69,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 10-resource-pack | 资源包合成 → 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
 | 11-web | 网页（见上） |
 | 12-client-screens | 真客户端截图（只在 full） |
+| 13-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 
 ## 4. 写新剧本
 

@@ -4,3 +4,7 @@ __pycache__/
 build/
 .gradle/
 gradle*.zip
+test-report/
+tests/node_modules/
+test-report-serve/
+tests/*.tmp.mjs

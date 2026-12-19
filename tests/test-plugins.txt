@@ -1,0 +1,5 @@
+# 只装在测试服上的插件（Modrinth slug），绝不要写进 plugins.txt。
+# 机器人库 mineflayer 目前最高支持 26.1 协议，服务器是 26.3：
+# ViaVersion + ViaBackwards 让旧协议的机器人能进新版本服务器。
+viaversion
+viabackwards

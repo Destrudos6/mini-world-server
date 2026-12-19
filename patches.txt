@@ -36,3 +36,6 @@ plugins/AuraSkills/config.yml|default_language: en|default_language: zh-CN
 plugins/GriefPreventionData/config.yml|  BlockSurfaceCreeperExplosions: true|  BlockSurfaceCreeperExplosions: false
 # 领地插件：TNT 等其他爆炸在领地外地表也破坏方块（领地内仍受「爆炸开关」控制）
 plugins/GriefPreventionData/config.yml|  BlockSurfaceOtherExplosions: true|  BlockSurfaceOtherExplosions: false
+# 领地插件：退出后 60 秒内不能再进（防刷屏）改成 0。白名单小服不怕刷屏；而外观包提示让玩家「重新进服点『是』」，
+# 有冷却就会被挡 60 秒（2026-12-19 自动测试发现，见 docs/06）
+plugins/GriefPreventionData/config.yml|    LoginCooldownSeconds: 60|    LoginCooldownSeconds: 0

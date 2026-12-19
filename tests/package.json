@@ -1,0 +1,17 @@
+{
+  "name": "mini-world-server-tests",
+  "private": true,
+  "type": "module",
+  "description": "迷你世界服务器自动测试（机器人玩家 + 本地网页 + 真客户端截图）",
+  "scripts": {
+    "test": "node harness/main.mjs"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.1",
+    "playwright": "1.66.1",
+    "pngjs": "7.0.0",
+    "prismarine-nbt": "2.8.0",
+    "vec3": "0.1.10",
+    "wrangler": "4.176.0"
+  }
+}

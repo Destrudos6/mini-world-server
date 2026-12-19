@@ -79,8 +79,9 @@ if [ -f "$SRC/patches.txt" ]; then
   grep -v '^[[:space:]]*#' "$SRC/patches.txt" | sed 's/\r//' | while IFS='|' read -r file from to; do
     [ -z "$file" ] && continue
     [ -f "$file" ] || continue
-    if grep -qxF "$from" "$file"; then
-      awk -v a="$from" -v b="$to" '{ if ($0 == a) print b; else print }' \
+    # 比较时忽略行尾的 \r：有的插件（如 TAB）生成的配置是 Windows 换行（CRLF），原样比较永远对不上
+    if awk -v a="$from" '{ sub(/\r$/, "") } $0 == a { f = 1 } END { exit !f }' "$file"; then
+      awk -v a="$from" -v b="$to" '{ l = $0; cr = ""; if (sub(/\r$/, "", l)) cr = "\r"; if (l == a) print b cr; else print }' \
         "$file" > "$file.tmp" && mv "$file.tmp" "$file" && echo "[部署] 已修补 $file：$from"
     fi
   done

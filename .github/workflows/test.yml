@@ -1,0 +1,133 @@
+name: 自动测试
+
+# quick：推送 / PR 时跑（编译 + 机器人剧本 + 网页剧本，约 15 分钟）
+# full ：每天定时 + 手动跑（quick 的全部 + 官方客户端截图，约 30~40 分钟）
+# 说明见 docs/10-testing.md。这个工作流只在 GitHub 的临时机器上开测试服，不碰正式服务器、面板和正式网页。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  pull_request:
+  schedule:
+    - cron: "30 21 * * *"   # 每天北京时间 05:30（在「更新插件版本」04:00 之后）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "测试模式"
+        type: choice
+        options: [full, quick]
+        default: full
+      only:
+        description: "只跑名字里含这些词的剧本（空格分隔，留空 = 全部）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}-${{ github.event_name == 'schedule' && 'full' || github.event.inputs.mode || 'quick' }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full（含真客户端截图）' || 'quick' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full' || 'quick' }}
+      ONLY: ${{ github.event.inputs.only }}
+      MWT_CACHE: ${{ github.workspace }}/../mwt-cache
+      MWT_HEAP: "2048"
+      MWT_CLIENT_HEAP: "2048"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.1"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      # 底包（Paper + 全部插件 + 首次开服生成的世界）、测试插件、客户端文件。plugins.lock 等变了就重建底包
+      - name: 恢复缓存
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/../mwt-cache
+          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt') }}
+          restore-keys: |
+            mwt-${{ env.MODE }}-
+            mwt-
+
+      - name: 安装测试依赖
+        run: |
+          cd tests && npm ci --no-audit --no-fund --loglevel=error
+          npx playwright install --with-deps chromium-headless-shell
+
+      - name: 安装虚拟屏幕和软件渲染（full）
+        if: env.MODE == 'full'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri libegl1 libegl-mesa0 libgl1 libxcursor1 libxrandr2 libxi6 libxxf86vm1 >/dev/null
+          Xvfb :99 -screen 0 1280x720x24 +extension GLX &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B | grep -E "renderer|version" || true
+          echo "MWT_DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: 跑测试
+        id: run
+        run: |
+          set +e
+          sh scripts/test/run.sh "$MODE" $ONLY
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: 测试框架没跑完时写摘要
+        if: failure() && !hashFiles('test-report/results.json')
+        run: |
+          {
+            echo "## 自动测试（$MODE）：❌ 测试框架本身没跑完"
+            echo ""
+            echo "没有生成 test-report/results.json，多半是环境问题（下载失败、依赖没装上）。看「跑测试」这一步的日志最后几十行。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ env.MODE }}
+          path: test-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: 上传截图
+        if: always() && env.MODE == 'full'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: |
+            test-report/screens/
+            test-report/index.html
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: 保存缓存
+        if: always() && steps.cache.outputs.cache-hit != 'true' && hashFiles('test-report/results.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/../mwt-cache
+          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt') }}

@@ -1,0 +1,91 @@
+// 月相：管理员开/关血月、黑月、死月（全服标题、怪被加强、结束广播）；月相凋零召唤、伤害按血量倍数折算、能打死。
+import { adminOn, adminOff, resetPlayer, tp, entityNumber, arena } from "./_lib.mjs";
+
+const MOONS = [
+  { cmd: "bloodmoon", title: /血月升起/, end: /血月退去/, pdc: 1 },
+  { cmd: "blackmoon", title: /黑月降临/, end: /黑月退去/, pdc: 2 },
+  { cmd: "deathmoon", title: /死月降临/, end: /死月退去/, pdc: 3 },
+];
+
+export default {
+  title: "月相切换与月相凋零",
+  timeout: 300000,
+  async run(t) {
+    const h = await t.bot("Hachimew");
+    const p = await t.bot("TestPlayer");
+    await resetPlayer(t, "Hachimew");
+    await adminOn(t, h);
+    await t.server.cmd("minecraft:gamerule mob_griefing false"); // 凋零别把测试场地炸了
+    await arena(t, -300, 150, -300, 24);
+    await tp(t, h, -300.5, 150, -300.5);
+    await tp(t, p, -305.5, 150, -300.5);
+
+    for (const mo of MOONS) {
+      t.step(`/jh ${mo.cmd}：开始（先放一只僵尸在外面，看它会不会一起变强）`);
+      await t.server.cmd("minecraft:kill @e[tag=mwt]");
+      await t.server.cmd(`minecraft:summon zombie -296 150 -296 {NoAI:1b,PersistenceRequired:1b,Tags:["mwt"]}`);
+      await t.sleep(300);
+      let m = p.mark();
+      h.cmd(`jh ${mo.cmd}`);
+      const first = await p.waitMsg(new RegExp(mo.title.source + "|" + mo.end.source), 8000, m);
+      if (mo.end.test(first.text)) { // 上次没关掉（接到旧环境跑时会这样）：这一下是关，再开一次
+        t.note(`${mo.cmd} 开始前已经开着，先关掉再测`);
+        await t.server.cmd("minecraft:kill @e[tag=mwt]");
+        await t.server.cmd(`minecraft:summon zombie -296 150 -296 {NoAI:1b,PersistenceRequired:1b,Tags:["mwt"]}`);
+        await t.sleep(300);
+        m = p.mark();
+        h.cmd(`jh ${mo.cmd}`);
+        await p.waitMsg(mo.title, 8000, m);
+      }
+      t.check(true, "其他玩家也看到了月相标题");
+      const time = await t.server.cmd("minecraft:time query day", /Timeline minecraft:day is at (\d+)/, 5000); // 26.x：时间按 timeline 查
+      const tm = Number(time.match(/is at (\d+)/)[1]) % 24000;
+      t.check(tm >= 13000 && tm < 23000, `时间被拨到夜里（${tm}）`);
+
+      t.step("已经在外面的怪被月相加强（实体上有 jianghu:blood 标记）");
+      await t.sleep(500);
+      const tag = await entityNumber(t, `@e[tag=mwt,limit=1]`, `BukkitValues."jianghu:blood"`);
+      t.eq(tag, mo.pdc, `僵尸的月相标记是 ${mo.pdc}`);
+      await t.server.cmd("minecraft:kill @e[tag=mwt]");
+
+      t.step(`/jh ${mo.cmd}：再执行一次结束`);
+      m = p.mark();
+      h.cmd(`jh ${mo.cmd}`);
+      await p.waitMsg(mo.end, 8000, m);
+    }
+
+    t.step("月相凋零：召唤血月凋零");
+    let m = h.mark();
+    h.cmd("jh moonwither blood");
+    await h.waitMsg(/已在前方 15 格召唤/, 8000, m);
+    await t.sleep(1500);
+    const sel = `@e[type=minecraft:wither,limit=1,nbt={BukkitValues:{"jianghu:moon_wither":1}}]`;
+    const hp0 = await entityNumber(t, sel, "Health");
+    t.check(hp0 > 0, `找到了血月凋零（血量 ${hp0}）`);
+
+    t.step("伤害按血量倍数折算：同样打 30 点，血月凋零掉的血应该是普通凋零的 1/3");
+    await t.server.cmd(`minecraft:summon wither -290 151 -300 {Tags:["mwt_w"],NoAI:1b}`);
+    await t.sleep(600);
+    const nsel = "@e[tag=mwt_w,limit=1]";
+    const n0 = await entityNumber(t, nsel, "Health");
+    await t.server.cmd(`damage ${sel} 30 minecraft:player_attack by Hachimew`);
+    await t.server.cmd(`damage ${nsel} 30 minecraft:player_attack by Hachimew`);
+    await t.sleep(600);
+    const hp1 = await entityNumber(t, sel, "Health");
+    const n1 = await entityNumber(t, nsel, "Health");
+    const ratio = (n0 - n1) / Math.max(0.01, hp0 - hp1);
+    t.check(ratio > 2.5 && ratio < 3.5, `普通凋零掉 ${(n0 - n1).toFixed(1)}，血月凋零掉 ${(hp0 - hp1).toFixed(1)}，比例 ${ratio.toFixed(2)}（期望约 3）`);
+    await t.server.cmd("minecraft:kill @e[tag=mwt_w]");
+
+    t.step("打死它");
+    m = h.mark();
+    await t.server.cmd(`damage ${sel} 100000 minecraft:player_attack by Hachimew`);
+    const win = await h.waitMsg(/Hachimew 击败了 血月凋零，掉落了 (.+)/, 8000, m);
+    t.check(true, `全服广播击败，掉落：${win.text.replace(/.*掉落了 /, "")}`);
+
+    await t.server.cmd("minecraft:gamerule mob_griefing true");
+    await t.server.cmd("minecraft:time set 1000");
+    await t.server.cmd("minecraft:kill @e[type=item]");
+    await adminOff(t, h);
+  },
+};

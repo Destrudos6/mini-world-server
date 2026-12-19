@@ -1,0 +1,137 @@
+// 网页（本地 wrangler dev 跑的真 worker.js + app.html，Playwright 无界面浏览器）：
+// 注册（游戏里机器人点确认）→ 登录 → 开始/结束专注（升级、游戏里收到提示）→ 商店下单（游戏里到货）
+// → 管理员登录看管理页、滚动、改数值 → 资源包下载接口。每步截图。
+import { chromium } from "playwright";
+import { sha1 } from "../harness/util.mjs";
+import { resetPlayer, setLevel, waitWebPlayer } from "./_lib.mjs";
+
+const PW = "test-pass-123";
+
+/** 网页注册：网页提交 → 游戏聊天里出现可点的确认 → 机器人点（执行 /web confirm <token>）→ 网页登录 */
+async function registerAndLogin(t, browser, bot) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "zh-CN" });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => t.trace(`网页脚本出错：${e.message}`));
+  page.on("dialog", (d) => d.accept());
+  await page.goto(t.worker.url + "/");
+  await page.waitForSelector("#au-name");
+  await page.click("text=注册");
+  await page.fill("#au-name", bot.name);
+  await page.fill("#au-pw", PW);
+  await page.fill("#au-pw2", PW);
+  const m = bot.mark();
+  await page.click("button[type=submit]");
+  const ask = await bot.waitMsg(/有人在网页上用你的游戏 ID 注册/, 15000, m);
+  const raw = JSON.stringify(ask.json?.json ?? ask.json);
+  const token = (raw.match(/\/web confirm ([a-z0-9]+)/) || [])[1];
+  t.check(token, `${bot.name} 在游戏里收到了带确认按钮的消息`);
+  const m2 = bot.cmd(`web confirm ${token}`); // 等于在聊天里点「是我，确认」
+  await bot.waitMsg(/网页账号已确认/, 10000, m2);
+  await page.goto(t.worker.url + "/");
+  await page.waitForSelector("#au-name");
+  if (await page.locator("#au-pw2").count()) await page.click("text=登录");
+  await page.fill("#au-name", bot.name);
+  await page.fill("#au-pw", PW);
+  await page.click("button[type=submit]");
+  await page.waitForSelector("#who b", { timeout: 10000 });
+  return { ctx, page };
+}
+
+export default {
+  title: "网页：注册登录、专注、商店、管理页、资源包接口",
+  timeout: 300000,
+  async run(t) {
+    const p = await t.bot("TestPlayer");
+    const h = await t.bot("Hachimew");
+    await resetPlayer(t, "TestPlayer");
+    await setLevel(t, p, 0);
+    await t.worker.admin("hours", "TestPlayer", 0, "set");
+    await waitWebPlayer(t, "Hachimew");
+    let browser;
+    try {
+      browser = await chromium.launch();
+    } catch (e) {
+      throw new Error("Playwright 浏览器起不来（没装？run.sh 会自动装；Actions 要 npx playwright install --with-deps chromium-headless-shell）：" + e.message);
+    }
+    try {
+      t.step("未登录首页");
+      const anon = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+      await anon.goto(t.worker.url + "/");
+      await anon.waitForSelector("#au-name");
+      await anon.screenshot({ path: t.screen("web-01-login", "未登录首页：标题「专注换金币」、游戏 ID/密码输入框、登录按钮、新手攻略链接；黑白简洁，中文正常显示") });
+      await anon.close();
+
+      t.step("TestPlayer 在网页注册 → 游戏里确认 → 登录");
+      const { page } = await registerAndLogin(t, browser, p);
+      t.check(/TestPlayer/.test(await page.locator("#who").innerText()), "右上角显示了玩家名和金币");
+      await page.screenshot({ path: t.screen("web-02-home", "登录后首页：右上角名字+金币，番茄钟（25/45/60/90 分钟选项、开始按钮），总览，下面商店/排行/记录/等级/攻略标签"), fullPage: false });
+
+      t.step("开始专注（测试版网页可以选 0.1 分钟）→ 计时结束自动结算 → 升到 Lv.1");
+      const m = p.mark();
+      await page.evaluate(() => setPreset(0.1));
+      await page.click("button:has-text('开始')");
+      await page.waitForSelector(".zen #clock", { timeout: 8000 });
+      await page.screenshot({ path: t.screen("web-03-focus", "专注沉浸页：大号倒计时、进度条、一句励志语录、全屏/放弃按钮；其他内容都藏起来") });
+      await p.waitMsg(/完成一个 .* 分钟的番茄/, 30000, m);
+      await p.waitMsg(/TestPlayer 升到了 .*Lv\.1/, 15000, m);
+      await page.waitForSelector("text=升级了", { timeout: 15000 });
+      await page.screenshot({ path: t.screen("web-04-levelup", "升级弹窗：「升级了」「Lv.1 初开书卷」和奖励说明、「好」按钮") });
+      await page.click("button:has-text('好')");
+      const me = await t.worker.player("TestPlayer");
+      t.check(me.level === 1 && me.hours >= 3, `网页数据：Lv.${me.level}，${me.hours} 小时`);
+
+      t.step("网页商店下单 → 游戏里到货");
+      await t.worker.admin("coins", "TestPlayer", 500, "set");
+      await page.reload();
+      await page.waitForSelector("#who b");
+      await page.click(".cats button:has-text('建材')");
+      const buy = page.locator(".item:not(.lock) button:has-text('购买')").first();
+      const itemName = await page.locator(".item:not(.lock) .n").first().innerText();
+      await buy.click();
+      await page.waitForSelector(".modal .qty");
+      await page.screenshot({ path: t.screen("web-05-buy-dialog", `购买弹窗：商品图标、名字「${itemName}」、−/+ 数量、价格和余额、购买按钮`) });
+      const m2 = p.mark();
+      await page.click("#mbox button:has-text('购买')");
+      await p.waitMsg(/商城到货/, 15000, m2);
+      const after = await t.worker.player("TestPlayer");
+      t.check(after.coins < 500, `扣了金币（剩 ${after.coins}）`);
+      await page.screenshot({ path: t.screen("web-06-shop", "商店页：分类按钮、商品格子（图标、名字、数量、价格、购买/Lv.X 解锁）"), fullPage: false });
+
+      t.step("接口：/api/me、资源包下载");
+      const meApi = await page.evaluate(async () => (await fetch("/api/me")).json());
+      t.eq(meApi.name, "TestPlayer", "/api/me 返回自己");
+      const sha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
+      const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
+      t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");
+
+      t.step("管理员 Hachimew 登录 → 管理页（标签、滚动、改数值）");
+      const admin = await registerAndLogin(t, browser, h);
+      const ap = admin.page;
+      await ap.click(".tabs button:has-text('管理')");
+      await ap.waitForSelector("#a_who");
+      await ap.screenshot({ path: t.screen("web-07-admin", "管理页顶部：玩家下拉框，等级/专注小时/金币/飞行券的输入框和「设为」按钮，快捷按钮") });
+      await ap.selectOption("#a_who", "TestPlayer");
+      await ap.fill("#v_coins", "777");
+      await ap.click(".arow:has(#v_coins) button:has-text('设为')");
+      await ap.waitForTimeout(1500);
+      t.eq((await t.worker.player("TestPlayer")).coins, 777, "管理页把 TestPlayer 的金币设成 777");
+      await ap.mouse.wheel(0, 3000);
+      await ap.waitForTimeout(500);
+      t.check(await ap.locator("button:has-text('重置服务器密钥')").isVisible(), "滚到底能看到「重置服务器密钥」");
+      await ap.screenshot({ path: t.screen("web-08-admin-bottom", "管理页滚到底：清零下单次数、重置这个玩家、重置服务器密钥（只截图，不点）") });
+      for (const [tab, file, expect] of [["排行", "web-09-board", "排行榜：玩家名、等级、专注小时"], ["等级", "web-10-levels", "等级表：40 级名称、门槛小时、奖励，自己的等级高亮"], ["攻略", "web-11-guide", "攻略页：分节的中文说明"]]) {
+        await ap.click(`.tabs button:has-text('${tab}')`);
+        await ap.waitForTimeout(600);
+        await ap.screenshot({ path: t.screen(file, expect) });
+      }
+      t.step("手机尺寸");
+      const mob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, storageState: await admin.ctx.storageState() });
+      const mp = await mob.newPage();
+      await mp.goto(t.worker.url + "/");
+      await mp.waitForSelector("#who b");
+      await mp.screenshot({ path: t.screen("web-12-mobile", "手机竖屏首页：内容不溢出、按钮不挤在一起、字不截断") });
+    } finally {
+      await browser.close().catch(() => {});
+    }
+  },
+};

@@ -118,6 +118,11 @@
 68. **`WhitelistFix` 正版查询失败的名字会一直重试**
     名字写错或网络失败时，名字留在待查集合里每分钟重试一次，日志只警告一次；修正 `whitelist.txt` 并重启后正常。`Bukkit.createProfile(name)` 在主线程建、`.complete(false)` 在异步任务里查，不要在同步代码里调 `complete`（会卡主线程）。
 
+## 战争反击（2026-12-20）
+
+69. **被动生物不会自己近战，`setTarget` 加定时远程扣血是错的**
+   猪、牛、羊、村民的原版 AI 没有 `MeleeAttackGoal`/`HurtByTargetGoal`，被打只会触发 `PanicGoal` 逃跑，`Mob#setTarget` 对它们不产生追击和攻击；旧版 `WorldEvents.tickRage` 每 1.5 秒直接 `p.damage(3)` 只隔 `anger-radius`（20 格）和视线，造成 5–6 格隔空掉血、同时动物只乱跑。现在给被打的非敌对生物挂 Paper 自定义 Goal（`Bukkit.getMobGoals().addGoal(mob, 0, new RetaliateGoal(mob))`，Key `miniworld:war_retaliate`，`MOVE+LOOK`）：优先级 0 能抢过优先级 1 的 `PanicGoal`，用 `Pathfinder#moveTo` 追人并持续 `lookAt`/保持 target；只在 `inMeleeReach` 为真时出手——用 `BoundingBox#expand(Math.sqrt(2.04) - 0.6, 0, ...)` 和玩家碰撞箱相交再加视线，对齐原版 `Mob#isWithinMeleeAttackRange`（空手约 1.6 格中心距离），`warStrike` 同一 tick 做转向、`swingMainHand`、前扑速度、环境叫声和 `MOB_ATTACK` 伤害（伤害值按难度反算成配置值）。`anger-radius` 只用来判断放弃追击。记仇到期/战争结束/死亡时 `removeRage`/`clearRage` 移除 Goal、停寻路、清 target 和速度 II，动物恢复原版 AI。敌对怪（`Enemy`）不挂 Goal、不加加速，照旧只 `setTarget`；`removeRage` 只清理非 `Enemy` 生物的 Goal/寻路/目标，记仇到期或战争结束对敌对怪只删记仇表，不清 target、不停寻路，原版追击不中断。`PaperCustomGoal` 每 2 tick 执行一次 tick（0.1 秒），贴身后的第一击最迟约 0.1 秒内判定。测试里 `NoAI` 动物只当「5–6 格打它不掉血」的对照；真实追击/出手用有 AI 的猪、牛、羊、村民验证，僵尸验证记仇到期/战争结束后目标仍在、继续追近玩家；`uitest mobinfo` 查看 Goal/target/速度/寻路状态。村民是 Brain AI，实测同样能追能打。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。
@@ -151,3 +156,4 @@
 - [ ] 重生回床（EssentialsSpawn 覆盖修复）。
 - [ ] 每日复活：真实北京时间 0 点整的自然刷新（自动化测试用 `/jh revive day` 模拟跨天，在线玩家跨点是每秒巡检提示）；真客户端被踢后的踢出画面/拒绝登录提示文案；正式 Worker 部署后的番茄档位与 `/api/server/revive`（本地 wrangler 测试版已覆盖）。
 - [ ] 屏幕右侧记分板 HUD 在真客户端里的实际画面（文字宽度、右侧位置；机器人已能读到文字并验证月相/事件/番茄钟/复活番茄实时刷新）。
+- [ ] 世界事件「战争」反击：猪/牛/羊在真客户端里转身、挥手、前扑和叫声的实际观感（四足模型不显示挥臂动画，靠转向+前扑+声音提示）；村民记仇结束后恢复交易/日常 AI 的完整表现。

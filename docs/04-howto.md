@@ -289,7 +289,7 @@ custom:jianghu            本仓库 custom/<模块名>/
 ## 10.6 世界事件（战争 / 饥荒 / 瘟疫 / 死亡）
 
 - 默认自动运行（`world-events.enabled: true`）：每场持续 10–30 天（游戏内 20 分钟 = 1 天），结束后 5–50 天无事件日（单次最多 50 天，`normal-max-days` 写大了也按 50 算）；红月/黑月/死月不重置计时。状态存 `plugins/MiniWorld/world-events.yml`，删掉它会在下次开服重新开始计时。
-- 改数值/天气：线上改 `plugins/MiniWorld/config.yml` 的 `world-events.*`（含义和默认值见 docs/03 第 4 节），重启一次生效。
+- 改数值/天气：线上改 `plugins/MiniWorld/config.yml` 的 `world-events.*`（含义和默认值见 docs/03 第 4 节），重启一次生效。战争里 `retaliate-damage` 和 `retaliate-interval-seconds` 只在被动生物贴近到原版近战距离（约 3 格内）时才生效，`anger-radius` 只决定追多远就放弃，没有新增配置键，旧 `config.yml` 缺项时用默认值。
 - 管理员（开管理模式）或面板控制台：`/jh event` 看状态和倒计时；`/jh event war|famine|plague|death [天数]` 开启（不填天数随机 10–30 天）；`/jh event end` 立刻结束当前事件（死亡事件期间管理员被锁在外面时用控制台结束）。菜单「世界事件」和管理员「事件」标签也能点（两次确认）。
 - 玩家提醒：事件开始/结束全服提示，期间有 Boss 血条显示还剩几天；死亡事件阵亡后被踢出，事件结束前登录会被挡在门外，结束后自动放行。
 

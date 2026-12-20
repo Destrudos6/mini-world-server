@@ -201,12 +201,12 @@ world-events:
     famine: clear
     plague: rain
     death: thunder
-  # 战争：主世界所有生物（含猪、牛、羊、村民）被打会反击；生物死亡对击杀者造成绝对伤害（无视护甲、抗性、保护附魔；不死图腾和幽灵外套照常生效）
+  # 战争：主世界所有生物（含猪、牛、羊、村民）被打会追着近战还手（只有贴近才造成伤害）；生物死亡对击杀者造成绝对伤害（无视护甲、抗性、保护附魔；不死图腾和幽灵外套照常生效）
   war:
-    retaliate-damage: 3.0            # 被激怒的生物每次反击的伤害
-    retaliate-interval-seconds: 1.5  # 多久反击一次（秒）
+    retaliate-damage: 3.0            # 被激怒的生物贴近后每次近战反击的伤害
+    retaliate-interval-seconds: 1.5  # 两次近战反击的最短间隔（秒）
     anger-seconds: 30                # 被打后记仇多久（秒）
-    anger-radius: 20                 # 离开攻击者多远就不追打
+    anger-radius: 20                 # 离开攻击者多远就不再追击（只限追击，不是伤害距离）
     death-damage: 4.0                # 生物死亡时对击杀者造成的绝对伤害
     creeper-replace-chance: 0.35     # 主世界自然刷新的敌对怪有多少概率变成苦力怕
   # 饥荒：主世界玩家饱食度消耗翻倍；每次掉血获得饥饿效果

@@ -19,6 +19,7 @@
 | `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`shutdown` |
 | `SpiritManager` | 精灵系统：6 种精灵（猫/狼/鹦鹉/美西螈/狐狸/兔子）、抓宠球结契、`spirits.yml` 持久化、实体跟随、专注 10/55 小时解锁三阶技能、被动事件与主动技能、`/spirit` 命令 | `Species`、`bindFromHand`、`handBallSpecies`、`maybeStarter`、`summon`、`recall`、`useSkill`、`tier`/`hours`、`tick`、`onSync`、`quit`/`shutdown`、`command`、`tab`、`onJoin`/`onQuit`/`onRespawn`/`onChangedWorld`、`onTarget`/`onSpiritDamage`/`onSpiritAssist`/`onSpiritDeath` |
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
+| `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
@@ -32,7 +33,7 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、读网页配置（30 分钟）。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new LookPack`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、附加世界性能检查（5 秒）、读网页配置（30 分钟）。
 
 ### 模块之间的引用
 
@@ -143,6 +144,13 @@
 | `moon-wither-idle-minutes` | 20 | 无人消散时间 |
 | `moon-wither.<blood\|black\|death>.health/attack/scale` | 3,1.5,1 / 6,2,1.5 / 20,3,4 | 月相凋零强度 |
 | `level-bonus.*` | 见 docs/02 第 9 节 | 等级属性加成 |
+| `performance.enabled` | true | 附加世界性能自动优化总开关 |
+| `performance.excluded-worlds` | `[world_nether, world_the_end]` | 不套用附加世界限制的世界名 |
+| `performance.extra-view-distance` / `extra-simulation-distance` | 8 / 6 | 附加世界视距 / 模拟距离上限（只往低调；有效范围 2~32，范围外跳过并警告） |
+| `performance.extra-limit-spawns` | true | 是否限制附加世界刷怪 |
+| `performance.extra-monster-limit` / `extra-animal-limit` / `extra-water-animal-limit` / `extra-ambient-limit` | 30 / 8 / 3 / 5 | 附加世界各类生物同时上限（只往低调） |
+| `performance.extra-ticks-per-monster-spawn` | 2 | 附加世界怪物刷新尝试间隔（tick，只往大调；世界设为 0 关闭刷怪时保持关闭） |
+| `performance.extra-border-radius` | 0 | 附加世界边界半径（格，0 = 不改；新世界建议设 3000；直径须在 [1, 边界最大尺寸] 内，范围外跳过并警告） |
 | `twilight.enabled` | true | 暮色世界开关（菜单开关会写回这个文件） |
 | `twilight.min-level` | 20 | 全服解锁等级 |
 | `twilight.dusk-time` | 12600 | 锁定时间 |

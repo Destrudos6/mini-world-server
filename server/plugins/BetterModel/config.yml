@@ -54,7 +54,7 @@ merge-with-external-resources: false
 item: leather_horse_armor
 
 # Maximum distance (in blocks) for sending animation packets. -1 for default server view distance.
-max-sight: -1
+max-sight: 64
 # Minimum distance (in blocks) before animation packets are sent.
 min-sight: 5
 

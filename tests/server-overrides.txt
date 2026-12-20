@@ -9,3 +9,6 @@ plugins/MiniWorld/config.yml|death-moon-chance: 0.015|death-moon-chance: 0
 plugins/MiniWorld/config.yml|moon-wither-chance-blood: 0.15|moon-wither-chance-blood: 0
 plugins/MiniWorld/config.yml|moon-wither-chance-black: 0.35|moon-wither-chance-black: 0
 plugins/MiniWorld/config.yml|moon-wither-chance-death: 0.6|moon-wither-chance-death: 0
+# 16-world-perf：测试服 server.properties 是 4/4，低于正式上限 8/6，不把上限压低就测不到「真的调低」；只在测试服把上限压到 3/2
+plugins/MiniWorld/config.yml|  extra-view-distance: 8 # 额外世界视距上限（区块，8 = 128 格）|  extra-view-distance: 3 # 额外世界视距上限（区块，8 = 128 格）
+plugins/MiniWorld/config.yml|  extra-simulation-distance: 6 # 额外世界模拟距离上限（区块）|  extra-simulation-distance: 2 # 额外世界模拟距离上限（区块）

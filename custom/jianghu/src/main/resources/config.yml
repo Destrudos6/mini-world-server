@@ -121,6 +121,24 @@ spirit:
   fox-fall-reduce-percent: 25 # 狐狸的被动：摔落伤害 -25%
   parrot-warn-radius: 12     # 鹦鹉的被动：警戒范围
 
+# ---------------- 世界性能 ----------------
+# 主世界以外的世界（暮色世界、以后新加的世界）自动套用；默认排除了下界和末地
+# 数值都只会往更省性能的方向调，不会把已经更低的设置抬高
+performance:
+  enabled: true
+  excluded-worlds:
+    - world_nether
+    - world_the_end
+  extra-view-distance: 8       # 额外世界视距上限（区块，8 = 128 格）
+  extra-simulation-distance: 6 # 额外世界模拟距离上限（区块）
+  extra-limit-spawns: true
+  extra-monster-limit: 30      # 额外世界同时存在的敌对怪上限（主世界不管）
+  extra-animal-limit: 8
+  extra-water-animal-limit: 3
+  extra-ambient-limit: 5
+  extra-ticks-per-monster-spawn: 2 # 每 2 tick 才尝试刷一次怪（默认 1）
+  extra-border-radius: 0       # 0 = 不改世界边界；新世界建议设 3000 左右，单位是半径（格）
+
 # ---------------- 暮色世界 ----------------
 # 独立世界 world_twilight：只有黑森林、沼泽、蘑菇岛、原始松木针叶林、河流，永远黄昏、晴天
 # 建门：主世界挖 2×2 水源，四周 12 格种花，往水里扔一颗钻石

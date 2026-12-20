@@ -217,6 +217,12 @@ final class MenuGui implements Listener {
         if (plugin.spirits != null) {
             set(g, 42, item(Material.CAT_SPAWN_EGG, "精灵", NamedTextColor.AQUA, "结契、召唤和培养精灵伙伴", "点一下打开精灵图鉴"), e -> openSpirits(p));
         }
+        if (plugin.worldEvents != null) {
+            WorldEvents.Event ev = plugin.worldEvents.activeEvent();
+            String sub = ev != null ? "进行中：" + ev.name + " · 还剩 " + plugin.worldEvents.remainingDays() + " 天"
+                    : "下一场大约 " + plugin.worldEvents.nextEventDays() + " 天后";
+            set(g, 40, item(Material.BELL, "世界事件", NamedTextColor.GOLD, sub, "点一下看四个事件的规则"), e -> openEvents(p));
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());
@@ -234,6 +240,48 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
+
+    // ---------- 世界事件说明（所有玩家都能看） ----------
+    void openEvents(Player p) {
+        Gui g = create("events", 6, "世界事件");
+        WorldEvents we = plugin.worldEvents;
+        if (we == null) {
+            set(g, 22, item(Material.BARRIER, "世界事件没有启用", NamedTextColor.GRAY), null);
+            set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> open(p));
+            bottomBar(g);
+            p.openInventory(g.inv);
+            return;
+        }
+        WorldEvents.Event cur = we.activeEvent();
+        List<String> info = new ArrayList<>();
+        if (!we.isEnabled()) info.add("世界事件已关闭");
+        else if (cur != null) {
+            info.add("当前事件：" + cur.name + "（还剩 " + we.remainingDays() + " 天，共 " + we.eventDuration() + " 天）");
+            info.add("天气固定：" + we.weatherName(cur));
+        } else {
+            info.add("当前没有世界事件");
+            info.add("下一场大约 " + we.nextEventDays() + " 天后");
+        }
+        info.add("1 天 = 游戏内 20 分钟 · 一次只有一种事件");
+        info.add("每个事件持续 10–30 天；无事件日 5–50 天（单次最多 50 天）");
+        info.add("红月、黑月、死月不会重置无事件日计时");
+        set(g, 4, item(Material.BELL, "世界事件", NamedTextColor.GOLD, info.toArray(new String[0])), null);
+        int[] slots = {10, 12, 14, 16};
+        Material[] mats = {Material.IRON_SWORD, Material.ROTTEN_FLESH, Material.FERMENTED_SPIDER_EYE, Material.SKELETON_SKULL};
+        NamedTextColor[] cols = {NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.GREEN, NamedTextColor.DARK_RED};
+        WorldEvents.Event[] evs = WorldEvents.Event.values();
+        for (int i = 0; i < evs.length; i++) {
+            WorldEvents.Event ev = evs[i];
+            List<String> lore = new ArrayList<>();
+            if (cur == ev) lore.add("进行中 · 还剩 " + we.remainingDays() + " 天");
+            lore.addAll(we.ruleLines(ev));
+            lore.add("持续 10–30 天");
+            set(g, slots[i], item(mats[i], ev.name + (cur == ev ? "（进行中）" : ""), cols[i], lore.toArray(new String[0])), null);
+        }
+        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> open(p));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
 
     // ---------- 精灵（没有资源包时的箱子界面） ----------
     void openSpirits(Player p) {
@@ -337,8 +385,8 @@ final class MenuGui implements Listener {
     }
 
     // ---------- 管理员（分标签：最后一排切换，上面五排放按钮） ----------
-    private static final String[][] ADMIN_TABS = {{"common", "常用"}, {"players", "玩家"}, {"world", "世界"}, {"moon", "月相"}, {"twilight", "暮色"}, {"system", "系统"}};
-    private static final Material[] ADMIN_TAB_ICONS = {Material.NETHER_STAR, Material.PLAYER_HEAD, Material.GRASS_BLOCK, Material.CLOCK, Material.DARK_OAK_SAPLING, Material.COMMAND_BLOCK};
+    private static final String[][] ADMIN_TABS = {{"common", "常用"}, {"players", "玩家"}, {"world", "世界"}, {"events", "事件"}, {"moon", "月相"}, {"twilight", "暮色"}, {"system", "系统"}};
+    private static final Material[] ADMIN_TAB_ICONS = {Material.NETHER_STAR, Material.PLAYER_HEAD, Material.GRASS_BLOCK, Material.BELL, Material.CLOCK, Material.DARK_OAK_SAPLING, Material.COMMAND_BLOCK};
 
     void openAdmin(Player p) {
         openAdmin(p, "common");
@@ -366,6 +414,43 @@ final class MenuGui implements Listener {
                 set(g, 12, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成晴天？", () -> { p.closeInventory(); plugin.run(p, "weather clear"); }, () -> openAdmin(p, tab)));
                 set(g, 13, item(Material.WATER_BUCKET, "下雨", NamedTextColor.WHITE, "全服"), e -> confirm(p, "让全服下雨？", () -> { p.closeInventory(); plugin.run(p, "weather rain"); }, () -> openAdmin(p, tab)));
                 set(g, 15, item(Material.HOPPER, "清掉落物", NamedTextColor.WHITE, "附近 100 格"), e -> confirm(p, "清掉附近 100 格的掉落物？", () -> { p.closeInventory(); plugin.run(p, "remove drops 100"); }, () -> openAdmin(p, tab)));
+            }
+            case "events" -> {
+                WorldEvents we = plugin.worldEvents;
+                if (we == null) {
+                    set(g, 22, item(Material.BARRIER, "世界事件没有启用", NamedTextColor.GRAY), null);
+                    break;
+                }
+                WorldEvents.Event cur = we.activeEvent();
+                List<String> lore = new ArrayList<>();
+                if (!we.isEnabled()) lore.add("世界事件已关闭（world-events.enabled=false）");
+                else if (cur != null) {
+                    lore.add("进行中：还剩 " + we.remainingDays() + " 天（共 " + we.eventDuration() + " 天）");
+                    lore.add("天气固定：" + we.weatherName(cur));
+                } else {
+                    lore.add("当前没有事件");
+                    lore.add("下一场大约 " + we.nextEventDays() + " 天后（无事件日最多 50 天）");
+                }
+                lore.add("月相事件不会重置无事件日计时");
+                set(g, 4, item(Material.BELL, "世界事件", NamedTextColor.GOLD, lore.toArray(new String[0])), null);
+                int[] slots = {10, 11, 12, 13};
+                Material[] mats = {Material.IRON_SWORD, Material.ROTTEN_FLESH, Material.FERMENTED_SPIDER_EYE, Material.SKELETON_SKULL};
+                NamedTextColor[] cols = {NamedTextColor.RED, NamedTextColor.GOLD, NamedTextColor.GREEN, NamedTextColor.DARK_RED};
+                WorldEvents.Event[] evs = WorldEvents.Event.values();
+                for (int i = 0; i < evs.length; i++) {
+                    WorldEvents.Event ev = evs[i];
+                    set(g, slots[i], item(mats[i], "开启" + ev.name + (cur == ev ? "（重开）" : ""), cols[i], "持续 10–30 天 · 全服主世界", "天气固定：" + we.weatherName(ev)),
+                            e -> confirm(p, "开启世界事件「" + ev.name + "」（持续 10–30 天，全服生效）？", () -> {
+                                p.closeInventory();
+                                boolean ok = we.start(ev, 0, true);
+                                if (!ok) JiangHu.msg(p, "&c世界事件已关闭（world-events.enabled=false）");
+                            }, () -> openAdmin(p, tab)));
+                }
+                set(g, 22, item(Material.BARRIER, "结束当前事件", cur == null ? NamedTextColor.DARK_GRAY : NamedTextColor.RED, cur == null ? "当前没有事件" : "立刻结束「" + cur.name + "」"),
+                        cur == null ? null : e -> confirm(p, "立刻结束世界事件「" + cur.name + "」？", () -> {
+                            p.closeInventory();
+                            we.end(true);
+                        }, () -> openAdmin(p, tab)));
             }
             case "moon" -> {
                 set(g, 10, item(Material.RED_DYE, "血月", NamedTextColor.RED, "今晚开始 / 结束", "全服"), e -> confirm(p, "开启或结束血月（全服）？", () -> { p.closeInventory(); plugin.run(p, "jh bloodmoon"); }, () -> openAdmin(p, tab)));

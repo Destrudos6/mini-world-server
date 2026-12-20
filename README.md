@@ -55,7 +55,7 @@
 - 标注「自绘」的像素图（几种箭、三枚月相印记、三叉戟、手套、马鞍、斗篷、王冠）是本仓库自己画的，CC0
 - 每件道具用了哪张图，见 `custom/jianghu/src/main/resources/pack/credits.txt`（也在资源包里）
 - 服务器不因此收取任何真实货币费用（游戏内只有专注换来的金币）
-- 模型引擎 BetterModel（MIT），<https://github.com/toxicity188/BetterModel>；菜单界面 MCGUI（Hangar）；中文字体 Noto Sans SC（SIL OFL 1.1）
+- 模型引擎 BetterModel（MIT），<https://github.com/toxicity188/BetterModel>；游戏内菜单使用 Paper 原生 Dialog 与原版箱子界面；中文字体 Noto Sans SC（SIL OFL 1.1）
 
 ## 注意
 

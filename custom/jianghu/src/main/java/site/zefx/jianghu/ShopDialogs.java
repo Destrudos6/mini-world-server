@@ -96,8 +96,8 @@ final class ShopDialogs {
         p.showDialog(dialog(Component.text("搜索商品"), List.of(DialogBody.plainMessage(head("输入物品名字的一部分，比如「钻石」「附魔书」「锋利」「橡木」"), 300)),
                 List.of(DialogInput.text("q", Component.text("关键词")).initial(old == null ? "" : old).maxLength(30).width(240).build()),
                 DialogType.confirmation(
-                        button("搜索", null, 120, (v, x) -> { if (plugin.webGui() != null) plugin.webGui().shopSearch(p, v.getText("q")); }),
-                        button("清除", null, 120, (v, x) -> { if (plugin.webGui() != null) plugin.webGui().shopSearch(p, ""); }))));
+                        button("搜索", null, 120, (v, x) -> plugin.shopGui.search(p, v.getText("q"))),
+                        button("清除", null, 120, (v, x) -> plugin.shopGui.search(p, "")))));
     }
 
     /** 给别人留言（对方不在线也行，下次上线能看到） */
@@ -122,7 +122,7 @@ final class ShopDialogs {
                             String t = v.getText("t");
                             p.performCommand(("jh title " + (t == null ? "" : t.trim())).trim());
                         }),
-                        button("返回", null, 120, (v, a) -> plugin.menuGui.open(p)))));
+                        button("返回", null, 120, (v, a) -> plugin.openMenu(p, "menu")))));
     }
 
     void openAdminData(Player p, String name) {

@@ -520,6 +520,14 @@ final class MenuGui implements Listener {
     }
 
     void confirm(Player p, String title, Runnable yes, Runnable no) {
+        if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p)) {
+            plugin.dialogMenus().confirm(p, title, yes, no);
+            return;
+        }
+        openChestConfirm(p, title, yes, no);
+    }
+
+    private void openChestConfirm(Player p, String title, Runnable yes, Runnable no) {
         Gui g = create("confirm", 3, title);
         set(g, 11, item(Material.LIME_WOOL, "确定", NamedTextColor.GREEN), e -> yes.run());
         set(g, 15, item(Material.RED_WOOL, "取消", NamedTextColor.RED), e -> no.run());

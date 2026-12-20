@@ -5,6 +5,8 @@ api: https://mc.zefx.site
 key: ''
 # 多少秒和网页同步一次
 sync-seconds: 5
+# 现代客户端使用 Paper 原生 Dialog 菜单；旧客户端/测试机器人自动回退箱子界面
+native-dialog: true
 # 传送类命令的基础冷却（秒），境界越高越短
 teleport-cooldown: 20
 teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]
@@ -154,7 +156,7 @@ twilight:
       attack: 12
       scale: 1.6
 
-# 资源包：菜单界面（MCGUI）+ 暮色首领模型（BetterModel）+ 特殊道具外观，开服时自动合成一个包，
+# 资源包：暮色首领模型（BetterModel）+ 特殊道具外观，开服时自动合成一个包，
 # 传到网页 mc.zefx.site/pack.zip，玩家进服时弹窗下载。拒绝也能玩，只是看到原版样子
 resource-pack:
   enabled: true

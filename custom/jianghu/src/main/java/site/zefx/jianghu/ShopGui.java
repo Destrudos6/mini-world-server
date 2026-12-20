@@ -26,6 +26,7 @@ import java.util.Map;
 final class ShopGui implements Listener {
     private static final int PER_PAGE = 36;
     private final JiangHu plugin;
+    private final java.util.Map<java.util.UUID, String> searchQuery = new java.util.concurrent.ConcurrentHashMap<>();
 
     ShopGui(JiangHu plugin) {
         this.plugin = plugin;
@@ -77,14 +78,16 @@ final class ShopGui implements Listener {
             plugin.loadConfig();
             return;
         }
+        String query = searchQuery.get(p.getUniqueId());
+        boolean searching = query != null && !query.isBlank();
         List<String> cats = new ArrayList<>(plugin.categories());
         if (cat == null || !cats.contains(cat)) cat = cats.get(0);
-        List<JsonObject> items = plugin.itemsOf(cat);
+        List<JsonObject> items = searching ? searchItems(query) : plugin.itemsOf(cat);
         int pages = Math.max(1, (items.size() + PER_PAGE - 1) / PER_PAGE);
         page = Math.max(0, Math.min(page, pages - 1));
 
         Holder h = new Holder(cat, page);
-        Inventory inv = Bukkit.createInventory(h, 54, Component.text("商店 · " + cat + (pages > 1 ? "（" + (page + 1) + "/" + pages + "）" : "")));
+        Inventory inv = Bukkit.createInventory(h, 54, Component.text((searching ? "搜索「" + query + "」" : "商店 · " + cat) + (pages > 1 ? "（" + (page + 1) + "/" + pages + "）" : "")));
         h.inv = inv;
 
         // 第一排：分类
@@ -145,6 +148,24 @@ final class ShopGui implements Listener {
         p.openInventory(inv);
     }
 
+
+    void search(Player p, String query) {
+        if (query == null || query.isBlank()) searchQuery.remove(p.getUniqueId());
+        else searchQuery.put(p.getUniqueId(), query.trim().toLowerCase(java.util.Locale.ROOT));
+        open(p, null, 0);
+    }
+
+    private List<JsonObject> searchItems(String q) {
+        List<JsonObject> out = new ArrayList<>();
+        for (var el : plugin.shop) {
+            JsonObject it = el.getAsJsonObject();
+            String hay = (it.get("name").getAsString() + " " + it.get("id").getAsString()
+                    + " " + it.get("cat").getAsString()).toLowerCase(java.util.Locale.ROOT);
+            if (hay.contains(q)) out.add(it);
+        }
+        return out;
+    }
+
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
         if (e.getInventory().getHolder() instanceof Holder) e.setCancelled(true);
@@ -158,6 +179,7 @@ final class ShopGui implements Listener {
         if (e.getClickedInventory() == null || e.getClickedInventory() != e.getInventory()) return;
         int s = e.getRawSlot();
         if (h.tabs.containsKey(s)) {
+            searchQuery.remove(p.getUniqueId());
             open(p, h.tabs.get(s), 0);
             click(p);
             return;
@@ -165,7 +187,7 @@ final class ShopGui implements Listener {
         switch (s) {
             case 45 -> { if (h.page > 0) { open(p, h.cat, h.page - 1); click(p); } return; }
             case 53 -> { open(p, h.cat, h.page + 1); click(p); return; }
-            case 48 -> { p.closeInventory(); plugin.menuGui.open(p); return; }
+            case 48 -> { p.closeInventory(); plugin.openMenu(p, "menu"); return; }
             case 50 -> { p.closeInventory(); return; }
             default -> { }
         }

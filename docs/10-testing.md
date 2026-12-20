@@ -5,7 +5,7 @@
 ## 1. 一条命令
 
 ```sh
-sh scripts/test/run.sh            # quick：编译插件 + 14 个剧本（机器人进服、网页、MCGUI 点击），约 10~15 分钟
+sh scripts/test/run.sh            # quick：编译插件 + 剧本（机器人进服、网页、箱子菜单/商店），约 10~15 分钟
 sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截图（首领模型、道具图标、菜单），约 20~30 分钟
 sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
 sh scripts/test/run.sh list       # 列出全部剧本
@@ -43,9 +43,8 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 - **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
 - **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
-- **点击模拟**：MCGUI 页面是渲染在地图上的，真客户端靠像素坐标去点很脆，所以另做了一个只给测试服的小插件 `tests/uitest/`：它把控制台命令 `/uitest click <玩家> <动作>` 转成 JiangHu 的 `WebGui.handle(player, action)` 调用——和玩家在浏览器里点一下走的是同一份服务端逻辑。机器人不用装资源包也能验证按钮效果（见 13 号剧本）。**只在测试服装，不进 plugins.txt、不上正式服。**
 - **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责。
-- **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。机器人不装资源包，所以看到的是箱子菜单（`MenuGui`），不是 MCGUI。
+- **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。测试机器人经 ViaVersion 进入，`DialogMenus` 自动回退到箱子菜单（`MenuGui`），所以剧本可直接断言窗口和槽位。
 - **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录 → 专注（测试版网页可选 0.1 分钟）→ 升级 → 商店下单（游戏里到货）→ 管理员管理页 → 手机尺寸，每步截图。
 - **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
   - 自己实现的最小启动器：按 Mojang 版本清单下载官方客户端 jar、库、资源（跳过声音，约 110 MB）。aarch64 上把 LWJGL 原生库换成 Maven Central 的 arm64 版。
@@ -71,8 +70,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 09-moon-items | 代表性月相道具：飞行券包、催熟粉、连锁斧、雷击箭等实际使用的效果 |
 | 10-resource-pack | 资源包合成 → 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
 | 11-web | 网页（见上） |
-| 12-client-screens | 真客户端截图（只在 full）：暮色三首领、背包里全部月相道具、精灵猫（先由同名机器人抓猫结契）、MCGUI 主菜单和 17 个页面（含精灵页） |
-| 13-mcgui-click | MCGUI 按钮点击：商店购买链（选中→份数→扣金币到货）、敏感操作二次确认（设家/删家，第一次点不执行）、管理改数据、月相道具发放、召唤首领（用 `/uitest click`，quick 也跑） |
+| 12-client-screens | 真客户端截图（只在 full）：暮色三首领、背包里全部月相道具、精灵猫和原生 Dialog 主菜单 |
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、专注 55 小时解锁三阶狼技能 |
 ## 4. 写新剧本
@@ -108,7 +106,6 @@ export default {
 
 - **控制台命令用 26.x 写法**，带 `minecraft:` 前缀，免得被 Essentials 同名命令截走：gamerule 用蛇形新名（`advance_time`、`advance_weather`、`spawn_mobs`、`mob_griefing`、`send_command_feedback`），不是旧的 `doDaylightCycle` 等；效果时长用 `infinite`；在别的维度执行用 `execute in minecraft:world_twilight run …`。`t.server.cmd()` 会检查「未知命令/参数错误」并直接报错。
 - 等消息时先 `const m = p.mark()` 再操作，`waitMsg(re, 超时, m)` 只看之后的消息，避免匹配到旧消息。
-- **模拟 MCGUI 点击**：`await t.server.cmd(\`uitest click <玩家> <动作>\`)`，动作就是页面里的 `data-do`（`cmd:` 类动作里的空格写成 `+`），点完 `await t.sleep(800)` 再断言（有些动作会延迟几 tick 执行或走网页请求）。测试服怎么用 uitest 见 docs/10 第 2 节和 docs/06 第 52 条。
 - 剧本之间共用一个测试服：**全局世界状态不用管**（每个剧本开始前有 `resetWorld()`：时间天气、gamerule、怪和掉落物、forceload、暮色解锁记录）；**玩家自己的状态**（背包、模式、位置）要开头 `resetPlayer`；**内存里的状态**（管理模式、正在进行的月相）仍要自己在结尾关掉。
 - 要真客户端看画面的，加到剧本 12 或新写一个 `modes: ["full"]` 的剧本，用 `t.startClient(名字)`、`t.client.chat()`、`t.client.key()`、`t.client.shot(file, 规则)`，截图路径用 `t.screen(名字, 应该看到什么)` 取（会登记进报告和 index.html）。
 - 日志里新出现的报错默认算失败。确认无害才加进 `tests/log-ignore.txt`，**必须写原因**。
@@ -148,11 +145,8 @@ export default {
 | 路径 | 是什么 |
 |---|---|
 | `server/plugins/BetterModel/**` | 首领模型（`tw_*.bbmodel`）和 BetterModel 配置 |
-| `server/plugins/MCGUI/**` | MCGUI 配置 |
 | `custom/jianghu/src/main/resources/pack/**` | 资源包素材：道具外观、贴图、`files.txt`、`credits.txt` |
-| `custom/jianghu/src/main/resources/gui/**` | MCGUI 页面样式 `jh.css` |
-| `custom/jianghu/src/main/resources/fonts/**` | MCGUI 页面字体 |
-| `custom/jianghu/.../WebGui.java` | MCGUI 页面（全部菜单页面的 HTML） |
+| `custom/jianghu/.../DialogMenus.java` | 原生 Dialog 主菜单和确认框 |
 | `custom/jianghu/.../LookPack.java` | 资源包合成与下发（合进 BetterModel/MCGUI 的包） |
 | `custom/jianghu/.../TwilightModels.java` | 首领绑 BetterModel 模型 |
 | `custom/jianghu/.../MoonItems.java` | 道具表（每件道具的外观 id；背包截图按它列道具） |

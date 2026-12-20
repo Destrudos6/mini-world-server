@@ -1,5 +1,5 @@
 // 真客户端截图（只在 full 模式跑）：官方 26.3 客户端（离线账号 Hachimew，自动接受服务器资源包）进测试服，
-// 对准暮色三首领、打开背包看月相道具图标、打开 MCGUI 菜单的各个页面，逐张截图 + 像素规则检查。
+// 对准暮色三首领、打开背包看月相道具图标、打开原生 Dialog 菜单，逐张截图 + 像素规则检查。
 // 像素规则只抓明显问题（紫黑缺贴图、全黑、该有东西的地方是空的）；模型长得对不对要人/Agent 看图判断，
 // 每张图都写了「应该看到什么」，报告的「截图审阅清单」和 index.html 里能对照着看。
 import fs from "node:fs";
@@ -17,7 +17,7 @@ const BOSSES = [
 const CENTER = [0.3, 0.2, 0.7, 0.8];
 
 export default {
-  title: "真客户端截图：首领模型、道具图标、菜单页面",
+  title: "真客户端截图：首领模型、道具图标、菜单",
   modes: ["full"],
   needs: ["server", "client"],
   timeout: 20 * 60000,
@@ -168,39 +168,10 @@ export default {
       await shot("c045-spirit-cat", "精灵猫：画面中间一只猫（原版猫模型），头上名字是中文「猫」（前面带主人的等级前缀，是原版宠物显示主人队伍前缀的行为）；画面正常没有紫黑方块", { region: CENTER, regionName: "画面中间（精灵）" });
     }
 
-    t.step("打开 MCGUI 菜单，逐页截图");
-    await c.chat("menu", 7000); // MCGUI 用地图画界面，软件渲染下要几秒
-    await shot("c05-menu", "MCGUI 网页式主菜单：深色面板、中文按钮（商店、领地、家、玩家、等级、暮色、管理员…）带图标，排版整齐不重叠", { region: CENTER, regionName: "菜单" });
-    const dir = "u-" + offlineUuid(NAME).slice(0, 8);
-    const pages = [
-      ["shop", "商店页：分类标签、商品格子（图标+名字+价格）、底部购买栏和余额"],
-      ["levels-0", "等级页：等级列表（名称、门槛小时、奖励），当前等级高亮"],
-      ["players", "玩家页：在线玩家列表（头像/名字）和传送请求等按钮"],
-      ["claims", "领地页：领地说明和按钮"],
-      ["homes", "家页：家列表（没有家时有提示）和设家按钮"],
-      ["spirit", "精灵页：已结契 1/6，猫一行显示「已召唤」和技能、召回按钮，写明专注解锁二阶/三阶的小时数；中文正常不截断"],
-      ["twilight", "暮色说明页：建门方法、解锁条件、三个首领介绍"],
-      ["admin", "管理首页：管理模式开关和各分类标签（玩家、世界、月相、暮色、系统）"],
-      ["admin-players", "管理 · 玩家：选择玩家、改等级/金币等按钮"],
-      ["admin-world", "管理 · 世界：时间、天气等按钮"],
-      ["admin-moon", "管理 · 月相：血月/黑月/死月、月相凋零按钮"],
-      ["admin-twilight", "管理 · 暮色：去暮色世界、召唤三个首领按钮"],
-      ["admin-system", "管理 · 系统：重载、资源包等按钮"],
-      ["moonitems-1", "管理 · 月相道具第 1 页（血月）：顶部 4 个分类标签，下面是只有文字的格子（中文名 + 道具 id，按设计没有图标），点了给自己"],
-      ["moonitems-2", "月相道具第 2 页（黑月）：同上，文字格子"],
-      ["moonitems-3", "月相道具第 3 页（死月 · 凋零武器）：同上，凋零武器格子高亮"],
-      ["moonitems-4", "月相道具第 4 页（暮色）：首领信物和首领奖励，文字格子"],
-    ];
-    for (const [pg, expect] of pages) {
-      if (!fs.existsSync(S.file(`plugins/MCGUI/pages/jh/${dir}/${pg}.html`)) && !fs.existsSync(S.file(`plugins/MCGUI/pages/jh/${dir}/${pg}`))) {
-        const has = fs.existsSync(S.file(`plugins/MCGUI/pages/jh/${dir}`)) ? fs.readdirSync(S.file(`plugins/MCGUI/pages/jh/${dir}`)).join("、") : "（没有这个目录）";
-        t.note(`页面 ${pg} 不在 plugins/MCGUI/pages/jh/${dir}/（有：${has}）`);
-      }
-      await S.cmd(`mcgui open jh/${dir}/${pg} ${NAME}`);
-      await t.sleep(6000);
-      await shot(`c06-page-${pg}`, expect, { region: CENTER, regionName: "页面" });
-    }
-    await S.cmd(`mcgui close ${NAME}`).catch(() => {});
+    t.step("打开原生 Dialog 主菜单截图");
+    await c.chat("menu", 2500);
+    await shot("c05-menu", "Paper 原生 Dialog 主菜单：标题「迷你世界菜单」、状态说明和整齐的中文按钮（专注/网页、商店、精灵、回城、回家等）", { region: CENTER, regionName: "原生菜单" });
+    await c.key("Escape", 500);
     await c.chat("spirit recall", 1000);
     await c.chat("jh adminmode off", 1000);
     if (bad.length) throw new Error(`有 ${bad.length} 张截图没过像素检查：\n` + bad.join("\n"));

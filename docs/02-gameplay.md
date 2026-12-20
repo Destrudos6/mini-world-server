@@ -134,8 +134,8 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 5. 领地（GriefPrevention）
 
 - 金铲右键两个对角圈地，木棍查看。领地格随等级奖励增加（Lv5 +200、Lv8 +300、Lv12 +500、Lv20 +1500、Lv29 +2000、Lv37 +3000）。
-- 菜单「我的领地」页：列出所有自己的领地（世界、中心、宽×长、面积）和剩余可圈格数；显示脚下领地状态；谁有权限（`trustlist`）、爆炸开关、信任/取消信任玩家、放弃脚下这块（连同子领地，和命令一样先判断是否站在领地/是否自己的）、放弃全部领地（补 `confirm`）、「卡住了」传送出去。
-- 菜单「我的家」页：列出 Essentials 所有家（最多数量按 `essentials.sethome.multiple.homeN` 权限），可回家、在下一个空位新建家（home/home2/home3…）、把某个家改到脚下、删除家（新建/改名/删除都二次确认）。
+- 菜单「我的领地」页：列出所有自己的领地及子领地（子领地会标出来，含世界、中心、宽×长、面积）和剩余可圈格数；显示脚下领地状态；谁有权限（`trustlist`）、爆炸开关、信任/取消信任玩家（菜单要求站在自己的领地里，只作用于脚下这块；站在外面直接用 `/trust` 命令才会作用于所有领地）、放弃脚下这块（脚下的领地或子领地连同它下面的子领地，和命令一样先判断是否站在领地/是否自己的）、放弃全部领地（补 `confirm`）、「卡住了」传送出去。
+- 菜单「我的家」页：列出 Essentials 所有家（数量上限直接取 Essentials 的 `getHomeLimit`，和游戏里 `/sethome` 一致；有 `essentials.sethome.multiple.unlimited` 时不限），可回家、在下一个空位新建家（home/home2/home3…）、把某个家改到脚下、删除家（新建/改名/删除都二次确认）。
 - 爆炸：`patches.txt` 关掉了 `BlockSurfaceCreeperExplosions` 和 `BlockSurfaceOtherExplosions`——**领地外**地表的苦力怕/TNT 爆炸像原版一样破坏方块；领地内仍受领地「爆炸开关」控制。
 - 所有会改方块的自定义道具和功能都先发一个模拟的 `BlockBreakEvent`/`BlockPlaceEvent` 给领地插件判断（`MoonItems.canBreak/canPlace`），伤害实体先模拟 `EntityDamageByEntityEvent`（`MoonItems.mayHurt`）。**新功能必须沿用这个做法。**
 

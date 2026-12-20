@@ -191,7 +191,7 @@ final class MenuGui implements Listener {
         set(g, 20, item(Material.RED_BED, "回家 / 我的家", NamedTextColor.WHITE, "列出所有家：回家、新建、改名、删除"), e -> openHomes(p));
         set(g, 21, item(Material.WHITE_BED, "设为家", NamedTextColor.WHITE, "在脚下新建一个家"), e -> {
             int max = plugin.maxHomes(p), count = plugin.homes(p).size();
-            if (count >= max) { JiangHu.msg(p, "&7家已满：最多 " + max + " 个家，升级会解锁更多"); p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1f); return; }
+            if (max >= 0 && count >= max) { JiangHu.msg(p, "&7家已满：最多 " + max + " 个家，升级会解锁更多"); p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1f); return; }
             String next = plugin.nextHomeName(p);
             confirm(p, "把脚下设成新家「" + next + "」？", () -> { p.closeInventory(); plugin.run(p, "sethome " + next); }, () -> open(p));
         });
@@ -253,8 +253,8 @@ final class MenuGui implements Listener {
         List<JiangHu.HomeInfo> homes = plugin.homes(p);
         int max = plugin.maxHomes(p);
         Gui g = create("homes", 6, "我的家");
-        set(g, 4, item(Material.RED_BED, "我的家 " + homes.size() + "/" + max, NamedTextColor.WHITE,
-                "最多 " + max + " 个家，升级能解锁更多", "回家、改成脚下、删除"), null);
+        set(g, 4, item(Material.RED_BED, "我的家 " + homes.size() + (max < 0 ? "（不限）" : "/" + max), NamedTextColor.WHITE,
+                max < 0 ? "家数量不限" : "最多 " + max + " 个家，升级能解锁更多", "回家、改成脚下、删除"), null);
         for (int i = 0; i < homes.size() && i < 12; i++) {
             JiangHu.HomeInfo h = homes.get(i);
             int slot = 9 + i * 3;
@@ -273,7 +273,7 @@ final class MenuGui implements Listener {
                     }, () -> openHomes(p)));
         }
         if (homes.isEmpty()) set(g, 22, item(Material.PAPER, "还没有家", NamedTextColor.GRAY, "点下方「在脚下新建家」"), null);
-        if (homes.size() < max) {
+        if (max < 0 || homes.size() < max) {
             String next = plugin.nextHomeName(p);
             set(g, 51, item(Material.WHITE_BED, "在脚下新建家：" + next, NamedTextColor.AQUA, "当前位置会保存为新的家"),
                     e -> confirm(p, "把脚下设成新家「" + next + "」？", () -> {
@@ -303,7 +303,7 @@ final class MenuGui implements Listener {
         set(g, 4, item(Material.GOLDEN_SHOVEL, "我的领地（" + over.claims().size() + " 块）", NamedTextColor.GOLD, info.toArray(new String[0])), null);
         for (int i = 0; i < over.claims().size() && i < 36; i++) {
             JiangHu.ClaimInfo cl = over.claims().get(i);
-            set(g, 9 + i, item(Material.GRASS_BLOCK, (i + 1) + ". " + cl.world(), NamedTextColor.WHITE,
+            set(g, 9 + i, item(Material.GRASS_BLOCK, (i + 1) + ". " + cl.world() + (cl.sub() ? "（子领地）" : ""), NamedTextColor.WHITE,
                     "中心 (" + cl.centerX() + ", " + cl.centerZ() + ")",
                     cl.width() + "×" + cl.length() + " · " + cl.area() + " 格"), null);
         }
@@ -315,8 +315,8 @@ final class MenuGui implements Listener {
                     plugin.run(p, "claimexplosions");
                     Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openClaims(p); }, 3L);
                 }, () -> openClaims(p)));
-        set(g, 47, item(Material.BARRIER, "放弃脚下这块", NamedTextColor.RED, "你在领地里时可用，连同子领地一起放弃"),
-                e -> confirm(p, "放弃脚下的领地（连同子领地）？格子会退回", () -> {
+        set(g, 47, item(Material.BARRIER, "放弃脚下这块", NamedTextColor.RED, "放弃脚下的领地或子领地（连同它下面的子领地）"),
+                e -> confirm(p, "放弃脚下的领地（连同它下面的子领地）？格子会退回", () -> {
                     p.closeInventory();
                     String r = plugin.abandonClaim(p, false);
                     if (r != null) JiangHu.msg(p, (r.startsWith("已") ? "&a" : "&e") + r);
@@ -369,28 +369,38 @@ final class MenuGui implements Listener {
         }
         Gui g = create("player", 6, "玩家 · " + target.getName());
         JsonObject c = plugin.cache.get(target.getUniqueId());
+        boolean own = plugin.inOwnClaim(p);
         set(g, 4, head(target, target.getName(), c == null ? "" : "Lv." + c.get("level").getAsInt(), JiangHu.locText(target.getLocation()),
-                "「信任」= 让他能在你脚下的领地里动手"), null);
+                own ? "「信任」= 让他能在脚下这块领地里动手"
+                        : "你现在不在自己的领地：菜单信任/取消信任要先站进自己的领地（站在外面直接用命令会影响所有领地）"), null);
         set(g, 10, item(Material.ENDER_PEARL, "传送到他（tpa）", NamedTextColor.GREEN, "向他发送传送请求"), run(p, "tpa " + target.getName()));
         set(g, 12, item(Material.LEAD, "叫他过来（tpahere）", NamedTextColor.GREEN, "请他传送到你这里"), run(p, "tpahere " + target.getName()));
         set(g, 14, item(Material.PAPER, "私聊", NamedTextColor.AQUA, "在对话框里输入消息"),
                 e -> { p.closeInventory(); plugin.dialogs().openMsg(p, target.getName()); });
-        set(g, 19, item(Material.GOLD_INGOT, "信任（脚下领地）", NamedTextColor.GOLD, "给他你脚下领地的权限"),
-                e -> confirm(p, "给 " + target.getName() + " 你脚下领地的权限？", () -> {
-                    p.closeInventory();
-                    plugin.run(p, "trust " + target.getName());
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openPlayer(p, target.getName()); }, 3L);
-                }, () -> openPlayer(p, target.getName())));
-        set(g, 21, item(Material.RED_DYE, "取消信任", NamedTextColor.RED, "取消他对你领地的权限"),
-                e -> confirm(p, "取消 " + target.getName() + " 对你领地的权限？", () -> {
-                    p.closeInventory();
-                    plugin.run(p, "untrust " + target.getName());
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openPlayer(p, target.getName()); }, 3L);
-                }, () -> openPlayer(p, target.getName())));
+        set(g, 19, item(Material.GOLD_INGOT, "信任（脚下领地）", own ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY,
+                own ? "给他你脚下领地的权限" : "要先站到自己的领地里"), e -> askTrust(p, target.getName(), true));
+        set(g, 21, item(Material.RED_DYE, "取消信任", own ? NamedTextColor.RED : NamedTextColor.DARK_GRAY,
+                own ? "取消他对你脚下领地的权限" : "要先站到自己的领地里"), e -> askTrust(p, target.getName(), false));
         set(g, 49, item(Material.ARROW, "返回玩家列表", NamedTextColor.WHITE), e -> openPlayers(p));
         set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
+    }
+
+    private void askTrust(Player p, String name, boolean grant) {
+        if (!plugin.inOwnClaim(p)) {
+            p.closeInventory();
+            JiangHu.msg(p, "&e先站到自己的领地里面再" + (grant ? "信任" : "取消信任")
+                    + "（菜单只作用于脚下这块领地；站在外面直接输入命令会影响所有领地）");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openPlayer(p, name); }, 3L);
+            return;
+        }
+        confirm(p, grant ? "给 " + name + " 你脚下领地的权限？" : "取消 " + name + " 对你脚下领地的权限？", () -> {
+            p.closeInventory();
+            String r = plugin.trustAtFoot(p, name, grant);
+            if (r != null) JiangHu.msg(p, "&e" + r);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openPlayer(p, name); }, 3L);
+        }, () -> openPlayer(p, name));
     }
 
     // ---------- 消息与设置 ----------

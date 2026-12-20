@@ -1,7 +1,10 @@
 // 菜单补全（Dialog 菜单与旧客户端回退的箱子菜单共用数据/逻辑）：多个家（新建、回家、改名、删除）、
 // 多块领地（列表、信任/取消信任、爆炸开关、放弃脚下/全部）、在线玩家页（tpa/tpahere/私聊/信任）、
 // 主菜单里的领地/家/玩家/消息设置入口。机器人走 ViaVersion 旧协议，实际点的是箱子回退界面。
+import vec3 from "vec3";
 import { resetPlayer, setLevel, arena, tp } from "./_lib.mjs";
+
+const { Vec3 } = vec3;
 
 async function openMenu(p) {
   p.cmd("menu");
@@ -151,7 +154,7 @@ export default {
     await p.waitItem(/金铲子|Golden Shovel/i);
     await p.hold(/金铲子|Golden Shovel/i);
     await tp(t, p, X1 + 0.5, Y, Z1 + 0.5);
-    await p.ask("claim 5", /领地已创建/);
+    await p.ask("claim 10", /领地已创建/);
     await tp(t, p, X2 + 0.5, Y, Z2 + 0.5);
     await p.ask("claim 5", /领地已创建/);
 
@@ -160,11 +163,30 @@ export default {
     t.check(p.findSlot(/^我的领地（2 块）$/), "标题显示 2 块领地");
     const c1 = p.findSlot(/^1\. 主世界$/), c2 = p.findSlot(/^2\. 主世界$/);
     t.check(c1 && c2, "列表分别列出第 1、2 块");
-    t.check(/11×11/.test(c1.lore) && /121 格/.test(c1.lore), `列表显示尺寸和面积（${c1.lore}）`);
+    t.check(/21×21/.test(c1.lore) && /441 格/.test(c1.lore), `列表显示尺寸和面积（${c1.lore}）`);
     const info = p.findSlot(/^我的领地（2 块）$/);
     t.check(/还能圈 \d+ 格/.test(info.lore), `显示剩余格子（${info.lore}）`);
 
-    t.step("领地页：信任/取消信任在线玩家");
+    t.step("领地页：站在外面时菜单拒绝信任/取消信任（避免误改所有领地）");
+    await tp(t, p, X1 + 60.5, Y, Z1 + 60.5);
+    await openClaims(p);
+    t.check(/脚下不是领地/.test(p.findSlot(/^我的领地（2 块）$/).lore), "外面显示脚下不是领地");
+    await p.click(/^信任玩家…$/);
+    await p.waitWindow(/^在线玩家$/);
+    await p.click(/^Hachimew$/);
+    await p.waitWindow(/^玩家 · Hachimew$/);
+    t.check(/要先站到自己的领地里/.test(p.findSlot(/^信任（脚下领地）$/).lore), "外面时信任按钮提示先站进领地");
+    let m = p.mark();
+    await p.click(/^信任（脚下领地）$/);
+    await p.waitMsg(/先站到自己的领地里面再信任/, 8000, m);
+    await p.waitWindow(/^玩家 · Hachimew$/);
+    m = p.mark();
+    await p.click(/^取消信任$/);
+    await p.waitMsg(/先站到自己的领地里面再取消信任/, 8000, m);
+    await p.waitWindow(/^玩家 · Hachimew$/);
+    p.closeWindow();
+
+    t.step("领地页：在自己的领地里信任/取消信任在线玩家");
     await tp(t, p, X1 + 0.5, Y, Z1 + 0.5);
     await openClaims(p);
     await p.click(/^信任玩家…$/);
@@ -174,7 +196,7 @@ export default {
     t.check(p.findSlot(/^传送到他（tpa）$/), "玩家详情有传送到他");
     t.check(p.findSlot(/^叫他过来（tpahere）$/), "玩家详情有叫他过来");
     t.check(p.findSlot(/^私聊$/), "玩家详情有私聊");
-    let m = p.mark();
+    m = p.mark();
     await p.click(/^信任（脚下领地）$/);
     await p.waitWindow(/^给 Hachimew 你脚下领地的权限/);
     await p.click(/^确定$/);
@@ -182,12 +204,39 @@ export default {
     await p.waitWindow(/^玩家 · Hachimew$/);
     m = p.mark();
     await p.click(/^取消信任$/);
-    await p.waitWindow(/^取消 Hachimew 对你领地的权限/);
+    await p.waitWindow(/^取消 Hachimew 对你脚下领地的权限/);
     await p.click(/^确定$/);
     await p.waitMsg(/已撤销 Hachimew.*权限/, 8000, m);
     await p.waitWindow(/^玩家 · Hachimew$/);
     await p.click(/^返回玩家列表$/);
     await p.waitWindow(/^在线玩家$/);
+    await p.click(/^返回菜单$/);
+    await p.waitWindow(/^菜单$/);
+
+    t.step("领地：在领地里划一块子领地，列表里标出来");
+    await tp(t, p, X1 + 0.5, Y, Z1 + 0.5);
+    await p.ask("subdivideclaims", /子领地模式/);
+    await p.hold(/金铲子|Golden Shovel/i);
+    const subLo = p.bot.blockAt(new Vec3(X1 - 8, Y - 1, Z1 - 8));
+    const subHi = p.bot.blockAt(new Vec3(X1 + 1, Y - 1, Z1 + 1));
+    await tp(t, p, X1 - 6.5, Y, Z1 - 6.5);
+    await p.bot.lookAt(subLo.position.offset(0.5, 0.5, 0.5), true);
+    m = p.mark();
+    await p.bot.activateBlock(subLo);
+    await p.waitMsg(/子领地角已设置/, 8000, m);
+    await tp(t, p, X1 - 1.5, Y, Z1 - 1.5);
+    await p.bot.lookAt(subHi.position.offset(0.5, 0.5, 0.5), true);
+    m = p.mark();
+    await p.bot.activateBlock(subHi).catch((e) => t.trace("划分子领地：" + e.message));
+    await p.waitMsg(/子领地已创建/, 8000, m);
+    p.cmd("basicclaims");
+    await t.sleep(400);
+    await tp(t, p, X1 + 0.5, Y, Z1 + 0.5);
+    await openClaims(p);
+    t.check(p.findSlot(/^我的领地（3 块）$/), "列表把子领地也算上（3 块）");
+    const subSlot = p.findSlot(/^2\. 主世界（子领地）$/);
+    t.check(subSlot, "列表标出第 2 块是子领地");
+    t.check(/10×10/.test(subSlot.lore) && /100 格/.test(subSlot.lore), `子领地显示尺寸和面积（${subSlot.lore}）`);
     await p.click(/^返回菜单$/);
     await p.waitWindow(/^菜单$/);
 
@@ -199,16 +248,25 @@ export default {
     await p.click(/^确定$/);
     await p.waitMsg(/防爆|会被爆炸破坏/, 8000, m);
     await p.waitWindow(/^我的领地$/);
-    t.check(p.findSlot(/^我的领地（2 块）$/), "切爆炸开关没有动到领地数量");
+    t.check(p.findSlot(/^我的领地（3 块）$/), "切爆炸开关没有动到领地数量");
 
-    t.step("领地：放弃脚下这块");
+    t.step("领地：放弃脚下的子领地，父领地还在；再放弃父领地");
     m = p.mark();
     await p.click(/^放弃脚下这块$/);
     await p.waitWindow(/^放弃脚下的领地/);
     await p.click(/^确定$/);
     await p.waitMsg(/已放弃/, 8000, m);
     await p.waitWindow(/^我的领地$/);
-    t.check(p.findSlot(/^我的领地（1 块）$/), "放弃一块后剩下 1 块");
+    t.check(p.findSlot(/^我的领地（2 块）$/), "放弃子领地后剩下父领地和另一块（2 块）");
+    t.check(!p.findSlot(/^2\. 主世界（子领地）$/), "子领地已从列表消失");
+    t.check(p.findSlot(/^2\. 主世界$/), "另一块顶层领地在列表里");
+    m = p.mark();
+    await p.click(/^放弃脚下这块$/);
+    await p.waitWindow(/^放弃脚下的领地/);
+    await p.click(/^确定$/);
+    await p.waitMsg(/已放弃/, 8000, m);
+    await p.waitWindow(/^我的领地$/);
+    t.check(p.findSlot(/^我的领地（1 块）$/), "再放弃父领地后剩下 1 块");
     t.check(!p.findSlot(/^2\. 主世界$/), "列表只剩一块");
 
     t.step("领地：放弃全部领地");

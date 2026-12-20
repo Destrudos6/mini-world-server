@@ -180,7 +180,8 @@ final class DialogMenus {
         List<JiangHu.HomeInfo> homes = plugin.homes(p);
         int max = plugin.maxHomes(p);
         List<DialogBody> body = new ArrayList<>();
-        body.add(line("最多 " + max + " 个家，已设 " + homes.size() + " 个（升级能解锁更多）。"));
+        body.add(line(max < 0 ? "家数量不限，已设 " + homes.size() + " 个。"
+                : "最多 " + max + " 个家，已设 " + homes.size() + " 个（升级能解锁更多）。"));
         if (homes.isEmpty()) {
             body.add(line("还没有家，点下面「在脚下新建家」设置第一个家。"));
         } else {
@@ -196,7 +197,7 @@ final class DialogMenus {
         if (!homes.isEmpty()) {
             buttons.add(button("管理我的家…", "把某个家改到脚下，或删除", NamedTextColor.WHITE, () -> openHomeManage(p)));
         }
-        if (homes.size() < max) {
+        if (max < 0 || homes.size() < max) {
             String next = plugin.nextHomeName(p);
             buttons.add(button("在脚下新建家：" + next, "当前位置会保存为新的家", NamedTextColor.AQUA,
                     () -> plugin.menuGui.confirm(p, "把脚下设成新家「" + next + "」？",
@@ -261,7 +262,7 @@ final class DialogMenus {
         int shown = 0;
         for (int i = 0; i < over.claims().size() && i < 12; i++, shown++) {
             JiangHu.ClaimInfo cl = over.claims().get(i);
-            body.add(line((i + 1) + ". " + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ") "
+            body.add(line((i + 1) + ". " + (cl.sub() ? "子领地·" : "") + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ") "
                     + cl.width() + "×" + cl.length() + " · " + cl.area() + " 格"));
         }
         if (n > shown) body.add(line("……还有 " + (n - shown) + " 块没列出"));
@@ -276,8 +277,8 @@ final class DialogMenus {
                     later(p, () -> openClaims(p));
                 }, () -> openClaims(p))));
         buttons.add(button("信任玩家…", "在在线玩家列表里选人信任/取消信任", NamedTextColor.WHITE, () -> openPlayers(p)));
-        buttons.add(button("放弃脚下这块", "你在领地里时可用，连同子领地一起放弃", NamedTextColor.RED,
-                () -> plugin.menuGui.confirm(p, "放弃脚下的领地（连同子领地）？格子会退回", () -> {
+        buttons.add(button("放弃脚下这块", "放弃脚下的领地或子领地（连同它下面的子领地）", NamedTextColor.RED,
+                () -> plugin.menuGui.confirm(p, "放弃脚下的领地（连同它下面的子领地）？格子会退回", () -> {
                     resultThen(p, plugin.abandonClaim(p, false), () -> openClaims(p));
                 }, () -> openClaims(p))));
         if (n > 0) {
@@ -328,22 +329,35 @@ final class DialogMenus {
         List<DialogBody> body = new ArrayList<>();
         body.add(DialogBody.plainMessage(text(target.getName() + (c == null ? "" : " · Lv." + c.get("level").getAsInt())
                 + " · " + JiangHu.locText(target.getLocation()), NamedTextColor.WHITE)));
-        body.add(line("「信任」= 让他能在你脚下的领地里动手（按你站的位置算），只在需要时给。"));
+        boolean own = plugin.inOwnClaim(p);
+        body.add(line(own ? "你现在站在自己的领地里：「信任」「取消信任」只作用于脚下这块领地，只在需要时给。"
+                : "你现在不在自己的领地里。菜单的信任/取消信任要先站到自己的领地里（只作用于脚下这块）；站在外面直接输入 /trust 名字 会影响你所有领地。"));
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(button("传送到他（tpa）", "向他发送传送请求", NamedTextColor.GREEN, () -> command(p, "tpa " + target.getName())));
         buttons.add(button("叫他过来（tpahere）", "请他传送到你这里", NamedTextColor.GREEN, () -> command(p, "tpahere " + target.getName())));
         buttons.add(button("私聊", "在对话框里输入消息", NamedTextColor.AQUA, () -> plugin.dialogs().openMsg(p, target.getName())));
-        buttons.add(button("信任（脚下领地）", "给他你脚下领地的权限", NamedTextColor.GOLD,
-                () -> plugin.menuGui.confirm(p, "给 " + target.getName() + " 你脚下领地的权限？",
-                        () -> commandThen(p, "trust " + target.getName(), () -> openPlayer(p, target.getName())),
-                        () -> openPlayer(p, target.getName()))));
-        buttons.add(button("取消信任", "取消他对你领地的权限", NamedTextColor.RED,
-                () -> plugin.menuGui.confirm(p, "取消 " + target.getName() + " 对你领地的权限？",
-                        () -> commandThen(p, "untrust " + target.getName(), () -> openPlayer(p, target.getName())),
-                        () -> openPlayer(p, target.getName()))));
+        buttons.add(button("信任（脚下领地）", own ? "给他你脚下领地的权限" : "要先站到自己的领地里", own ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY,
+                () -> askTrust(p, target.getName(), true)));
+        buttons.add(button("取消信任", own ? "取消他对你脚下领地的权限" : "要先站到自己的领地里", own ? NamedTextColor.RED : NamedTextColor.DARK_GRAY,
+                () -> askTrust(p, target.getName(), false)));
         buttons.add(button("返回玩家列表", null, NamedTextColor.GRAY, () -> openPlayers(p)));
         buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
         show(p, "玩家 · " + target.getName(), body, buttons);
+    }
+
+    private void askTrust(Player p, String target, boolean grant) {
+        if (!plugin.inOwnClaim(p)) {
+            JiangHu.msg(p, "&e先站到自己的领地里面再" + (grant ? "信任" : "取消信任")
+                    + "（菜单只作用于脚下这块领地；站在外面直接输入命令会影响所有领地）");
+            later(p, () -> openPlayer(p, target));
+            return;
+        }
+        plugin.menuGui.confirm(p, grant ? "给 " + target + " 你脚下领地的权限？" : "取消 " + target + " 对你脚下领地的权限？",
+                () -> {
+                    String r = plugin.trustAtFoot(p, target, grant);
+                    if (r != null) JiangHu.msg(p, "&e" + r);
+                    later(p, () -> openPlayer(p, target));
+                }, () -> openPlayer(p, target));
     }
 
     // ---------- 传送 ----------

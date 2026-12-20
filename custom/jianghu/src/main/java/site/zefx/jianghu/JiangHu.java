@@ -511,7 +511,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private boolean gpTried;
 
     record HomeInfo(String name, Location location) {}
-    record ClaimInfo(String world, String worldKey, int centerX, int centerZ, int width, int length, int area) {}
+    record ClaimInfo(String world, String worldKey, int centerX, int centerZ, int width, int length, int area, boolean sub) {}
     record ClaimOverview(int remaining, List<ClaimInfo> claims) {}
 
     private boolean gpReady() {
@@ -602,19 +602,23 @@ public final class JiangHu extends JavaPlugin implements Listener {
         } catch (Throwable ignored) {}
         List<ClaimInfo> list = new ArrayList<>();
         try {
-            for (Object c : (Collection<?>) gpGetClaims.invoke(pd)) {
-                Location lo = (Location) gpClaimLesser.invoke(c);
-                Location hi = (Location) gpClaimGreater.invoke(c);
-                int width = Math.max(1, hi.getBlockX() - lo.getBlockX() + 1);
-                int length = Math.max(1, hi.getBlockZ() - lo.getBlockZ() + 1);
-                World w = lo.getWorld();
-                list.add(new ClaimInfo(worldLabel(w), w == null ? "" : w.getName(),
-                        lo.getBlockX() + width / 2, lo.getBlockZ() + length / 2, width, length, width * length));
-            }
+            for (Object c : (Collection<?>) gpGetClaims.invoke(pd)) addClaimInfo(c, list, false);
         } catch (Throwable t) {
             getLogger().warning("读取领地列表失败：" + t);
         }
         return new ClaimOverview(remaining, list);
+    }
+
+    private void addClaimInfo(Object c, List<ClaimInfo> list, boolean sub) throws Exception {
+        Location lo = (Location) gpClaimLesser.invoke(c);
+        Location hi = (Location) gpClaimGreater.invoke(c);
+        int width = Math.max(1, hi.getBlockX() - lo.getBlockX() + 1);
+        int length = Math.max(1, hi.getBlockZ() - lo.getBlockZ() + 1);
+        World w = lo.getWorld();
+        list.add(new ClaimInfo(worldLabel(w), w == null ? "" : w.getName(),
+                lo.getBlockX() + width / 2, lo.getBlockZ() + length / 2, width, length, width * length, sub));
+        Object kids = c.getClass().getField("children").get(c);
+        if (kids instanceof Collection<?> cs) for (Object k : cs) addClaimInfo(k, list, true);
     }
 
     String claimStatus(Player p) {
@@ -641,26 +645,25 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Object at = gpClaimAtRaw(p);
         if (at == null) return "脚下不是领地";
         try {
-            Object target = at;
-            Object parent = target.getClass().getField("parent").get(target);
-            while (parent != null) {
-                target = parent;
-                parent = target.getClass().getField("parent").get(target);
-            }
-            if (!p.getUniqueId().equals(gpOwner.invoke(target))) return "脚下不是你的领地";
-            Collection<?> children = (Collection<?>) target.getClass().getField("children").get(target);
-            boolean top = (children != null && !children.isEmpty()) || target.getClass().getField("parent").get(target) != null;
-            int before = claimCount(p);
-            p.performCommand(top ? "abandontoplevelclaim" : "abandonclaim");
-            if (gpClaimAtRaw(p) == null) {
-                int after = claimCount(p);
-                return (before >= 0 && after >= 0 && after < before) || before < 0 ? "已放弃脚下的领地" : "放弃失败，请稍后再试";
-            }
-            return "脚下还有领地（可能是子领地或别人的），没有放弃成功";
+            if (!p.getUniqueId().equals(gpOwner.invoke(at))) return "脚下不是你的领地";
+            Object children = at.getClass().getField("children").get(at);
+            // 站在子领地里时 GP 的 abandontoplevelclaim 仍只删脚下这块（连同它下面的子领地），不会删父领地
+            boolean hasChildren = children instanceof Collection<?> cs && !cs.isEmpty();
+            p.performCommand(hasChildren ? "abandontoplevelclaim" : "abandonclaim");
+            return gpClaimAtRaw(p) != at ? "已放弃脚下的领地" : "放弃失败，请稍后再试";
         } catch (Throwable t) {
             getLogger().warning("放弃领地失败：" + t);
             return "放弃领地失败，请到聊天栏输入 /abandonclaim";
         }
+    }
+
+    /** 菜单信任/取消信任：只作用于脚下自己的领地，避免站在外面时 GP 把权限改到所有领地 */
+    String trustAtFoot(Player p, String target, boolean grant) {
+        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return "没有安装领地插件";
+        if (!inOwnClaim(p)) return "先站到自己的领地里面，再" + (grant ? "信任" : "取消信任")
+                + "（菜单只作用于脚下这块领地；站在外面直接输入命令会影响所有领地）";
+        if (!p.performCommand((grant ? "trust " : "untrust ") + target)) return "执行失败，请到聊天栏输入命令";
+        return null;
     }
 
     private void land(Player p, String why) {
@@ -783,7 +786,25 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return out;
     }
 
+    /** 和 Essentials 一致的家数量上限；-1 表示不限（essentials.sethome.multiple.unlimited） */
     int maxHomes(Player p) {
+        try {
+            Plugin ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            if (ess != null) {
+                Object user = ess.getClass().getMethod("getUser", Player.class).invoke(ess, p);
+                Object settings = ess.getClass().getMethod("getSettings").invoke(ess);
+                for (java.lang.reflect.Method m : settings.getClass().getMethods()) {
+                    if (m.getName().equals("getHomeLimit") && m.getParameterCount() == 1
+                            && m.getParameterTypes()[0].isInstance(user)) {
+                        int limit = (Integer) m.invoke(settings, user);
+                        if (limit > 0) return p.hasPermission("essentials.sethome.multiple.unlimited") ? -1 : limit;
+                        break;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (p.hasPermission("essentials.sethome.multiple.unlimited")) return -1;
         int max = 1;
         for (int n = 2; n <= 20; n++) {
             if (p.hasPermission("essentials.sethome.multiple.home" + n)) max = Math.max(max, n);
@@ -791,11 +812,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return max;
     }
 
-    /** 下一个没用过的家名：优先 home1、home2……，都有就叫 home<数量+1> */
+    /** 下一个没用过的家名：优先 home、home2……，都有就叫 home<数量+1> */
     String nextHomeName(Player p) {
         List<String> have = homeNames(p);
-        int max = Math.max(maxHomes(p), have.size() + 1);
-        for (int n = 1; n <= max; n++) {
+        int max = maxHomes(p);
+        int limit = max < 0 ? have.size() + 1 : Math.max(max, have.size() + 1);
+        for (int n = 1; n <= limit; n++) {
             String name = n == 1 ? "home" : "home" + n;
             if (!have.contains(name)) return name;
         }

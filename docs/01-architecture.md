@@ -95,7 +95,7 @@
 
 | 功能 | 说明 |
 |---|---|
-| 番茄钟 | 网页开始/完成/放弃；计时存在服务器端，刷新、关页面不打断；完成时按结束时刻记日期 |
+| 番茄钟 | 网页开始/完成/放弃；计时存在服务器端，刷新、关页面不打断；完成时按结束时刻记日期；25/45/60/90 分钟 = 1/2/3/4 个番茄（`daily.sessions` 记今日番茄数，完成事件和同步结果带 `tomatoes/today_tomatoes`） |
 | 等级 | `levelFor(hours)` 按 `ranks.json` 的门槛算；升级时写事件 `levelup` 给插件 |
 | 金币 | 账本表 `ledger`；专注 0.4 金币/分钟、每日首个番茄双倍、连续天数加成；打怪 `earn`；扣费 `charge`；道具发放 `grant` |
 | 商店 | `buy`：等级门槛、每日限购次数、折扣；物品通过 `give` 事件发到游戏；飞行券直接加到账户 |
@@ -118,6 +118,7 @@
 |---|---|
 | `POST /api/server/register` | 首次注册密钥（已有登记时 403；网页管理页「重置服务器密钥」后可重新注册） |
 | `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家优先，最多 100 条） |
+| `POST /api/server/revive` | 每日复活：被锁定的玩家登录时立刻核对今日番茄数（返回 `{ok, day, today_tomatoes}`） |
 | `POST /api/server/pack` | 上传资源包（`content-type: application/zip`） |
 | `POST /api/server/buy` | 游戏内下单 |
 | `POST /api/server/earn` | 打怪金币（普通怪每日上限 20，Boss 每日上限 100） |
@@ -131,7 +132,7 @@
 
 1. **开服**：插件读 `plugins/MiniWorld/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
 2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
-3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly` 事件留着等上线。处理完的事件 id 在下次同步时确认。
+3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示；在线与否都更新每日复活番茄数）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly` 事件留着等上线。处理完的事件 id 在下次同步时确认。
 4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量）、道具发放、设称号、用飞行券。
 5. **网页配置**：插件每 30 分钟 `GET /api/config` 拿 ranks 和商店表（商店/菜单都用它）。
 6. **密钥被拒（403）**：插件每分钟最多自动重新注册一次。如果网页已登记别的密钥（比如删档重装后生成了新密钥），需要网页管理员点「重置服务器密钥」，插件会自动重新注册。
@@ -145,6 +146,7 @@
 | `plugins/MiniWorld/twilight-portals.yml` | 暮色之门两头坐标 | 删世界时一起删 |
 | `plugins/MiniWorld/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
 | `plugins/MiniWorld/spirits.yml` | 精灵结契/召唤记录（每种精灵的抓宠球实体数据、名字、当前召唤） | 删了就清空所有精灵 |
+| `plugins/MiniWorld/revives.yml` | 每日复活状态（每人：日期、已用、今日番茄数、是否锁定） | 删了就清空当天复活记录 |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |
 | `whitelist.json`、`ops.json` | 原版白名单/OP | 离线 UUID，见 docs/06 |

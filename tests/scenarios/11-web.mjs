@@ -74,6 +74,7 @@ export default {
       t.eq(await page.locator(".tabs").count(), 0, "专注页没有商店标签和商品");
       t.eq(await page.locator(".stats").count(), 0, "专注页没有旧的 4 格统计");
       t.eq((await page.locator(".seg button").allInnerTexts()).join(","), "25,45,60,90", "专注页有 25/45/60/90 四个时长选项");
+      t.check(/25 分钟 = 1 个番茄.*45 = 2.*60 = 3.*90 = 4/.test(await page.locator(".tnote").innerText()), "时长下面写明 25/45/60/90 分钟 = 1/2/3/4 个番茄");
       t.check(/今天 \d+ 分钟/.test(await page.locator(".clabel").innerText()), "番茄钟下面显示今日专注（今天 X 分钟 · N 个番茄）");
       const foot = await page.locator(".level.foot").innerText();
       t.check(/Lv\.0/.test(foot) && foot.includes("累计") && foot.includes("连续"), "专注页底部显示等级进度、累计小时和连续天数");
@@ -155,6 +156,8 @@ export default {
       t.step("接口：/api/me、资源包下载");
       const meApi = await page.evaluate(async () => (await fetch("/api/me")).json());
       t.eq(meApi.name, "TestPlayer", "/api/me 返回自己");
+      t.eq(meApi.today.sessions, 1, "测试版 0.1 分钟也算 1 个番茄（/api/me 的 today.sessions）");
+      t.eq(meApi.today.minutes, 200, "测试版专注时长仍按 2000 倍放大（0.1 分钟 = 200 分钟）");
       const sha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
       const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
       t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");

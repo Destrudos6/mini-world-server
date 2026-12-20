@@ -12,3 +12,8 @@ plugins/MiniWorld/config.yml|moon-wither-chance-death: 0.6|moon-wither-chance-de
 # 16-world-perf：测试服 server.properties 是 4/4，低于正式上限 8/6，不把上限压低就测不到「真的调低」；只在测试服把上限压到 3/2
 plugins/MiniWorld/config.yml|  extra-view-distance: 8 # 额外世界视距上限（区块，8 = 128 格）|  extra-view-distance: 3 # 额外世界视距上限（区块，8 = 128 格）
 plugins/MiniWorld/config.yml|  extra-simulation-distance: 6 # 额外世界模拟距离上限（区块）|  extra-simulation-distance: 2 # 额外世界模拟距离上限（区块）
+# 17-world-events：刷怪替换和僵尸村民群都是概率触发，测试里固定成 100% 并把间隔缩短，省得等几十秒
+plugins/MiniWorld/config.yml|    creeper-replace-chance: 0.35 # 主世界自然刷新的敌对怪有多少概率变成苦力怕|    creeper-replace-chance: 1.0 # 主世界自然刷新的敌对怪有多少概率变成苦力怕
+plugins/MiniWorld/config.yml|    witch-replace-chance: 0.25 # 主世界自然刷新的敌对怪有多少概率变成女巫|    witch-replace-chance: 1.0 # 主世界自然刷新的敌对怪有多少概率变成女巫
+plugins/MiniWorld/config.yml|    group-interval-seconds: 90 # 每隔多少秒判定一次要不要在玩家附近刷僵尸村民|    group-interval-seconds: 3 # 每隔多少秒判定一次要不要在玩家附近刷僵尸村民
+plugins/MiniWorld/config.yml|    group-chance: 0.4 # 每个玩家每次判定的触发概率|    group-chance: 1.0 # 每个玩家每次判定的触发概率

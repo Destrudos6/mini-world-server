@@ -1,0 +1,13 @@
+name: UITest
+version: 1.0.0
+main: site.zefx.test.UITest
+api-version: '26.3'
+depend: [MiniWorld]
+commands:
+  uitest:
+    description: 测试服辅助命令（刷怪事件、疲劳值、天气、瘟疫检查；只给自动测试服用，不进正式服）
+    usage: /uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界]
+    permission: uitest.use
+permissions:
+  uitest.use:
+    default: op

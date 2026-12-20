@@ -43,7 +43,8 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 - **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
 - **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
-- **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责。
+- **测试辅助**：只给测试服的小插件 `tests/uitest/`（不进 `plugins.txt`、不上正式服）提供 `/uitest spawn <世界> <生物> <x> <y> <z>`（按 `NATURAL` 原因触发生物刷新，测试刷怪替换）、`/uitest exhaust <玩家> <数值>`（发一次 `EntityExhaustionEvent` 并打印处理后的疲劳值）、`/uitest weather [世界]`（打印天气和持续时间）、`/uitest plaguecheck [世界]`（数瘟疫刷出的僵尸村民和其中不怕太阳的数量）。
+- **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把世界事件结束（`jh event end`）并删掉 `world-events.yml`、时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责；世界事件的状态文件被删后，`WorldEvents` 在下一次 tick 会发现文件不存在并重置内存状态（下一场倒计时重新随机）；其余插件内存里的状态（管理模式、月相）仍要剧本自己收尾。
 - **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。测试机器人经 ViaVersion 进入，`DialogMenus` 自动回退到箱子菜单（`MenuGui`），所以剧本可直接断言窗口和槽位。
 - **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录 → 专注（测试版网页可选 0.1 分钟）→ 升级 → 商店下单（游戏里到货）→ 管理员管理页 → 手机尺寸，每步截图。
 - **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
@@ -74,6 +75,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、专注 55 小时解锁三阶狼技能 |
 | 16-world-perf | 附加世界性能自动优化：测试服 `server-overrides.txt` 把视距/模拟距离上限压到 3/2，启动日志里暮色世界从 4/4 实际收紧到 3/2，刷怪上限 30/8/3/5 和怪物刷新间隔 2 tick 生效；主世界/下界/末地不被改动；BetterModel 已加载且 max-sight 为 64 |
+| 17-world-events | 世界事件：箱子菜单「世界事件」页和管理员「事件」标签、开启/结束要二次确认；战争（晴天、猪反击、杀生反噬 4 点无视抗性 IV、自然怪变苦力怕）、饥荒（晴天、疲劳值 ×2、掉血获得 30 秒饥饿 II、结束后恢复）、瘟疫（阴雨、自然怪变女巫、附近刷 2–4 只不怕太阳的僵尸村民、结束清理并恢复天气）、死亡（全服雷暴、图腾正常救活、再死踢出且事件结束前无法进服、结束后可进）；`/time add 1d` 自动结束、无事件日后自动开启 10–30 天事件；红月不重置无事件日倒计时 |
 
 ## 4. 写新剧本
 

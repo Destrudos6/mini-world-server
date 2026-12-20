@@ -300,7 +300,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 - 控制台 `op` 了 admins.txt 里的人 = 当作开了管理模式；`deop` = 关掉。**插件不会自动把 OP 加回来**（用户明确要求 deop 后不能被加回）。开服时撤掉 admins.txt 里所有人的 OP。
 - 不在 admins.txt 里、被控制台手动 op 的人：OP 就是管理员（照旧）。LuckPerms 单独给的 `jianghu.admin` 只对不在 admins.txt 里的人有效。
 - 网页管理员：admins.txt 里的人**一直**是网页管理员（和游戏里的管理模式无关）；另外当前是 OP 的人也是。
-- 管理菜单 6 个标签：常用（生存/创造/旁观/飞行/隐身/回满血/吃饱/白天/晴天/查方块记录 `co i`/网页管理）、玩家（在线和不在线玩家 → 单个玩家页：传送、改数据、踢出、封禁、回滚、禁言等）、世界（白天/夜晚/晴天/下雨/清附近掉落物）、月相（三种月相、三种凋零、月相道具）、暮色、系统（保存世界、网页管理）。箱子界面同样 6 页。
+- 管理菜单 7 个标签：常用（生存/创造/旁观/飞行/隐身/回满血/吃饱/白天/晴天/查方块记录 `co i`/网页管理）、玩家（在线和不在线玩家 → 单个玩家页：传送、改数据、踢出、封禁、回滚、禁言等）、世界（白天/夜晚/晴天/下雨/清附近掉落物）、事件（开启/结束世界事件）、月相（三种月相、三种凋零、月相道具）、暮色、系统（保存世界、网页管理）。箱子界面同样 7 页。
 - 代码：`AdminMode`（`active(p)` = 现在能不能用管理特权；`listed(name)` = 是否在 admins.txt）、`WhitelistFix.admins()` 读 `.deploy/src/admins.txt`。
 
 ---
@@ -323,7 +323,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 14. 菜单与界面
 
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
-- 主菜单和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）；商品、精灵、等级、玩家列表和管理员高密度页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）。ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）。
+- 主菜单和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）；商品、精灵、等级、玩家列表、世界事件等页面和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）。ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）。
 - 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
 
 ---
@@ -365,3 +365,32 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 - 数值在 config `spirit.*`（`enabled`、`tier2-hours` 10、`tier3-hours` 55、`starter-ball` true、`cat-speed-percent` 5、`wolf-assist-percent` 10、`fox-fall-reduce-percent` 25、`parrot-warn-radius` 12）。
 - 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`；抓宠球监听 `MoonPowers.onUseEntity` 额外阻止收走精灵实体。测试剧本 `15-spirits`。
 
+---
+
+## 19. 世界事件（战争 / 饥荒 / 瘟疫 / 死亡）
+
+主世界会周期出现四种全服事件，同一时间只会有一种。**这里的天是游戏内天数（20 分钟 = 1 天）**，按时间正常流逝累计，不受 `/time set` 把时间调回去影响。
+
+### 周期规则
+
+- 每次事件持续 **10–30 天**（随机，`world-events.min-days` / `max-days` 可调）。
+- 事件结束后的**正常无事件日**持续 5–50 天（随机，`normal-min-days` / `normal-max-days` 可调）；`normal-max-days` 写超过 50 也按 **50 天** 封顶（无事件日单次最多持续 50 天）。
+- 红月、黑月、死月**不会重置无事件日计时**（`Gameplay` 的月相逻辑不碰 `WorldEvents` 的计时）。
+- 事件和下一次事件的倒计时存 `plugins/MiniWorld/world-events.yml`（`day`、`active`、`start-day`、`end-day`、`next-event-day`、`last-event`、`dead`），重启不丢；`world-events.enabled: false` 可整体关闭。
+- 事件开始时全服标题 + 聊天说明 + 音效 + Boss 血条（显示事件名、还剩几天和简述）；事件结束时全服提示，并播报下次大约几天后。进服时也会提示当前事件或下一场倒计时。
+- **天气固定**：事件期间主世界天气锁定并每秒检查（天气命令或自然变化都会被拉回来）：战争、饥荒固定**晴天**；瘟疫固定**阴雨**（下雨不打雷）；死亡固定**雷暴**。事件结束恢复自然天气。可在 `world-events.weather.<war|famine|plague|death>` 改成 `clear` / `rain` / `thunder`。
+
+### 四个事件
+
+| 事件 | 效果（默认数值见 config `world-events.*`） |
+|---|---|
+| **战争** `war` | 主世界所有生物（含猪、牛、羊、村民等被动生物）被玩家攻击后会记仇反击：被动生物额外获得速度 II 并每 1.5 秒对攻击者造成 3 点伤害（最多追 20 格、记仇 30 秒）；敌对怪会锁定攻击者。任何非玩家生物死亡时，对击杀者造成 **4 点绝对伤害**（无视护甲、抗性和保护附魔；不死图腾、幽灵外套等保命效果照常生效，被幽灵外套挡下则不扣）。主世界自然刷新的敌对怪有 35% 概率变成苦力怕。精灵伙伴不参与。 |
+| **饥荒** `famine` | 主世界玩家饱食度消耗（疲劳值 `EntityExhaustionEvent`）**×2**。主世界玩家每次实际掉血，获得 **30 秒饥饿 II**（amplifier 1）。 |
+| **瘟疫** `plague` | 主世界自然刷新的敌对怪有 25% 概率变成女巫。每 90 秒对每个主世界玩家判定一次，40% 概率在 6–16 格内刷出 2–4 只**不怕阳光的僵尸村民**（`ZombieVillager#setShouldBurnInDay(false)`、持久化、带 `miniworld:plague_zombie` 标记、锁定该玩家；玩家 32 格内最多 12 只）；事件结束时清掉所有带标记的僵尸村民。 |
+| **死亡** `death` | **全服生效（不限主世界）**：每个玩家只有一条命。不死图腾等保命道具正常生效；真正死亡后立刻踢出服务器，并记录阵亡名单，事件结束前登录会被挡在门外（提示还剩几天）。事件结束后清空名单，阵亡玩家可以重新进服。 |
+
+### 管理入口
+
+- 菜单：所有玩家的主菜单「世界事件」按钮（原生 Dialog 主菜单；箱子菜单主菜单第 40 格）会打开「世界事件」页，能看到当前事件、下一场倒计时和四个事件的规则。管理模式下，管理员页新增「事件」标签（第 4 个标签），可开启四种事件（随机 10–30 天，点两次确认）或立刻结束当前事件。
+- 命令（管理员需开管理模式；控制台直接可用）：`/jh event` 查看状态；`/jh event war|famine|plague|death [天数]` 开启（不填天数随机 10–30 天，可填 1–365 天，方便测试）；`/jh event end` 立刻结束当前事件并重新排下一场倒计时（防止死亡事件把管理员锁在外面）。
+- 代码：`WorldEvents`；测试剧本 `17-world-events`。

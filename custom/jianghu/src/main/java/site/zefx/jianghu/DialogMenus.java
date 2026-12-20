@@ -123,6 +123,9 @@ final class DialogMenus {
         if (plugin.spirits != null) {
             buttons.add(button("精灵伙伴", "结契、召唤和精灵技能", NamedTextColor.AQUA, () -> chest(p, plugin.menuGui::openSpirits)));
         }
+        if (plugin.worldEvents != null) {
+            buttons.add(button("世界事件", "当前事件和四个事件规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
+        }
 
         buttons.add(button("回城", "回到出生点", null, () -> command(p, "spawn")));
         buttons.add(button("回家", "有多个家时列出选择", null, () -> command(p, "home")));

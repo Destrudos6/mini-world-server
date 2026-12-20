@@ -86,7 +86,7 @@
 49. **26.x 客户端在 Xvfb 上开不了 OpenGL**：客户端改用 SDL3 + 自研渲染层，GLX 下报 `Couldn't find matching GLX visual` → 设 `SDL_VIDEO_FORCE_EGL=1` 走 EGL（Mesa llvmpipe）。
 50. **真客户端加载资源包时按键会丢**：重载资源时整屏是 Mojang 红色加载页，软件渲染下要十几到几十秒；要等它消失再操作。游戏里没开界面时按 Esc 会打开暂停菜单，别用 Esc「保险地关界面」。
 51. **MCGUI 用地图画界面**，打开后软件渲染下 5 秒左右才画完；`mcgui open jh/u-<uuid前8位>/<页面> <玩家>` 可以在控制台直接开某一页（页面由 JiangHu 在玩家打开菜单时写出，管理页只在管理模式下写）。
-52. **MCGUI 按钮点击不要靠坐标**：页面渲染在地图上，坐标校准很脆。13 号剧本用只给测试服的小插件 `tests/uitest`（`/uitest click <玩家> <动作>`）反射调 WebGui.handle，覆盖按钮的服务端逻辑。
+52. **MCGUI 按钮点击不要靠坐标**（历史）：MCGUI 已移除（主菜单改用原生 Dialog，见 #6），当时用 `tests/uitest` 反射调 `WebGui.handle` 的 13 号剧本也已删除。现在的 `tests/uitest` 只保留世界事件测试辅助命令（`spawn`/`exhaust`/`weather`/`plaguecheck`）。
 53. **Hark 沙箱的 `/tmp` 和家目录在内存盘上**：之前的剧本 11（网页 + 浏览器）总被杀，其实是 `/tmp` 里堆了 4 GB 旧文件吃掉了内存。测试缓存放工作区，开工先清 `/tmp`。
 54. **magnetic 跨世界报错（未修，第三方 bug）**：玩家被打死回主世界后，另一个世界里的怪才死、击杀算在他头上时，magnetic 算距离抛 `Cannot measure distance between …`。只影响那一次掉落自动入包；已登记在 `tests/log-ignore.txt`。
 55. **截图摄影棚：tp 到半空会掉下去**：创造模式没在飞，`tp` 到平台上方 22 格后几秒内掉回平台，镜头朝向不变 → 娜迦俯拍只拍到脚下草地，像素检查报「画面中间是空的」。处理：镜头位置脚下放一块屏障（屏障不手持就看不见），并把玩家 `block_interaction_range` 设 0，准星对着的方块不画黑框。
@@ -95,7 +95,11 @@
 58. **没起名字的动物 `getName()` 是英文**：服务端没有中文语言，`Entity.getName()` 对没起名字的猫返回 `Cat`。抓宠球原来把它当名字存进球里，结契后精灵头上就写 `Cat`（2026-12-20 截图发现）。已改：抓宠球对可结契的六种动物用中文种类名，结契和显示时把英文默认名（和实体类型 id 一样的名字）换成「猫」「狼」等；起过名字的动物保留名字。
 59. **精灵头上的名字前面带主人的等级前缀**（如「[初入书途] 猫」）：原版行为——驯服的动物在客户端算作主人所在的计分板队伍，TAB 用队伍给玩家加了等级前缀，宠物名字就跟着带上。TAB 6 已去掉以前的「pet name fix」选项；要去掉只能不给精灵设 owner（会影响原版跟随/狼助战），暂未改，等用户决定。
 60. **剧本跟不上代码会让 main 变红**：一个 PR 改了行为（如 `ab27f23` 起 MCGUI 不给没装资源包的人生成页面），另一个直接推到 main 的提交加了按旧行为写的剧本（`de8de81` 的 13 号剧本），两边各自绿、合在一起红。合并前 rebase 到最新 main 再跑一次测试；剧本里依赖资源包的步骤要让机器人 `acceptPack: true`。
-61. **Paper 26.3 的 `setKeepSpawnInMemory` 已无实现**：`World` 接口里的 `get/setKeepSpawnInMemory` 变成默认空实现（编译还会报 removal warning），不能靠它关出生点常驻；新世界性能靠 `WorldTune` 的视距/模拟距离/刷怪上限/刷新间隔和可选的 `extra-border-radius` 控制，别再调用这个废弃方法。
+61. **世界事件的天数不能直接用 `getFullTime()/24000`**：Paper 26.3 的 `/time set` 会把时间往后/往前直接设（`getFullTime()` 可能倒退，比如测试剧本每次 `resetWorld` 的 `/time set 1000`），直接看原始天数会被重置或倒退。`WorldEvents` 自己维护 `logicalDay` 和单调正向累计的 `clockTicks`（都存 `world-events.yml`），只把 `getFullTime()` 的正向增量加进去，倒退时只重新对齐基准；天数按 `getFullTime()/24000` 的正向差分算（`/time add 1d` 推进天数，月相 `setTime(13000)` 在同一天内不涨天数），事件结束按 `clockTicks` 的刻数精确算（半天开启也不会少算），每过一天存盘。
+62. **绝对伤害要绕开护甲/抗性/保护附魔，又要尊重图腾和幽灵外套**：`LivingEntity#damage` 返回 void，不能看事件返回值；`DamageType.GENERIC` 无视护甲和盾牌但仍受抗性/保护附魔减免。做法：`WorldEvents.absoluteDamage` 先 `damage(dmg, GENERIC)`，用 MONITOR 的 `EntityDamageEvent` 看事件有没有被别的插件取消（幽灵外套会取消），用 `EntityResurrectEvent` 看有没有触发不死图腾；若没取消/没复活且还活着，血比 `之前 - dmg` 高就 `setHealth(之前 - dmg)` 补扣；目标血量 ≤0 时先临时移除抗性提升效果、清零受伤无敌帧，再补一次 100000 的 `GENERIC` 伤害走原版死亡/图腾流程（之后若还活着就还原抗性效果）。
+63. **`setShouldBurnInDay(false)` 不写进 NBT**：`Zombie#shouldBurnInDay` 只是内存字段，服务器重启或区块重载后事件僵尸村民会恢复怕太阳。`WorldEvents` 用 PDC `miniworld:plague_zombie` 标记，在 `EntitiesLoadEvent` 和开服后延迟一 tick 扫描已加载的标记实体重新 `setShouldBurnInDay(false)`；瘟疫事件不在进行中时看到残留标记直接清掉。测试服 `uitest plaguecheck` 检查标记数和不怕太阳的数量。
+64. **测试服配置覆盖要在底包重建后才有新键**：`tests/server-overrides.txt` 在开服前按整行匹配配置，底包里的 `config.yml` 是上次建底包时的插件生成的，没有新加的 `world-events.*` 键就会对不上。这次把 `tests/harness/server.mjs` 的 `BASE_VERSION` 从 3 升到 4，强制重建底包。以后新增配置键需要覆盖时也要升这个版本号。
+65. **Paper 26.3 的 `setKeepSpawnInMemory` 已无实现**：`World` 接口里的 `get/setKeepSpawnInMemory` 变成默认空实现（编译还会报 removal warning），不能靠它关出生点常驻；新世界性能靠 `WorldTune` 的视距/模拟距离/刷怪上限/刷新间隔和可选的 `extra-border-radius` 控制，别再调用这个废弃方法。
 
 ## 已知但没修的小问题（代码层面）
 
@@ -109,7 +113,7 @@
 部署与系统
 - [ ] 管理模式（`7cd1fad`）：开/关、退出/重启自动关、控制台 op/deop 跟随、关后飞行和药水清理、全服提示。
 - [x] MCGUI 菜单里的管理页 6 个标签在真客户端的**显示**（2026-12-19 full 截图：中文、排版、标签都正常）。
-- [x] MCGUI 按钮点击的**服务端逻辑**（2026-12-19 新增 13 号剧本，`/uitest click` 模拟，quick 可跑）；真客户端里的**物理点击**（手指点屏幕）仍未测。
+- [ ] 原生 Dialog 主菜单和确认框在真客户端里的**点击**（full 截图 12 只拍主菜单显示；服务端逻辑由箱子菜单和命令剧本覆盖）。
 - [x] 合成资源包在真客户端：MCGUI 认合成包（主菜单和 16 个页面都正常）；62 件道具在背包里都是各自的图标，没有紫黑缺贴图（2026-12-19 full 截图）。
 - [ ] 合成资源包：下载提示（测试里预设成自动接受，没看到真人会看到的确认框）、道具拿在手上的大小/朝向、弓拉弓动画、三叉戟手持。
 - [ ] Cloudflare 质询是否拦部分玩家下载资源包。

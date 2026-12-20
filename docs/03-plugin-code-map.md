@@ -20,12 +20,13 @@
 | `SpiritManager` | 精灵系统：6 种精灵（猫/狼/鹦鹉/美西螈/狐狸/兔子）、抓宠球结契、`spirits.yml` 持久化、实体跟随、专注 10/55 小时解锁三阶技能、被动事件与主动技能、`/spirit` 命令 | `Species`、`bindFromHand`、`handBallSpecies`、`maybeStarter`、`summon`、`recall`、`useSkill`、`tier`/`hours`、`tick`、`onSync`、`quit`/`shutdown`、`command`、`tab`、`onJoin`/`onQuit`/`onRespawn`/`onChangedWorld`、`onTarget`/`onSpiritDamage`/`onSpiritAssist`/`onSpiritDeath` |
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
+| `WorldEvents` | 主世界世界事件：战争/饥荒/瘟疫/死亡，按游戏内天数（20 分钟 = 1 天）调度，持续 10–30 天，无事件日 5–50 天（最多 50 天），事件期间固定天气，`world-events.yml` 持久化，管理员命令/菜单 | `Event`、`start`、`end`、`tick`、`command`/`status`/`tab`、`absoluteDamage`（绝对伤害，尊重取消/图腾/幽灵外套）、`onAttack`/`tickRage`/`onDeath`、`onExhaustion`/`onHurtForFamine`、`onCreatureSpawn`/`tickPlague`/`spawnPlagueGroup`/`cleanupPlague`/`enforcePlagueLoaded`、`onPlayerDeath`/`onLogin`、`applyWeather`/`releaseWeather`、`ruleLines`/`remainingDays`/`nextEventDays`、`shutdown` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
 | `LookPack` | 资源包：合成（BetterModel 包 + 道具外观；检测到旧 MCGUI 插件时才并入旧菜单包）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
 | `DialogMenus` | Paper 原生 Dialog 主菜单和二次确认；旧客户端/Via 测试环境由 `MenuGui` 箱子界面兜底 | `supported`、`openMain`、`confirm` |
-| `MenuGui` | 箱子界面菜单（主菜单、等级、传送、管理 6 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openLevels`、`openTpa`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
+| `MenuGui` | 箱子界面菜单（主菜单、等级、传送、世界事件、管理 7 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openLevels`、`openTpa`、`openEvents`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
 | `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
 | `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |
 | `AdminMode` | 管理模式（见 docs/02 第 11 节） | `active(p)`、`listed(name)`、`enable`、`disable`、`toggle`、`cleanup`、`tick`（每秒跟随 OP 状态）、`revokeAll`（开服） |
@@ -33,7 +34,7 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、读网页配置（30 分钟）。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`、`new WorldEvents`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、世界事件（1 秒，含天数计时/天气/Boss 血条/战争记仇/瘟疫刷村民）、读网页配置（30 分钟）。`WorldEvents.shutdown()` 在关服时保存状态、解除天气锁定、隐藏血条。
 
 ### 模块之间的引用
 
@@ -51,6 +52,7 @@
 | MoonWither | `CreatureSpawnEvent`(BUILD_WITHER)、`EntitiesLoadEvent`、`EntityDamageEvent`、`EntityDamageByEntityEvent`、`EntityExplodeEvent`、`EntityChangeBlockEvent`、`EntityDeathEvent` |
 | Twilight | `PlayerChangedWorldEvent`、`PlayerJoinEvent`、`PlayerTeleportEvent`、`PlayerDropItemEvent`（扔钻石）、`EntityInsideBlockEvent`、`PlayerMoveEvent`、`PlayerPortalEvent`/`EntityPortalEvent`/`EntityPortalEnterEvent`（拦原版末地传送）、门保护（`BlockBreakEvent`、活塞、`BlockFromToEvent`、两种爆炸、`EntityChangeBlockEvent`）、`CreatureSpawnEvent`、`EntityCombustEvent`、`EntityDeathEvent`、`PlayerBedEnterEvent` |
 | TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent` |
+| WorldEvents | `CreatureSpawnEvent`(LOWEST 战争变苦力怕/瘟疫变女巫，跳过 CUSTOM 等非自然刷新)、`EntityDamageByEntityEvent`(MONITOR 战争记仇)、`EntityDeathEvent`(MONITOR 战争反噬)、`EntityExhaustionEvent`(HIGH 饥荒疲劳 ×2)、`EntityDamageEvent`(MONITOR 饥荒掉血挂饥饿 + 绝对伤害检测)、`EntityResurrectEvent`(MONITOR 绝对伤害时识别图腾)、`PlayerDeathEvent`(MONITOR 死亡事件记录并踢出)、`PlayerLoginEvent`(HIGHEST 死亡事件挡住阵亡玩家)、`PlayerJoinEvent`、`EntitiesLoadEvent`（瘟疫僵尸村民恢复不怕太阳/清理残留）。监听器不碰月相计时 |
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
@@ -91,7 +93,7 @@
 
 **外观标记不是 PDC**：是物品组件 `minecraft:custom_model_data` 的 `strings` 列表，值为 `["jianghu:<道具id>"]`（`MoonItems.look`）。资源包按它选择模型。
 
-**新功能命名**：从精灵系统开始，新增 PDC 键一律用插件命名空间 `miniworld:`（`new NamespacedKey(plugin, ...)`，插件显示名 MiniWorld），例如 `miniworld:spirit_owner`（精灵实体上的主人 UUID）、`miniworld:spirit_type`（精灵种类 id）、`miniworld:spirit_speed`（猫被动属性修饰器）。上表的 `jianghu:*` 旧键只保留兼容，不再新增。
+**新功能命名**：从精灵系统开始，新增 PDC 键一律用插件命名空间 `miniworld:`（`new NamespacedKey(plugin, ...)`，插件显示名 MiniWorld），例如 `miniworld:spirit_owner`（精灵实体上的主人 UUID）、`miniworld:spirit_type`（精灵种类 id）、`miniworld:spirit_speed`（猫被动属性修饰器）、`miniworld:plague_zombie`（瘟疫事件刷出的僵尸村民，BYTE 1）。上表的 `jianghu:*` 旧键只保留兼容，不再新增。
 
 ## 4. config.yml 全部配置项
 
@@ -165,12 +167,24 @@
 | `spirit.tier2-hours` / `tier3-hours` | 10 / 55 | 累计专注满多少小时解锁精灵 2/3 阶技能 |
 | `spirit.starter-ball` | true | 首次打开精灵界面且无精灵/抓宠球时赠送空抓宠球 |
 | `spirit.cat-speed-percent` / `wolf-assist-percent` / `fox-fall-reduce-percent` / `parrot-warn-radius` | 5 / 10 / 25 / 12 | 猫移动速度加成、狼助战伤害加成、狐狸摔落减伤、鹦鹉警戒半径 |
+| `world-events.enabled` | true | 世界事件总开关 |
+| `world-events.min-days` / `max-days` | 10 / 30 | 每次事件持续的游戏内天数（随机，20 分钟 = 1 天） |
+| `world-events.normal-min-days` / `normal-max-days` | 5 / 50 | 事件之间的无事件日天数；`normal-max-days` 最多按 50 算 |
+| `world-events.weather.<war\|famine\|plague\|death>` | clear / clear / rain / thunder | 各事件期间主世界固定天气（clear 晴天 / rain 阴雨 / thunder 雷暴） |
+| `world-events.war.retaliate-damage` / `retaliate-interval-seconds` / `anger-seconds` / `anger-radius` | 3.0 / 1.5 / 30 / 20 | 生物被激怒后每次反击伤害、间隔、记仇时长、追击半径 |
+| `world-events.war.death-damage` | 4.0 | 生物死亡对击杀者的绝对伤害（无视护甲/抗性/保护附魔） |
+| `world-events.war.creeper-replace-chance` | 0.35 | 主世界自然刷新敌对怪变苦力怕的概率 |
+| `world-events.famine.exhaustion-multiplier` / `hunger-seconds` / `hunger-amplifier` | 2.0 / 30 / 1 | 疲劳值倍数、掉血后饥饿时长（秒）、饥饿等级 |
+| `world-events.plague.witch-replace-chance` | 0.25 | 主世界自然刷新敌对怪变女巫的概率 |
+| `world-events.plague.group-interval-seconds` / `group-chance` / `group-min` / `group-max` / `group-radius` / `max-nearby` | 90 / 0.4 / 2 / 4 / 16 / 12 | 僵尸村民群判定间隔、触发概率、每次数量、刷新半径、玩家附近上限（32 格内） |
 
 ## 5. 菜单动作
 
 现代客户端的主菜单和确认框由 `DialogMenus` 用 Paper Dialog API 构建：按钮回调直接调用既有命令或 `MenuGui`/`ShopGui` 页面。商品、精灵、管理员玩家/道具等高密度列表仍使用原版箱子界面；ViaVersion 后的旧协议客户端和自动化机器人也自动走箱子界面。
 
 输入类表单（网页密码、商店搜索、写信、称号、管理员数值、购买数量）在 `ShopDialogs`。需要新增主菜单按钮时，在 `DialogMenus.openMain` 加按钮；权限未解锁时沿用 `MenuGui.unlockLevel` 显示等级提示。
+
+世界事件页在 `MenuGui.openEvents`（原生 Dialog 主菜单和箱子菜单都有入口），管理员在 `MenuGui.openAdmin("events")` 开启/结束（确认框二次确认）。
 
 ## 6. 网页 Worker 代码（`web/worker.js`）
 

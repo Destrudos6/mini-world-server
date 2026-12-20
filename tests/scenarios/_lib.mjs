@@ -118,6 +118,8 @@ export async function resetWorld(t) {
   await S.cmd("minecraft:gamerule advance_weather false").catch(() => {});
   await S.cmd("minecraft:gamerule mob_griefing true").catch(() => {});
   await S.cmd("minecraft:gamerule send_command_feedback true").catch(() => {});
+  // 世界事件（战争/饥荒/瘟疫/死亡）会锁天气、记状态，剧本之间要先结束它并清掉状态
+  await S.cmd("jh event end").catch(() => {});
   await S.cmd("minecraft:time set 1000").catch(() => {});
   await S.cmd("minecraft:weather clear").catch(() => {});
   // 主世界和暮色世界分开清：维度之间实体和 gamerule 都不共享
@@ -127,7 +129,7 @@ export async function resetWorld(t) {
   }
   await S.cmd("minecraft:forceload remove all").catch(() => {});
   // 暮色的全服解锁记录和建好的门（04 号会建；下一个剧本从「没解锁、没门」开始）
-  for (const f of ["plugins/MiniWorld/twilight-state.yml", "plugins/MiniWorld/twilight-portals.yml"]) {
+  for (const f of ["plugins/MiniWorld/twilight-state.yml", "plugins/MiniWorld/twilight-portals.yml", "plugins/MiniWorld/world-events.yml"]) {
     try { fs.rmSync(S.file(f), { force: true }); } catch {}
   }
 }

@@ -180,3 +180,43 @@ resource-pack:
   enabled: true
   required: false            # true = 不下载就进不了服（不建议）
   prompt: "菜单界面、暮色世界和特殊道具的外观，需要下载"
+
+# ---------------- 世界事件 ----------------
+# 主世界会周期出现四种事件（一次只会有一种），按游戏内天数计时：20 分钟 = 1 天。
+# 每次事件持续 min-days–max-days 天；事件结束后会有一段没有事件的日子，长度 normal-min-days–normal-max-days 天，
+# normal-max-days 写超过 50 也按 50 算（无事件日单次最多 50 天）。
+# 红月、黑月、死月不会重置“下一次事件”的倒计时。
+# 事件期间主世界天气固定（weather 里可改）：clear 晴天 / rain 阴雨 / thunder 雷暴；事件结束恢复自然天气。
+world-events:
+  enabled: true
+  min-days: 10
+  max-days: 30
+  normal-min-days: 5
+  normal-max-days: 50
+  weather:
+    war: clear
+    famine: clear
+    plague: rain
+    death: thunder
+  # 战争：主世界所有生物（含猪、牛、羊、村民）被打会反击；生物死亡对击杀者造成绝对伤害（无视护甲、抗性、保护附魔；不死图腾和幽灵外套照常生效）
+  war:
+    retaliate-damage: 3.0            # 被激怒的生物每次反击的伤害
+    retaliate-interval-seconds: 1.5  # 多久反击一次（秒）
+    anger-seconds: 30                # 被打后记仇多久（秒）
+    anger-radius: 20                 # 离开攻击者多远就不追打
+    death-damage: 4.0                # 生物死亡时对击杀者造成的绝对伤害
+    creeper-replace-chance: 0.35     # 主世界自然刷新的敌对怪有多少概率变成苦力怕
+  # 饥荒：主世界玩家饱食度消耗翻倍；每次掉血获得饥饿效果
+  famine:
+    exhaustion-multiplier: 2.0       # 饱食度消耗（疲劳值）倍数
+    hunger-seconds: 30               # 掉血后饥饿效果持续秒数
+    hunger-amplifier: 1              # 饥饿等级（1 = 饥饿 II）
+  # 瘟疫：主世界自然刷新的敌对怪有概率变成女巫；定时在玩家附近刷不怕阳光的僵尸村民
+  plague:
+    witch-replace-chance: 0.25       # 主世界自然刷新的敌对怪有多少概率变成女巫
+    group-interval-seconds: 90       # 每隔多少秒判定一次要不要在玩家附近刷僵尸村民
+    group-chance: 0.4                # 每个玩家每次判定的触发概率
+    group-min: 2                     # 一次最少刷几只
+    group-max: 4                     # 一次最多刷几只
+    group-radius: 16                 # 刷在玩家周围多少格内
+    max-nearby: 12                   # 玩家附近 32 格内最多同时存在多少只事件僵尸村民

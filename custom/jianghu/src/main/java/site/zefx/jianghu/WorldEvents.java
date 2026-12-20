@@ -281,7 +281,7 @@ final class WorldEvents implements Listener {
         }
     }
 
-    /** 先写临时文件再原子替换，崩服/断电时不会留下写了一半的 YAML */
+    /** 先写临时文件再原子替换，进程崩溃时不会留下写了一半的 YAML（不含断电） */
     private void writeState(YamlConfiguration y) throws IOException {
         File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
         try {
@@ -834,6 +834,7 @@ final class WorldEvents implements Listener {
 
     private void removeRage(UUID mobId) {
         Rage r = rage.remove(mobId);
+        removeSpeedBoost(mobId);
         if (r == null) return;
         Entity e = Bukkit.getEntity(mobId);
         // 只清理被动生物挂上的 Goal/寻路/目标；敌对怪的原版 AI 不归战争管，记仇到期或事件结束也不打断它追人
@@ -843,7 +844,6 @@ final class WorldEvents implements Listener {
             mob.getPathfinder().stopPathfinding();
             if (mob.getTarget() instanceof Player) mob.setTarget(null);
         }
-        removeSpeedBoost(mobId);
     }
 
     private void removeSpeedBoost(UUID mobId) {

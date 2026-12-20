@@ -295,8 +295,9 @@ export default {
     t.check(boostInfo?.goal && boostInfo?.speed, `下线前猪正处于追击状态（${JSON.stringify(boostInfo)}）`);
     await p.quit();
     let offlineInfo = null;
-    for (let i = 0; i < 40; i++) {
-      await t.sleep(150);
+    // 测试服 anger-seconds=5，必须在 5 秒内清掉，否则记仇自然到期也会通过
+    for (let i = 0; i < 30; i++) {
+      await t.sleep(100);
       offlineInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
       if (offlineInfo && !offlineInfo.goal && !offlineInfo.speed && offlineInfo.target === "none") break;
     }

@@ -34,6 +34,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
@@ -46,6 +47,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,6 +60,7 @@ class Gameplay implements Listener {
 
     private record EarnKey(UUID player, String kind) {}
 
+    /** 只在主线程（tick / runTask 回到主线程的回调）读写，不需要同步 */
     private static final class PendingCoins {
         int amount;
         boolean inFlight;
@@ -68,6 +71,7 @@ class Gameplay implements Listener {
     private final JiangHu plugin;
     private final NamespacedKey speedKey, bloodKey;
     private final Map<EarnKey, PendingCoins> pendingCoins = new ConcurrentHashMap<>();
+    private final Set<UUID> earningNow = ConcurrentHashMap.newKeySet(); // 同一玩家一次只发一笔，mob/boss 响应不会乱序覆盖金币缓存
     private final Map<UUID, Long> lastBar = new HashMap<>();
     private final Random rnd = new Random();
     /** 0 = 普通夜，1 = 血月，2 = 黑月，3 = 死月 */
@@ -468,19 +472,22 @@ class Gameplay implements Listener {
             EarnKey key = e.getKey();
             PendingCoins q = e.getValue();
             if (q.inFlight || q.amount <= 0 || now < q.nextTryAt) continue;
+            if (!earningNow.add(key.player())) continue;
             int n = Math.min(q.amount, MAX_EARN_AMOUNT); // 网页单次上限 5000，多了下一轮再发
-            q.inFlight = true; // 同一玩家同一种金币一次只发一笔，避免响应乱序覆盖缓存
+            q.inFlight = true;
             try {
                 plugin.api.post("/api/server/earn", Map.of("uuid", key.player().toString(), "amount", n, "kind", key.kind()))
                         .whenComplete((r, err) -> Bukkit.getScheduler().runTask(plugin, () -> coinResult(key, n, r, err)));
             } catch (RuntimeException ex) { // 请求还没发出去，肯定没入账
                 q.inFlight = false;
+                earningNow.remove(key.player());
                 retryLater(key, q, "请求未发出");
             }
         }
     }
 
     private void coinResult(EarnKey key, int n, JsonObject r, Throwable err) {
+        earningNow.remove(key.player());
         PendingCoins q = pendingCoins.get(key);
         if (q == null) return;
         q.inFlight = false;
@@ -520,10 +527,16 @@ class Gameplay implements Listener {
         }
     }
 
-    /** 肯定没发到网页的失败才自动重试；连不上/域名/握手/连接超时都在发请求之前 */
+    /** 肯定没发到网页的失败才自动重试；连不上/域名/TLS 握手（含 HTTPS 连到明文端口）/连接超时都在发请求之前 */
     private static boolean notSent(Throwable t) {
-        return t instanceof HttpConnectTimeoutException || t instanceof ConnectException || t instanceof UnknownHostException
-                || t instanceof NoRouteToHostException || t instanceof PortUnreachableException || t instanceof SSLHandshakeException;
+        if (t instanceof HttpConnectTimeoutException || t instanceof ConnectException || t instanceof UnknownHostException
+                || t instanceof NoRouteToHostException || t instanceof PortUnreachableException
+                || t instanceof SSLHandshakeException) return true;
+        if (t instanceof SSLException) { // 例如 HTTPS 连到明文端口抛 SSLException: Unrecognized SSL message
+            String m = t.getMessage();
+            return m != null && (m.contains("SSL message") || m.contains("handshake") || m.contains("plaintext"));
+        }
+        return false;
     }
 
     private static String failureReason(Throwable t) {
@@ -531,7 +544,7 @@ class Gameplay implements Listener {
         if (t instanceof ConnectException) return "无法连接";
         if (t instanceof UnknownHostException) return "域名解析失败";
         if (t instanceof NoRouteToHostException || t instanceof PortUnreachableException) return "网络不可达";
-        if (t instanceof SSLHandshakeException) return "安全连接失败";
+        if (t instanceof SSLException) return "TLS 握手失败";
         if (t instanceof HttpTimeoutException) return "请求超时";
         return "网络中断";
     }
@@ -549,7 +562,7 @@ class Gameplay implements Listener {
         q.failures = 0;
         q.nextTryAt = 0;
         if (q.amount <= 0) pendingCoins.remove(key);
-        plugin.getLogger().warning("金币可能未入账（请求超时或响应异常，为避免重复加币未自动重试）：" + key.player() + " " + n + " 金币（" + key.kind() + "，" + why + "）");
+        plugin.getLogger().warning("金币可能未入账（无法确认网页是否已收到，为避免重复加币未自动重试）：" + key.player() + " " + n + " 金币（" + key.kind() + "，" + why + "）");
     }
 
     // ---------- 右键成熟作物：收割并自动补种 ----------

@@ -104,7 +104,7 @@ final class ReviveManager implements Listener {
         }
         try {
             if (file.getParentFile() != null) file.getParentFile().mkdirs();
-            // 先写临时文件再原子替换，崩服/断电时不会留下写了一半的 YAML
+            // 先写临时文件再原子替换，进程崩溃时不会留下写了一半的 YAML（不含断电）
             File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
             try {
                 y.save(tmp);

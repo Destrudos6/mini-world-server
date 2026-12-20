@@ -48,6 +48,9 @@ export default {
     await resetPlayer(t, "TestPlayer");
     await setLevel(t, p, 0);
     await t.worker.admin("hours", "TestPlayer", 0, "set");
+    // 网页数据跨剧本保留：前面的剧本（09 月相道具）给 TestPlayer 发过全图飞行券，先清掉，商店顶部才只会有一张券
+    await t.worker.admin("fly_claim", "TestPlayer", 0, "set");
+    await t.worker.admin("fly_global", "TestPlayer", 0, "set");
     await waitWebPlayer(t, "Hachimew");
     let browser;
     try {

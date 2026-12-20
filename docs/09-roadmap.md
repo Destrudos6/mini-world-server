@@ -22,7 +22,7 @@
 | 网页自动部署 | Actions 里部署步骤因仓库没有 `CF_API_TOKEN` Secret 一直跳过，网页靠手动部署 | 用户在仓库 Secrets 加一个只有 Workers 脚本编辑权限的令牌；或继续手动部署 | 低（需要用户操作） |
 | admins.txt 改动不自动同步到网页 | 网页管理员名单在构建 Worker 时写死 | ① 把 `admins.txt` 加进 Actions 触发路径（有 Secret 时自动部署）；或 ② 插件在 sync 里上报 admins 名单，Worker 存进 meta，不再构建时写死 | 低 |
 | Cloudflare 质询放行规则 | 未建 | 见 docs/04 第 6 节；等玩家真遇到再让用户点 | 低（用户操作） |
-| `resolve.py` 找不到插件会导致服务器删 jar | 已知风险 | 找不到时保留 lock 里旧的那一行（读旧 lock），只在日志警告 | 低 |
+| `resolve.py` 找不到插件会导致服务器删 jar（已修复 2026-12-20） | 已修复：查询失败、限流、网络异常或暂时没有支持版本时沿用旧 `plugins.lock` 里的那一行，并在 stderr 和 `build-out/problems.txt` 告警；只有 `plugins.txt` 里删掉的插件才移除；写 lock 先写临时文件再替换；自测 `python3 scripts/resolve.py --self-test` | 升级 `MC_VERSION` 前仍要逐个核对兼容性，Actions 日志里的告警仍要看 | 低 |
 | 九头蛇多头独立 | 3 个头固定，轮流扑咬，不会各自追人 | BetterModel 里每个头做成独立骨骼并在插件里按目标转向（需要查 BetterModel 的骨骼控制接口，未调研） | 高 |
 | 娜迦身体短、会穿墙；巫妖手里没法杖 | 模型简化 | 在 Blockbench 里补：娜迦加节数、巫妖加法杖骨骼；或改 `gen_tw_models.py` | 中 |
 | 月相凋零模型 | 保持原版凋零 | 只能**从头画**（原版没有开放授权；暮色森林里也没有对应模型），用 BetterModel 套在 `jianghu:moon_wither` 标记的凋零上，仿照 `TwilightModels` | 中–高 |

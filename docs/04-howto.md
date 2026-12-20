@@ -64,7 +64,7 @@ custom:jianghu            本仓库 custom/<模块名>/
    - 看插件主页/更新日志：是否停更、是否需要额外依赖（比如 mob-heads 需要 lib-5555ff）、是否要开端口（要开端口的不能用）、是否收费。
    - 许可：免费、能用于本服即可；有遥测/更新检查的尽量关掉（国内连不上会刷警告）。
 2. 在 `plugins.txt` 合适的分组下加一行，写一句中文注释说明用途。
-3. 推送 → Actions 跑 `resolve.py` 写 `plugins.lock`。打开 Actions 日志看有没有「以下插件没找到」警告（`build-out/problems.txt`）。**找不到的插件不会出现在 lock 里**。
+3. 推送 → Actions 跑 `resolve.py` 写 `plugins.lock`。打开 Actions 日志看有没有「以下插件查询失败」警告（`build-out/problems.txt`）。**旧 lock 里已有的插件查询失败时会沿用旧行**（不会删掉已装 jar）；全新插件找不到版本时不会出现在 lock 里。改过 `resolve.py` 可先跑 `python3 scripts/resolve.py --self-test`（不联网）。
 4. 本地测试服验证能加载（第 12 节），至少看一次启动日志没有红字。
 5. 用户重启服务器：第一次装插件并生成配置。
 6. 需要改它的配置：写 `patches.txt` 或放 `server/`，再重启一次。

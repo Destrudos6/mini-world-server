@@ -37,7 +37,7 @@ elif [ -x "$CACHE/jdk/bin/java" ]; then
   JAVA_HOME="$CACHE/jdk"
 else
   say "下载 JDK 25（Temurin，$ARCH）"
-  curl -sfL --retry 3 -o "$CACHE/jdk.tgz" "https://api.adoptium.net/v3/binary/latest/25/ga/linux/$ARCH/jdk/hotspot/normal/eclipse"
+  curl -sfL --connect-timeout 15 --max-time 900 --retry 3 --retry-delay 2 --retry-max-time 1200 -o "$CACHE/jdk.tgz" "https://api.adoptium.net/v3/binary/latest/25/ga/linux/$ARCH/jdk/hotspot/normal/eclipse"
   rm -rf "$CACHE/jdk" && mkdir -p "$CACHE/jdk"
   tar -xzf "$CACHE/jdk.tgz" -C "$CACHE/jdk" --strip-components=1 && rm -f "$CACHE/jdk.tgz"
   JAVA_HOME="$CACHE/jdk"
@@ -51,7 +51,7 @@ elif [ -x "$CACHE/gradle-9.2.1/bin/gradle" ]; then
   GRADLE="$CACHE/gradle-9.2.1/bin/gradle"
 else
   say "下载 Gradle 9.2.1"
-  curl -sfL --retry 3 -o "$CACHE/gradle.zip" https://services.gradle.org/distributions/gradle-9.2.1-bin.zip
+  curl -sfL --connect-timeout 15 --max-time 900 --retry 3 --retry-delay 2 --retry-max-time 1200 -o "$CACHE/gradle.zip" https://services.gradle.org/distributions/gradle-9.2.1-bin.zip
   (cd "$CACHE" && unzip -qo gradle.zip && rm -f gradle.zip)
   GRADLE="$CACHE/gradle-9.2.1/bin/gradle"
 fi

@@ -14,8 +14,8 @@
    Modrinth 等原站在面板上偶尔连不上（12-18 第一次开服 magnetic、simplebackpack 就失败了）→ Actions 每次把非 GitHub 的 jar 备份到 Release `plugins-mirror`，`deploy.sh` 原站失败时改下备份（GitHub 地址再走 ghfast.top / gh-proxy.com 加速）。都失败就保留旧版，没有旧版就这次不装。
 5. **新插件要重启两次**
    第一次装插件、插件生成默认配置；`patches.txt` 只改已存在的文件，所以第二次重启补丁才生效。新世界的 `properties.txt` 同理。
-6. **`resolve.py` 找不到插件时会把它从 lock 里拿掉**
-   某个插件暂时没有当前 `MC_VERSION` 的版本（或 API 出错）→ 不写进 lock → 下次开服 `deploy.sh` 会**删掉已装的 jar**。升级 `MC_VERSION` 前一定先逐个核对兼容性；Actions 日志里有「没找到的插件」警告要当回事。（这是已知风险，见 docs/09。）
+6. **`resolve.py` 查询失败会沿用旧 lock 行（2026-12-20 已修）**
+   以前某个插件暂时没有当前 `MC_VERSION` 的版本（或 API 出错）→ 不写进 lock → 下次开服 `deploy.sh` 会**删掉已装的 jar**。现在查询失败、限流、网络异常、暂时找不到可用版本时，会读旧 `plugins.lock`，按目标路径保留旧行并在 stderr 和 `build-out/problems.txt` 告警；只有 `plugins.txt` 里删掉的插件才从 lock 移除；全新插件没有旧行时跳过（不写坏 lock）。升级 `MC_VERSION` 前仍要逐个核对兼容性，Actions 日志里的告警要当回事。
 7. **Jenkins（EssentialsX）不按版本过滤**：取最新成功构建。目前 26.3 正常，换版本时要自己确认。
 8. **自定义插件重新编译后服务器没更新**（12-18 修过）
    以前只按下载地址判断，`custom-latest` 地址不变 → 改成按「地址 + sha256」判断。

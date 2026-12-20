@@ -21,7 +21,8 @@
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
 | `WorldEvents` | 主世界世界事件：战争/饥荒/瘟疫/死亡，按游戏内天数（20 分钟 = 1 天）调度，持续 10–30 天，无事件日 5–50 天（最多 50 天），事件期间固定天气，`world-events.yml` 持久化，管理员命令/菜单 | `Event`、`start`、`end`、`tick`、`command`/`status`/`tab`、`absoluteDamage`（绝对伤害，尊重取消/图腾/幽灵外套）、`onAttack`/`tickRage`/`onDeath`、`onExhaustion`/`onHurtForFamine`、`onCreatureSpawn`/`tickPlague`/`spawnPlagueGroup`/`cleanupPlague`/`enforcePlagueLoaded`、`onPlayerDeath`/`onLogin`、`applyWeather`/`releaseWeather`、`ruleLines`/`remainingDays`/`nextEventDays`、`shutdown` |
-| `ReviveManager` | 每日复活：基础 5 次/天 + 网页番茄（25/45/60/90 分钟 = 1/2/3/4 个）各加 1 次；用完后再死踢出并锁定，拿到新番茄重登自动扣 1 个进服；北京时间 0 点刷新；`revives.yml` 持久化，`/jh revive` 命令 | `today`、`dailyLives`、`remaining`、`state`、`applyTomatoes`、`onSync`、`onFocus`、`checkDayRollover`、`onPreLogin`/`onLogin`/`onJoin`/`onQuit`、`onDeath`、`statusLine`、`command`/`tab`、`shutdown` |
+| `ReviveManager` | 每日复活：基础 5 次/天 + 网页番茄（25/45/60/90 分钟 = 1/2/3/4 个）各加 1 次；用完后再死踢出并锁定，拿到新番茄重登自动扣 1 个进服；北京时间 0 点刷新；`revives.yml` 持久化，`/jh revive` 命令 | `today`、`dailyLives`、`remaining`、`state`、`applyTomatoes`、`onSync`、`onFocus`、`checkDayRollover`、`onPreLogin`/`onLogin`/`onJoin`/`onQuit`、`onDeath`、`statusLine`、`hudCounts`、`command`/`tab`、`shutdown` |
+| `ScoreboardHud` | 屏幕右侧记分板 HUD：每玩家独立 Scoreboard/侧边栏 Objective，隐藏红字分数；显示境界/等级、累计专注、金币、今日专注、连续天数、今日复活/番茄、下一境界或番茄钟倒计时、月相、世界事件 | `tickAll`、`tick`、`lines`、`onJoin`/`onQuit`、`shutdown` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
@@ -35,7 +36,7 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`、`new WorldEvents`、`new ReviveManager`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、世界事件（1 秒，含天数计时/天气/Boss 血条/战争记仇/瘟疫刷村民）、读网页配置（30 分钟）。`WorldEvents.shutdown()` 在关服时保存状态、解除天气锁定、隐藏血条；`ReviveManager.shutdown()` 保存 `revives.yml`。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`、`new WorldEvents`、`new ReviveManager`、`new ScoreboardHud`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、记分板 HUD（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、世界事件（1 秒，含天数计时/天气/Boss 血条/战争记仇/瘟疫刷村民）、读网页配置（30 分钟）。`WorldEvents.shutdown()` 在关服时保存状态、解除天气锁定、隐藏血条；`ReviveManager.shutdown()` 保存 `revives.yml`。
 
 ### 模块之间的引用
 
@@ -59,6 +60,7 @@
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
 | AdminMode | `PlayerJoinEvent`(LOWEST)、`PlayerQuitEvent`(MONITOR) |
+| ScoreboardHud | `PlayerJoinEvent`、`PlayerQuitEvent`（维护每玩家的侧边栏记分板） |
 | WhitelistFix | `ServerCommandEvent`、`PlayerCommandPreprocessEvent`(MONITOR) |
 
 **约定**：插件自己发出的「模拟事件」（领地预检）期间 `MoonItems.checking = true`，自己的监听器看到它要直接 return（见 `MoonWither.onHurt` 等）。新写的伤害/方块监听器也要加这个判断。
@@ -106,6 +108,8 @@
 | `api` | `https://mc.zefx.site` | 网页地址 |
 | `key` | 空 | 服务器密钥，首次启动自动生成。**绝不进仓库** |
 | `sync-seconds` | 5 | 同步间隔（最少 2） |
+| `native-dialog` | true | 现代客户端使用 Paper 原生 Dialog 菜单；旧客户端/测试机器人回退箱子界面 |
+| `hud.enabled` | true | 屏幕右侧记分板 HUD 开关 |
 | `teleport-cooldown` | 20 | 传送基础冷却（秒） |
 | `teleport-commands` | home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp | 受冷却的命令 |
 | `costs.repair-per-100` / `repair-min` / `feed` / `heal` | 3 / 5 / 5 / 10 | 收费功能价格 |

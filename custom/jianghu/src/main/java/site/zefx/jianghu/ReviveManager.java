@@ -295,6 +295,12 @@ final class ReviveManager implements Listener {
 
     // ---------- 命令 / 状态 ----------
 
+    /** 给屏幕记分板用：{今日剩余复活次数（含番茄）, 今日番茄数} */
+    synchronized int[] hudCounts(UUID u, String name) {
+        State s = state(u, name);
+        return new int[]{remaining(s), s.tomatoes};
+    }
+
     synchronized String statusLine(UUID u, String name) {
         State s = state(u, name);
         String who = s.name.isEmpty() ? u.toString() : s.name;

@@ -7,6 +7,9 @@ key: ''
 sync-seconds: 5
 # 现代客户端使用 Paper 原生 Dialog 菜单；旧客户端/测试机器人自动回退箱子界面
 native-dialog: true
+# 屏幕右侧记分板：直接显示境界、专注、金币、月相、世界事件等
+hud:
+  enabled: true
 # 传送类命令的基础冷却（秒），境界越高越短
 teleport-cooldown: 20
 teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]

@@ -34,19 +34,44 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.PortUnreachableException;
+import java.net.UnknownHostException;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 
 /** 玩法：等级飞行速度、打怪掉金币、血月/黑月、右键收割 */
 class Gameplay implements Listener {
+    private static final int MAX_EARN_AMOUNT = 5000;
+    private static final long RETRY_BASE_MS = 5000L, RETRY_MAX_MS = 60000L;
+
+    private record EarnKey(UUID player, String kind) {}
+
+    /** 只在主线程（tick / runTask 回到主线程的回调）读写，不需要同步 */
+    private static final class PendingCoins {
+        int amount;
+        boolean inFlight;
+        int failures;
+        long nextTryAt;
+    }
+
     private final JiangHu plugin;
     private final NamespacedKey speedKey, bloodKey;
-    private final Map<UUID, Integer> pendingCoins = new ConcurrentHashMap<>();
+    private final Map<EarnKey, PendingCoins> pendingCoins = new ConcurrentHashMap<>();
+    private final Set<UUID> earningNow = ConcurrentHashMap.newKeySet(); // 同一玩家一次只发一笔，mob/boss 响应不会乱序覆盖金币缓存
     private final Map<UUID, Long> lastBar = new HashMap<>();
     private final Random rnd = new Random();
     /** 0 = 普通夜，1 = 血月，2 = 黑月，3 = 死月 */
@@ -424,36 +449,120 @@ class Gameplay implements Listener {
         else if (blood) avg *= 2;
         int coins = (int) Math.floor(avg) + (rnd.nextDouble() < avg - Math.floor(avg) ? 1 : 0);
         if (coins <= 0) return;
-        if (BOSSES.contains(m.getType())) { // Boss 不占每日上限，直接发
-            plugin.api.post("/api/server/earn", Map.of("uuid", k.getUniqueId().toString(), "amount", coins, "kind", "boss"));
+        if (BOSSES.contains(m.getType())) { // Boss 不占每日上限，单独按 boss 记账
             Bukkit.broadcast(Component.text("[迷你世界] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
-        } else pendingCoins.merge(k.getUniqueId(), coins, Integer::sum);
+            queueCoins(k.getUniqueId(), "boss", coins);
+        } else queueCoins(k.getUniqueId(), "mob", coins);
         k.sendActionBar(Component.text("+" + coins + " 金币" + (kind == 3 ? "（死月 10 倍！）" : kind == 2 ? "（黑月 4 倍）" : blood ? "（血月翻倍）" : ""), NamedTextColor.GOLD));
         k.playSound(k.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.3f, 1.6f);
     }
 
+    private void queueCoins(UUID u, String kind, int coins) {
+        if (coins <= 0) return;
+        pendingCoins.compute(new EarnKey(u, kind), (key, q) -> {
+            if (q == null) q = new PendingCoins();
+            q.amount += coins;
+            return q;
+        });
+    }
+
     private void flushCoins() {
-        for (UUID u : pendingCoins.keySet()) {
-            Integer n = pendingCoins.remove(u);
-            if (n == null || n <= 0) continue;
-            plugin.api.post("/api/server/earn", Map.of("uuid", u.toString(), "amount", n, "kind", "mob")).thenAccept(r ->
-                    Bukkit.getScheduler().runTask(plugin, () -> {
-                        Player p = Bukkit.getPlayer(u);
-                        if (r.has("error")) {
-                            if (r.has("_status") && r.get("_status").getAsInt() >= 500) pendingCoins.merge(u, n, Integer::sum);
-                            return;
-                        }
-                        JsonObject c = plugin.cache.get(u);
-                        if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
-                        if (p != null && r.has("granted") && r.get("granted").getAsInt() < n) {
-                            long now = System.currentTimeMillis();
-                            if (now - lastBar.getOrDefault(u, 0L) > 60000) {
-                                lastBar.put(u, now);
-                                JiangHu.msg(p, "&7今天打怪的金币已经拿满 " + r.get("cap").getAsInt() + " 了，明天再来（专注不受影响）");
-                            }
-                        }
-                    }));
+        long now = System.currentTimeMillis();
+        for (Map.Entry<EarnKey, PendingCoins> e : pendingCoins.entrySet()) {
+            EarnKey key = e.getKey();
+            PendingCoins q = e.getValue();
+            if (q.inFlight || q.amount <= 0 || now < q.nextTryAt) continue;
+            if (!earningNow.add(key.player())) continue;
+            int n = Math.min(q.amount, MAX_EARN_AMOUNT); // 网页单次上限 5000，多了下一轮再发
+            q.inFlight = true;
+            try {
+                plugin.api.post("/api/server/earn", Map.of("uuid", key.player().toString(), "amount", n, "kind", key.kind()))
+                        .whenComplete((r, err) -> Bukkit.getScheduler().runTask(plugin, () -> coinResult(key, n, r, err)));
+            } catch (RuntimeException ex) { // 请求还没发出去，肯定没入账
+                q.inFlight = false;
+                earningNow.remove(key.player());
+                retryLater(key, q, "请求未发出");
+            }
         }
+    }
+
+    private void coinResult(EarnKey key, int n, JsonObject r, Throwable err) {
+        earningNow.remove(key.player());
+        PendingCoins q = pendingCoins.get(key);
+        if (q == null) return;
+        q.inFlight = false;
+        if (err != null) {
+            Throwable cause = err;
+            while ((cause instanceof CompletionException || cause instanceof ExecutionException) && cause.getCause() != null)
+                cause = cause.getCause();
+            String why = failureReason(cause);
+            if (notSent(cause)) retryLater(key, q, why);
+            else giveUp(key, q, n, why); // 请求可能已经到网页，自动重试会重复加币
+            return;
+        }
+        int status = r != null && r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+        if (r != null && !r.has("error")) {
+            earned(key, q, n, r);
+            return;
+        }
+        if (status >= 400) retryLater(key, q, "网页返回 " + status); // 网页明确拒绝/失败，未入账
+        else giveUp(key, q, n, status > 0 ? "网页返回 " + status + " 但内容无法解析" : "网页响应异常");
+    }
+
+    private void earned(EarnKey key, PendingCoins q, int n, JsonObject r) {
+        q.amount = Math.max(0, q.amount - n);
+        q.failures = 0;
+        q.nextTryAt = 0;
+        if (q.amount <= 0) pendingCoins.remove(key);
+        JsonObject c = plugin.cache.get(key.player());
+        if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
+        if (key.kind().equals("mob") && r.has("granted") && r.get("granted").getAsInt() < n) {
+            Player p = Bukkit.getPlayer(key.player());
+            if (p == null) return;
+            long now = System.currentTimeMillis();
+            if (now - lastBar.getOrDefault(key.player(), 0L) > 60000) {
+                lastBar.put(key.player(), now);
+                JiangHu.msg(p, "&7今天打怪的金币已经拿满 " + r.get("cap").getAsInt() + " 了，明天再来（专注不受影响）");
+            }
+        }
+    }
+
+    /** 肯定没发到网页的失败才自动重试；连不上/域名/TLS 握手（含 HTTPS 连到明文端口）/连接超时都在发请求之前 */
+    private static boolean notSent(Throwable t) {
+        if (t instanceof HttpConnectTimeoutException || t instanceof ConnectException || t instanceof UnknownHostException
+                || t instanceof NoRouteToHostException || t instanceof PortUnreachableException
+                || t instanceof SSLHandshakeException) return true;
+        if (t instanceof SSLException) { // 例如 HTTPS 连到明文端口抛 SSLException: Unrecognized SSL message
+            String m = t.getMessage();
+            return m != null && (m.contains("SSL message") || m.contains("handshake") || m.contains("plaintext"));
+        }
+        return false;
+    }
+
+    private static String failureReason(Throwable t) {
+        if (t instanceof HttpConnectTimeoutException) return "连接超时";
+        if (t instanceof ConnectException) return "无法连接";
+        if (t instanceof UnknownHostException) return "域名解析失败";
+        if (t instanceof NoRouteToHostException || t instanceof PortUnreachableException) return "网络不可达";
+        if (t instanceof SSLException) return "TLS 握手失败";
+        if (t instanceof HttpTimeoutException) return "请求超时";
+        return "网络中断";
+    }
+
+    private void retryLater(EarnKey key, PendingCoins q, String why) {
+        q.failures++;
+        long delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS << Math.min(q.failures - 1, 4));
+        q.nextTryAt = System.currentTimeMillis() + delay;
+        if (q.failures == 1 || q.failures % 20 == 0)
+            plugin.getLogger().warning("击杀金币提交失败，稍后重试（第 " + q.failures + " 次，待入账 " + q.amount + " 金币）：" + key.player() + "（" + why + "）");
+    }
+
+    private void giveUp(EarnKey key, PendingCoins q, int n, String why) {
+        q.amount = Math.max(0, q.amount - n);
+        q.failures = 0;
+        q.nextTryAt = 0;
+        if (q.amount <= 0) pendingCoins.remove(key);
+        plugin.getLogger().warning("金币可能未入账（无法确认网页是否已收到，为避免重复加币未自动重试）：" + key.player() + " " + n + " 金币（" + key.kind() + "，" + why + "）");
     }
 
     // ---------- 右键成熟作物：收割并自动补种 ----------

@@ -20,6 +20,9 @@ import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -55,6 +58,7 @@ final class ReviveManager implements Listener {
     private final Map<UUID, String> joinNotice = new HashMap<>();
     // 仅供测试/管理员模拟跨日（/jh revive day）；正常始终用北京时间的今天
     private volatile String dayOverride;
+    private boolean saveDeferred, savePending; // onSync 一次批量处理多个玩家时合并成一次写盘
 
     ReviveManager(JiangHu plugin) {
         this.plugin = plugin;
@@ -84,6 +88,10 @@ final class ReviveManager implements Listener {
     }
 
     private synchronized void save() {
+        if (saveDeferred) {
+            savePending = true;
+            return;
+        }
         YamlConfiguration y = new YamlConfiguration();
         for (Map.Entry<UUID, State> e : players.entrySet()) {
             State s = e.getValue();
@@ -96,7 +104,19 @@ final class ReviveManager implements Listener {
         }
         try {
             if (file.getParentFile() != null) file.getParentFile().mkdirs();
-            y.save(file);
+            // 先写临时文件再原子替换，进程崩溃时不会留下写了一半的 YAML（不含断电）
+            File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+            try {
+                y.save(tmp);
+                try {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException ex) {
+                tmp.delete();
+                throw ex;
+            }
         } catch (IOException ex) {
             plugin.getLogger().warning("保存 revives.yml 失败：" + ex.getMessage());
         }
@@ -175,12 +195,21 @@ final class ReviveManager implements Listener {
     synchronized void onSync(JsonObject r) {
         if (r == null || !r.has("day") || !r.has("players")) return;
         String d = r.get("day").getAsString();
-        for (Map.Entry<String, JsonElement> e : r.getAsJsonObject("players").entrySet()) {
-            JsonObject pl = e.getValue().getAsJsonObject();
-            if (!pl.has("today_tomatoes")) continue;
-            try {
-                applyTomatoes(UUID.fromString(e.getKey()), d, pl.get("today_tomatoes").getAsInt(), null);
-            } catch (IllegalArgumentException ignored) {}
+        saveDeferred = true;
+        try {
+            for (Map.Entry<String, JsonElement> e : r.getAsJsonObject("players").entrySet()) {
+                JsonObject pl = e.getValue().getAsJsonObject();
+                if (!pl.has("today_tomatoes")) continue;
+                try {
+                    applyTomatoes(UUID.fromString(e.getKey()), d, pl.get("today_tomatoes").getAsInt(), null);
+                } catch (IllegalArgumentException ignored) {}
+            }
+        } finally {
+            saveDeferred = false;
+            if (savePending) {
+                savePending = false;
+                save();
+            }
         }
     }
 

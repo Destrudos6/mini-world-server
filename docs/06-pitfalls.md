@@ -123,6 +123,10 @@
 69. **被动生物不会自己近战，`setTarget` 加定时远程扣血是错的**
    猪、牛、羊、村民的原版 AI 没有 `MeleeAttackGoal`/`HurtByTargetGoal`，被打只会触发 `PanicGoal` 逃跑，`Mob#setTarget` 对它们不产生追击和攻击；旧版 `WorldEvents.tickRage` 每 1.5 秒直接 `p.damage(3)` 只隔 `anger-radius`（20 格）和视线，造成 5–6 格隔空掉血、同时动物只乱跑。现在给被打的非敌对生物挂 Paper 自定义 Goal（`Bukkit.getMobGoals().addGoal(mob, 0, new RetaliateGoal(mob))`，Key `miniworld:war_retaliate`，`MOVE+LOOK`）：优先级 0 能抢过优先级 1 的 `PanicGoal`，用 `Pathfinder#moveTo` 追人并持续 `lookAt`/保持 target；只在 `inMeleeReach` 为真时出手——用 `BoundingBox#expand(Math.sqrt(2.04) - 0.6, 0, ...)` 和玩家碰撞箱相交再加视线，对齐原版 `Mob#isWithinMeleeAttackRange`（空手约 1.6 格中心距离），`warStrike` 同一 tick 做转向、`swingMainHand`、前扑速度、环境叫声和 `MOB_ATTACK` 伤害（伤害值按难度反算成配置值）。`anger-radius` 只用来判断放弃追击。记仇到期/战争结束/死亡时 `removeRage`/`clearRage` 移除 Goal、停寻路、清 target 和速度 II，动物恢复原版 AI。敌对怪（`Enemy`）不挂 Goal、不加加速，照旧只 `setTarget`；`removeRage` 只清理非 `Enemy` 生物的 Goal/寻路/目标，记仇到期或战争结束对敌对怪只删记仇表，不清 target、不停寻路，原版追击不中断。`PaperCustomGoal` 每 2 tick 执行一次 tick（0.1 秒），贴身后的第一击最迟约 0.1 秒内判定。测试里 `NoAI` 动物只当「5–6 格打它不掉血」的对照；真实追击/出手用有 AI 的猪、牛、羊、村民验证，僵尸验证记仇到期/战争结束后目标仍在、继续追近玩家；`uitest mobinfo` 查看 Goal/target/速度/寻路状态。村民是 Brain AI，实测同样能追能打。
 
+## 抓宠球（2026-12-20）
+
+70. **抓宠球抓低矮动物会一抓就放出来**：真实客户端右键点到动物时先发 `use_entity`；本地预测不是 `Success` 时，同一次点击还会紧接着补发一个 `use_item` 兜底包。动物很矮时玩家必须瞄得很低，服务端处理这个 `use_item` 会沿视线打到地面并触发 `PlayerInteractEvent(RIGHT_CLICK_BLOCK)`；`MoonPowers.onUseEntity` 刚把动物收进球，`onUse` 的 `pet_ball` 分支马上把它放出来（原来的 `lastUse` 去重只在 `onUse` 内记录，管不到 `onUseEntity`）。修法：`onUseEntity` 看到主手是抓宠球时记 `ballGuard` 截止时间（150ms，真实客户端右键间隔 4 tick = 200ms），`onUse` 的 `pet_ball` 分支在这段时间内忽略这次假右键地面；只对抓宠球生效，搬运手套、引雷锤等本来就靠这个兜底包触发的道具不受影响。测试机器人只发 `use_entity` 不会复现，15 号剧本里直接按真实客户端补发 `use_item`。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。

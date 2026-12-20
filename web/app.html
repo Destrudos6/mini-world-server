@@ -13,7 +13,7 @@
 body{background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer}
-.wrap{max-width:680px;margin:0 auto;padding:24px 20px 80px}
+.wrap{max-width:680px;margin:0 auto;padding:24px 20px calc(80px + env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;justify-content:space-between;margin-bottom:40px}
 .logo{font-weight:600;font-size:18px}
 .who{display:flex;gap:14px;align-items:center;color:var(--dim);font-size:14px}
@@ -50,20 +50,21 @@ body.zidle .zctl,body.zidle .zhint{opacity:0}body.zidle .zen{cursor:none}
 .track{height:3px;background:var(--line);border-radius:3px;overflow:hidden;max-width:300px;margin:18px auto 0}
 .track i{display:block;height:100%;background:var(--fg);transition:width 1s linear}
 /* 概况 */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:18px 0}
-.stats div{text-align:center}
-.stats b{display:block;font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
-.stats span{color:var(--dim);font-size:12px}
 .level{padding:20px 0;border-bottom:1px solid var(--line)}
+.level.foot{border-bottom:0;border-top:1px solid var(--line);padding:22px 0 0}
 .level .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .level .nm{font-size:16px;font-weight:600}
 .level .track{max-width:none;margin:10px 0 8px}
-.tickets{display:flex;gap:20px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.tickets{display:flex;gap:20px;flex-wrap:wrap;margin:0 0 14px;font-size:14px}
 .tickets span{display:flex;align-items:center;gap:8px}
 /* 标签页 */
-.tabs{display:flex;gap:22px;margin:30px 0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs{display:flex;gap:22px;margin:0 0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{padding:8px 0;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .tabs button.on{color:var(--fg);border-color:var(--fg)}
+/* 底部切换：专注 / 游戏 */
+.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,680px);display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.nav button{flex:1;padding:13px 0 12px;font-size:14px;color:var(--dim)}
+.nav button.on{color:var(--fg);font-weight:600}
 .cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .cats button{padding:4px 12px;border-radius:99px;font-size:13px;color:var(--dim);border:1px solid var(--line)}
 .cats button.on{color:var(--fg);border-color:var(--fg)}
@@ -98,7 +99,7 @@ body.zidle .zctl,body.zidle .zhint{opacity:0}body.zidle .zen{cursor:none}
 .auth{display:flex;flex-direction:column;gap:10px;max-width:300px;margin:0 auto}.auth .inp{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}.auth .note{margin:4px 0 0;font-size:13px;line-height:1.6}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:6px 14px;border-radius:8px;font-size:16px}
 /* 弹层 */
-.toast{position:fixed;left:50%;bottom:30px;transform:translate(-50%,10px);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw;z-index:9}
+.toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translate(-50%,10px);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;max-width:90vw;z-index:9}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .modal{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;padding:20px;z-index:8}
 .modal.on{display:flex}
@@ -107,7 +108,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);pa
 .qty{display:flex;align-items:center;justify-content:center;gap:16px;margin:16px 0}
 .qty button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);font-size:18px}
 .qty b{min-width:44px;font-size:18px;font-weight:500}
-@media (max-width:520px){.clock{font-size:68px}.stats b{font-size:18px}header{margin-bottom:28px}.who .hide{display:none}}
+@media (max-width:520px){.clock{font-size:68px}header{margin-bottom:28px}.who .hide{display:none}}
 </style>
 </head>
 <body>
@@ -120,7 +121,7 @@ code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);pa
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let CFG = null, ME = null, BOARD = null, cat = null, page = "shop", preset = 25, tick = null;
+let CFG = null, ME = null, BOARD = null, cat = null, page = "shop", preset = 25, tick = null, view = location.hash === "#game" ? "game" : "focus";
 
 async function api(path, body) {
   try {
@@ -154,6 +155,7 @@ async function auth(e) {
   }
   const r = await api("/api/login", { name, password });
   if (r.error) return toast(r.error), false;
+  view = "focus"; if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   load();
   return false;
 }
@@ -297,9 +299,9 @@ function render() {
     keepAwake(); zenWake(); startTick(); nextQuote(); clearInterval(quoteT); quoteT = setInterval(nextQuote, 300000);
     return;
   }
-  $("#app").innerHTML = timer() + overview() + tabs();
+  $("#app").innerHTML = (view === "game" ? tabs() : timer() + focusFoot()) + nav();
   startTick();
-  renderPage();
+  if (view === "game") renderPage();
 }
 
 function timer() {
@@ -314,24 +316,17 @@ function timer() {
   </div>`;
 }
 
-function overview() {
+function focusFoot() {
   const r = ME.rank, n = ME.next;
   const pct = n ? Math.min(100, ((ME.hours - r.hours) / (n.hours - r.hours)) * 100) : 100;
-  return `<div class="stats">
-    <div><b>${ME.hours.toFixed(1)}</b><span>累计小时</span></div>
-    <div><b>${ME.coins}</b><span>金币</span></div>
-    <div><b>${ME.streak}</b><span>连续天数</span></div>
-    <div><b>${ME.discount < 1 ? +(ME.discount * 10).toFixed(1) + "折" : "—"}</b><span>商店折扣</span></div>
-  </div>
-  <div class="level">
+  return `<div class="level foot">
     <div class="top"><span class="nm">Lv.${ME.level} ${esc(r.name)}</span><span class="note">${n ? `还差 ${(n.hours - ME.hours).toFixed(1)} 小时升级` : "已满级"}</span></div>
     <div class="track"><i style="width:${pct}%"></i></div>
-    ${n ? `<div class="note">下一级 ${esc(n.name)}：${esc(n.reward)}</div>` : ""}
-    ${ME.fly_claim || ME.fly_global ? `<div class="tickets">
-      ${ME.fly_claim ? `<span>领地飞行券 ×${ME.fly_claim} <button class="btn sm line" onclick="fly('claim')">用一张</button></span>` : ""}
-      ${ME.fly_global ? `<span>全图飞行券 ×${ME.fly_global} <button class="btn sm line" onclick="fly('global')">用一张</button></span>` : ""}
-    </div>` : ""}
+    <div class="note">累计 ${ME.hours.toFixed(1)} 小时 · 连续 ${ME.streak} 天</div>
   </div>`;
+}
+function nav() {
+  return `<nav class="nav"><button class="${view === "focus" ? "on" : ""}" onclick="setView('focus')">专注</button><button class="${view === "game" ? "on" : ""}" onclick="setView('game')">游戏</button></nav>`;
 }
 
 function tabs() {
@@ -340,18 +335,24 @@ function tabs() {
   return `<div class="tabs">${t.map(([k, v]) => `<button class="${k === page ? "on" : ""}" onclick="go('${k}')">${v}</button>`).join("")}</div><div id="page"></div>`;
 }
 function go(k) { page = k; document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.getAttribute("onclick") === `go('${k}')`)); renderPage(); }
+function setView(v) { if (v !== view) location.hash = v === "game" ? "#game" : "#focus"; }
+window.addEventListener("hashchange", () => { const v = location.hash === "#game" ? "game" : "focus"; if (v !== view) { view = v; closeModal(); if (ME) render(); } });
 
 async function renderPage() {
-  const el = $("#page");
+  const el = $("#page"); if (!el) return;
   if (page === "guide") { el.innerHTML = guide(); return; }
   if (page === "shop") {
     const cats = [...new Set(CFG.shop.map((s) => s.cat))];
     const q = shopQ.trim().toLowerCase();
     const list = q ? CFG.shop.filter((s) => s.name.toLowerCase().includes(q) || s.key.includes(q.replace(/ /g, "_"))) : CFG.shop.filter((s) => s.cat === cat);
-    el.innerHTML = `<input class="inp search" id="shopq" placeholder="搜索商品，比如 钻石、附魔书、锋利" value="${esc(shopQ)}" oninput="shopQ=this.value;renderShopList()">
+    const tks = ME.fly_claim || ME.fly_global ? `<div class="tickets">
+      ${ME.fly_claim ? `<span>领地飞行券 ×${ME.fly_claim} <button class="btn sm line" onclick="fly('claim')">用一张</button></span>` : ""}
+      ${ME.fly_global ? `<span>全图飞行券 ×${ME.fly_global} <button class="btn sm line" onclick="fly('global')">用一张</button></span>` : ""}
+    </div>` : "";
+    el.innerHTML = `${tks}<input class="inp search" id="shopq" placeholder="搜索商品，比如 钻石、附魔书、锋利" value="${esc(shopQ)}" oninput="shopQ=this.value;renderShopList()">
       <div class="cats" ${q ? 'style="display:none"' : ""}>${cats.map((c) => `<button class="${c === cat ? "on" : ""}" onclick="setCat('${esc(c)}')">${esc(c)}</button>`).join("")}</div>
       <div id="shoplist"></div>
-      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次，买完几秒内送到游戏背包；不在线就等你下次进服自动送到，背包满了会先存着，空出位置后补发</p>`;
+      <p class="note" style="margin-top:14px">今天已下单 ${ME.today.orders}/${ME.limit} 次${ME.discount < 1 ? ` · 商店折扣 ${+(ME.discount * 10).toFixed(1)} 折` : ""}，买完几秒内送到游戏背包；不在线就等你下次进服自动送到，背包满了会先存着，空出位置后补发</p>`;
     renderShopList();
     return;
   }
@@ -380,10 +381,11 @@ async function renderPage() {
 
 let ADM = [], admWho = null;
 function drawAdmin() {
+  const el = $("#page"); if (!el) return;
   const t = ADM.find((p) => p.name === admWho);
   const line = (label, act, val, extra = "") => `<div class="arow"><span class="al">${label}</span><input id="v_${act}" type="number" value="${val}">
     <button class="btn sm" onclick="adm('${act}','set')">设为</button>${extra}</div>`;
-  $("#page").innerHTML = !t ? `<div class="empty">还没有玩家</div>` : `
+  el.innerHTML = !t ? `<div class="empty">还没有玩家</div>` : `
     <div class="adm"><select id="a_who" onchange="admWho=this.value;drawAdmin()">${ADM.map((p) => `<option ${p.name === admWho ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>
     <p class="note" style="margin-bottom:10px">${esc(t.name)}：Lv.${t.level} · ${t.hours} 小时 · ${t.coins} 金币 · 飞行券 ${t.fly_claim}/${t.fly_global}</p>
     ${line("等级", "level", t.level, `<label class="ck"><input type="checkbox" id="rw"> 往上调时发升级奖励</label>`)}
@@ -515,9 +517,9 @@ function buyDlg(key) {
   draw();
 }
 async function fly(kind) { const r = await api("/api/fly", { kind }); if (r.error) return toast(r.error); toast(kind === "global" ? "全图飞行 1 小时，游戏里输入 /fly" : "领地飞行 1 小时，在自己领地里双击空格起飞"); await load(); }
-async function logout() { await api("/api/logout", {}); ME = null; render(); }
+async function logout() { await api("/api/logout", {}); ME = null; view = "focus"; page = "shop"; shopQ = ""; if (location.hash) history.replaceState(null, "", location.pathname + location.search); render(); }
 load();
-setInterval(async () => { if (ME && !ME.running && page === "board") { BOARD = await api("/api/board"); renderPage(); } }, 60000);
+setInterval(async () => { if (ME && !ME.running && view === "game" && page === "board") { BOARD = await api("/api/board"); renderPage(); } }, 60000);
 </script>
 </body>
 </html>

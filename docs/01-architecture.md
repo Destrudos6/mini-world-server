@@ -85,7 +85,7 @@
 
 ## 5. Cloudflare Worker「mc-jianghu」（https://mc.zefx.site）
 
-- 代码：`web/worker.js`（Worker + Durable Object 类 `Hub`，SQLite 存储），前端单页 `web/app.html`。
+- 代码：`web/worker.js`（Worker + Durable Object 类 `Hub`，SQLite 存储），前端单页 `web/app.html`（登录后底部切换「专注」「游戏」两页，专注页只放番茄钟和等级进度，游戏页放商店等分类）。
 - 构建：`scripts/build_worker.py` 把 `ranks.json`、`shop.txt`（解析成数组）、`admins.txt`（小写名单）、物品中文名、`app.html` 塞进 `worker.js` 的 `/*__DATA__*/` 和 `/*__HTML__*/` 占位，输出 `build-out/worker.js`。
 - 部署：`scripts/deploy_worker.py` 直接调 Cloudflare API `PUT /accounts/<id>/workers/scripts/mc-jianghu`（不用 wrangler），绑定 Durable Object `HUB` → 类 `Hub`。首次创建时要 `CF_NEW=1`（带 migrations）。
 - 自定义域名 `mc.zefx.site` 已绑定；workers.dev 地址也能用（未核实具体子域名）。

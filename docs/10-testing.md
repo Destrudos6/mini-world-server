@@ -156,6 +156,8 @@ export default {
 | `tests/scenarios/12-client-screens.mjs`、`tests/harness/client.mjs` | 截图剧本和真客户端启动器本身 |
 | `.github/workflows/test.yml` | 本工作流（改了要确认 full 那条路也还能走通） |
 
+> 注（2026-12-20）：合并 #6 时当前令牌没有 workflow 权限，`FULL_PATHS` 里还留着已删除的 MCGUI/字体/WebGui 路径，也还没加入 `DialogMenus.java`；有权限后按上表更新（多余路径无害，少 `DialogMenus.java` 时改它不会自动跑 full）。
+
 **不算**外观（只跑 quick）：箱子菜单 `MenuGui.java`、对话框 `ShopDialogs.java`、暂停菜单数据包 `server/world/datapacks/zhuanzhu-menu/**`（截图剧本拍不到，机器人剧本 03/06 等已覆盖箱子菜单逻辑）、网页 `web/**`（11 号剧本在 quick 里就有网页截图）、其他玩法 Java、配置。插件升级（`plugins.lock`）由机器人提交，不触发本工作流，靠每天的 full 兜底。
 
 - **失败就是红**：full 的任何剧本失败（含截图像素检查不过）→ job 失败 → PR 检查显示红叉、main 上那次提交显示红叉。截图「长得对不对」像素规则判断不了，仍要人/Agent 看图。

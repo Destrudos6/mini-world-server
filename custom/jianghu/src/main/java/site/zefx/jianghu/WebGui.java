@@ -242,6 +242,7 @@ final class WebGui implements Listener {
     boolean open(Player p, String name) {
         if (!usable(p)) return false;
         UUID id = p.getUniqueId();
+        if (name.equals("spirit") && plugin.spirits != null) plugin.spirits.maybeStarter(p);
         Map<String, String> pages = written.get(id);
         // 第一次打开、离线期间数据变过、或者刚开管理模式（管理页还没生成）：整套页面写一遍；
         // 否则只重画要打开的那一页，别的页面靠同步和链接导航继续用磁盘上的版本
@@ -441,6 +442,18 @@ final class WebGui implements Listener {
                 close(p);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.dialogs().openTitle(p), 2L);
             }
+            case "spirit" -> {
+                if (plugin.spirits == null || a.length < 2) return;
+                SpiritManager.Result r = null;
+                switch (a[1]) {
+                    case "bind" -> r = plugin.spirits.bindFromHand(p);
+                    case "summon" -> r = a.length > 2 ? plugin.spirits.summon(p, a[2]) : new SpiritManager.Result("没有指定精灵", false);
+                    case "recall" -> r = plugin.spirits.recall(p);
+                    case "skill" -> r = plugin.spirits.useSkill(p);
+                }
+                if (r != null) say(p, r.text(), r.ok());
+                refreshCurrent(p);
+            }
             case "adminmode" -> { // 管理员自己开/关管理模式（开启前已经点过两次确认）
                 if (!AdminMode.listed(p.getName())) return;
                 close(p);
@@ -628,7 +641,7 @@ final class WebGui implements Listener {
         s.append("</div><div class=\"coins\">").append(c == null ? "?" : c.get("coins").getAsInt()).append("<small>金币</small></div></div>");
         s.append("<div class=\"nav\">");
         List<String[]> tabs = new ArrayList<>(List.of(new String[]{"menu", "菜单"}, new String[]{"shop", "商店"}, new String[]{"levels-" + levelPage(p), "等级"},
-                new String[]{"claims", "领地"}, new String[]{"homes", "家"}, new String[]{"players", "玩家"}));
+                new String[]{"claims", "领地"}, new String[]{"homes", "家"}, new String[]{"spirit", "精灵"}, new String[]{"players", "玩家"}));
         if (AdminMode.active(p)) tabs.add(new String[]{"admin", "管理"});
         for (int i = 0; i < tabs.size(); i++) {
             String[] t = tabs.get(i);
@@ -1153,7 +1166,42 @@ final class WebGui implements Listener {
         return s.append("</div>").append(END).toString();
     }
 
-    private static final List<String> PAGE_NAMES = List.of("menu", "shop", "players", "claims", "homes", "twilight",
+    private String spirit(Player p) {
+        StringBuilder s = new StringBuilder(head("精灵")).append(top(p, "spirit")).append("<div class=\"body\">");
+        int tier = plugin.spirits.tier(p);
+        double hrs = plugin.spirits.hours(p);
+        List<SpiritManager.Species> bound = plugin.spirits.bound(p);
+        String active = plugin.spirits.activeId(p);
+        SpiritManager.Species hand = plugin.spirits.handBallSpecies(p);
+        s.append("<h3>精灵共鸣 · 当前 ").append(tier).append(" 阶 · 累计 ").append(String.format("%.1f", hrs)).append(" 小时</h3>");
+        s.append("<div class=\"note\">每只精灵自带基础属性、天生被动和专属主动技能；累计专注时长决定所有精灵共享的技能阶位：初始 1 阶，10 小时 2 阶，55 小时 3 阶。</div>");
+        s.append("<h3>结契</h3><div class=\"grid\">");
+        if (hand != null) s.append(btn("结契手上的" + hand.name, "收进球里的动物登记为精灵", "spirit:bind", "hi"));
+        else s.append("<div class=\"tile off\"><b>抓宠球结契</b><small>手里拿着装着动物的抓宠球</small></div>");
+        s.append("<div class=\"tile off\"><b>可结契生物</b><small>猫 · 狼 · 鹦鹉 · 美西螈 · 狐狸 · 兔子</small></div>");
+        s.append("</div><h3>已结契 ").append(bound.size()).append("/6</h3><div class=\"rows\">");
+        if (bound.isEmpty()) s.append("<div class=\"note\">还没有精灵。用抓宠球收服一只动物，再拿着球回到这里点「结契」。</div>");
+        for (SpiritManager.Species sp : SpiritManager.Species.values()) {
+            boolean has = bound.contains(sp), on = sp.id.equals(active);
+            String info = "基础：" + sp.baseStats + " · 被动「" + sp.passiveName + "」" + sp.passiveDesc
+                    + " · 主动「" + sp.skillName + "」" + sp.skillDesc(tier) + " / 冷却 " + sp.skillCooldown(tier);
+            if (!has) {
+                s.append("<div class=\"row\"><span class=\"lv\">").append(esc(sp.name.substring(0, 1))).append("</span><b>")
+                        .append(esc(sp.name)).append(" · 未结契</b><small>").append(esc(info)).append("</small></div>");
+                continue;
+            }
+            s.append("<div class=\"row").append(on ? " cur" : "").append("\"><span class=\"lv\">")
+                    .append(esc(sp.name.substring(0, 1))).append("</span><b>").append(esc(sp.name)).append(on ? " · 已召唤" : "")
+                    .append("</b><small>").append(esc(info)).append("</small>");
+            if (on) s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"spirit:skill\">技能</span>")
+                    .append("<span class=\"buy\" data-event=\"jh\" data-do=\"spirit:recall\">召回</span>");
+            else s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"spirit:summon:").append(sp.id).append("\">召唤</span>");
+            s.append("</div>");
+        }
+        return s.append("</div>").append(END).toString();
+    }
+
+    private static final List<String> PAGE_NAMES = List.of("menu", "shop", "players", "claims", "homes", "spirit", "twilight",
             "admin", "admin-players", "admin-world", "admin-moon", "admin-twilight", "admin-system", "player",
             "moonitems-1", "moonitems-2", "moonitems-3", "moonitems-4");
 
@@ -1172,6 +1220,7 @@ final class WebGui implements Listener {
             case "players": return players(p);
             case "claims": return claims(p);
             case "homes": return homes(p);
+            case "spirit": return plugin.spirits == null ? null : spirit(p);
             case "twilight": return plugin.twilight == null ? null : twilightPage(p);
             default: break;
         }
@@ -1197,6 +1246,7 @@ final class WebGui implements Listener {
         if (plugin.shop.isEmpty()) plugin.loadConfig();
         List<String> cats = new ArrayList<>(plugin.categories());
         List<String> names = new ArrayList<>(List.of("menu", "shop", "players", "claims", "homes"));
+        if (plugin.spirits != null) names.add("spirit");
         for (int i = 0; i < Math.max(1, (plugin.ranks.size() - 1 + LV_PER - 1) / LV_PER); i++) names.add("levels-" + i);
         if (plugin.twilight != null) names.add("twilight");
         boolean admin = AdminMode.active(p);

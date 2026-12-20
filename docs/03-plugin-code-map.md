@@ -2,7 +2,7 @@
 
 - 路径：`custom/jianghu/`，Gradle Kotlin DSL，`compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")`，Java 25（`options.release = 25`），产物固定叫 `jianghu.jar`。
 - `plugin.yml`：`name: MiniWorld`（数据目录 `plugins/MiniWorld`，旧目录 `plugins/JiangHu` 由 `deploy.sh` 自动迁移；jar 仍叫 `jianghu.jar`，权限节点仍是 `jianghu.*`）、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]`。
-- 命令：`/web`、`/menu`（别名 `菜单`、`cd`）、`/jh`、`/shop`（别名 `商店`）。
+- 命令：`/web`、`/menu`（别名 `菜单`、`cd`）、`/jh`、`/shop`（别名 `商店`）、`/spirit`（别名 `精灵`，精灵图鉴/结契/召唤/技能）。
 - 权限：`jianghu.use`（默认所有人）、`jianghu.admin`（默认 OP）、`jianghu.tpcd.75`、`jianghu.tpcd.50`、`jianghu.trail.basic`、`jianghu.trail.advanced`、`jianghu.fly.claim`、`jianghu.title`（都默认 false，由等级分组给）。
 - 资源：`config.yml`、`fonts/NotoSansSC-400.ttf`、`NotoSansSC-700.ttf`（MCGUI 中文字体）、`gui/jh.css`（MCGUI 页面样式）、`pack/`（道具外观，`files.txt` 是清单，`credits.txt` 是署名）。
 - **对其他插件一律用反射**（GriefPrevention、Essentials、MCGUI、BetterModel），不加编译依赖；对方没装或接口变了就降级（打一行警告，不报错退出）。改这些地方时保持这个风格。
@@ -17,6 +17,7 @@
 | `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
 | `MoonItems` | 道具表 `DEFS`、生成道具、外观标记、掉落、印记兑换、领地/伤害预检工具、冷却工具、`/jh give` | `create`、`look`、`refreshLook(s)`、`id`、`is`、`give`、`consume`、`takeOne`、`cooldown`/`ready`、`canBreak`/`canPlace`/`mayHurt`/`hurt`、`inAnyClaim`、`randomFrom(pool)`、`onKill`、`redeemMarks`、`grant` |
 | `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`shutdown` |
+| `SpiritManager` | 精灵系统：6 种精灵（猫/狼/鹦鹉/美西螈/狐狸/兔子）、抓宠球结契、`spirits.yml` 持久化、实体跟随、专注 10/55 小时解锁三阶技能、被动事件与主动技能、`/spirit` 命令 | `Species`、`bindFromHand`、`handBallSpecies`、`maybeStarter`、`summon`、`recall`、`useSkill`、`tier`/`hours`、`tick`、`onSync`、`quit`/`shutdown`、`command`、`tab`、`onJoin`/`onQuit`/`onRespawn`/`onChangedWorld`、`onTarget`/`onSpiritDamage`/`onSpiritAssist`/`onSpiritDeath` |
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
@@ -51,6 +52,7 @@
 | TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent` |
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
 | WebGui | 反射注册 MCGUI `ai.resourcepack.ui.event.PageClickEvent`（只处理页面路径以 `jh/` 开头的） |
+| SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
 | AdminMode | `PlayerJoinEvent`(LOWEST)、`PlayerQuitEvent`(MONITOR) |
 | WhitelistFix | `ServerCommandEvent`、`PlayerCommandPreprocessEvent`(MONITOR) |
@@ -88,6 +90,8 @@
 | `claim_synced` | 玩家 | INTEGER | 已补发的升级领地格（删档重装后补发用） |
 
 **外观标记不是 PDC**：是物品组件 `minecraft:custom_model_data` 的 `strings` 列表，值为 `["jianghu:<道具id>"]`（`MoonItems.look`）。资源包按它选择模型。
+
+**新功能命名**：从精灵系统开始，新增 PDC 键一律用插件命名空间 `miniworld:`（`new NamespacedKey(plugin, ...)`，插件显示名 MiniWorld），例如 `miniworld:spirit_owner`（精灵实体上的主人 UUID）、`miniworld:spirit_type`（精灵种类 id）、`miniworld:spirit_speed`（猫被动属性修饰器）。上表的 `jianghu:*` 旧键只保留兼容，不再新增。
 
 ## 4. config.yml 全部配置项
 
@@ -150,6 +154,10 @@
 | `twilight.lich-staff-cooldown` / `lich-staff-damage` | 2 / 7 | 巫妖法杖 |
 | `twilight.bosses.<naga\|lich\|hydra>.health/attack/scale` | 300,8,5 / 400,7,2.5 / 600,12,1.6 | 首领（血 ≤1024、体型 ≤16） |
 | `resource-pack.enabled` / `required` / `prompt` | true / false / 「菜单界面、暮色世界和特殊道具的外观，需要下载」 | 资源包 |
+| `spirit.enabled` | true | 精灵功能开关 |
+| `spirit.tier2-hours` / `tier3-hours` | 10 / 55 | 累计专注满多少小时解锁精灵 2/3 阶技能 |
+| `spirit.starter-ball` | true | 首次打开精灵界面且无精灵/抓宠球时赠送空抓宠球 |
+| `spirit.cat-speed-percent` / `wolf-assist-percent` / `fox-fall-reduce-percent` / `parrot-warn-radius` | 5 / 10 / 25 / 12 | 猫移动速度加成、狼助战伤害加成、狐狸摔落减伤、鹦鹉警戒半径 |
 
 ## 5. 菜单动作（WebGui `data-do`）
 
@@ -164,6 +172,7 @@
 | `fly:claim\|global`、`title`、`mail`、`web`、`adminmode` | 专注栏 |
 | `pick:<玩家>`、`adm:<玩家>:<动作>:<数量>:<set\|add>[:1]`、`admdata`、`moongive:<id>`、`twboss:<id>`、`moonwither:<1-3>` | 管理 |
 | `tpa:<玩家>`、`tpahere:<玩家>`、`msg:<玩家>`、`abandon:one\|all` | 玩家/领地页 |
+| `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall` | 精灵页：结契/召唤/释放主动技能/召回 |
 
 新增需要确认的动作：在 `WebGui.sensitive()` 里返回提示文字。
 

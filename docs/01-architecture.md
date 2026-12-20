@@ -145,6 +145,7 @@
 | `plugins/MiniWorld/pack.zip` | 合成好的资源包 | 自动生成 |
 | `plugins/MiniWorld/twilight-portals.yml` | 暮色之门两头坐标 | 删世界时一起删 |
 | `plugins/MiniWorld/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
+| `plugins/MiniWorld/spirits.yml` | 精灵结契/召唤记录（每种精灵的抓宠球实体数据、名字、当前召唤） | 删了就清空所有精灵 |
 | `plugins/MCGUI/pages/jh/u-<UUID前8位>/*.html` | 每个玩家的菜单页面，插件随数据重写 | 开服时清掉旧的 |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |

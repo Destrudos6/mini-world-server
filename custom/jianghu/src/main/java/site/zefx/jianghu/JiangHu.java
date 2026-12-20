@@ -88,6 +88,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     TwilightBoss twilightBoss;
     LookPack lookPack;
     TwilightModels twilightModels;
+    SpiritManager spirits;
 
     WebGui webGui() {
         return webGui;
@@ -97,6 +98,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     void openMenu(Player p, String page) {
         if (webGui != null && webGui.open(p, page)) return;
         if (page.startsWith("shop")) shopGui.open(p, null, 0);
+        else if (page.startsWith("spirit")) menuGui.openSpirits(p);
         else menuGui.open(p);
     }
 
@@ -129,6 +131,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         gameplay = new Gameplay(this);
         levelBonus = new LevelBonus(this);
         moonItems = new MoonItems(this);
+        spirits = new SpiritManager(this);
         moonPowers = new MoonPowers(this, moonItems);
         moonWither = new MoonWither(this, moonItems);
         twilightBoss = new TwilightBoss(this, moonItems);
@@ -146,6 +149,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(gameplay, this);
         Bukkit.getPluginManager().registerEvents(levelBonus, this);
         Bukkit.getPluginManager().registerEvents(moonItems, this);
+        Bukkit.getPluginManager().registerEvents(spirits, this);
         Bukkit.getPluginManager().registerEvents(moonPowers, this);
         Bukkit.getPluginManager().registerEvents(moonWither, this);
         Bukkit.getPluginManager().registerEvents(twilight, this);
@@ -170,11 +174,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::tickBars, 20L, 20L);
         Bukkit.getScheduler().runTaskTimer(this, this::flyGuard, 40L, 10L);
         Bukkit.getScheduler().runTaskTimer(this, this::trails, 20L, 5L);
+        Bukkit.getScheduler().runTaskTimer(this, () -> { if (spirits != null) spirits.tick(); }, 40L, 10L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::loadConfig, 20L, 20L * 60 * 30);
     }
 
     @Override
     public void onDisable() {
+        if (spirits != null) spirits.shutdown();
         if (moonPowers != null) moonPowers.shutdown();
         if (twilightBoss != null) twilightBoss.shutdown();
         bars.forEach((u, b) -> {
@@ -286,6 +292,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
         if (webGui != null) webGui.onSync(changed);
         if (levelBonus != null) levelBonus.refreshAll();
+        if (spirits != null) spirits.onSync();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();
@@ -904,6 +911,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 openMenu(p, "menu");
                 return true;
             }
+            case "spirit" -> {
+                spirits.command(p, args);
+                return true;
+            }
             default -> {
                 return jh(p, args);
             }
@@ -1018,6 +1029,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/jh trail &7开关粒子尾迹（需等级）");
                 msg(p, "&e/jh title 文字 &7设置自定义称号（需等级）");
                 msg(p, "&e/jh 暮色 &7暮色世界怎么去（建门方法，菜单「常用 → 暮色世界」里也有）");
+                msg(p, "&e/spirit &7打开精灵界面，或用 /spirit bind 结契抓宠球里的动物");
                 if (AdminMode.listed(p.getName()))
                     msg(p, "&e/jh adminmode &7开关管理模式（开了才是 OP、有管理栏；菜单里也有按钮）");
             }
@@ -1081,6 +1093,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (command.getName().equals("spirit")) return spirits == null ? List.of() : spirits.tab(args);
         if (!command.getName().equals("jh")) return List.of();
         if (args.length == 1 && sender instanceof Player sp && AdminMode.listed(sp.getName())) {
             List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight") : List.of("help", "info", "fly", "trail", "title", "twilight"));

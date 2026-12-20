@@ -34,6 +34,6 @@ export default {
     t.check(found && found.level === 0, "网页上有 TestPlayer，等级 0");
 
     t.step("进服提示：/jh info 能显示网页数据");
-    await p.ask("jh info", /等级：.*初入江湖/, 10000);
+    await p.ask("jh info", /等级：.*初入书途/, 10000);
   },
 };

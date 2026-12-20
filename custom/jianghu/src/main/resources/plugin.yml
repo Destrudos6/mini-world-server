@@ -16,6 +16,9 @@ commands:
   shop:
     description: 打开商店
     aliases: [商店]
+  spirit:
+    description: 精灵图鉴、结契与召唤
+    aliases: [精灵]
 permissions:
   jianghu.use:
     default: true

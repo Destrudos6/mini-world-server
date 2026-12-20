@@ -105,7 +105,7 @@ final class MoonPowers implements Listener {
     private final JiangHu plugin;
     private final MoonItems mi;
     private final Random rnd = new Random();
-    private final NamespacedKey projKey, usesKey, xpKey, gloveItems, gloveBlock, ballData, ballName, soulKey, ghostKey, frostKey, slowKey, saddleSpeed, saddleJump;
+    private final NamespacedKey projKey, usesKey, xpKey, gloveItems, gloveBlock, ballData, ballName, soulKey, ghostKey, frostKey, slowKey, saddleSpeed, saddleJump, spiritOwnerKey;
 
     private final Set<Projectile> homing = new HashSet<>();
     private final Map<UUID, Object[]> frozen = new HashMap<>(); // 实体 → {实体, 位置, 结束 tick}
@@ -146,6 +146,7 @@ final class MoonPowers implements Listener {
         slowKey = mi.key("slow_sword");
         saddleSpeed = mi.key("fast_saddle_speed");
         saddleJump = mi.key("fast_saddle_jump");
+        spiritOwnerKey = new NamespacedKey(plugin, "spirit_owner");
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick1, 1L, 1L);
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick10, 20L, 10L);
     }
@@ -1113,6 +1114,11 @@ final class MoonPowers implements Listener {
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND) return;
+        if (en.getPersistentDataContainer().has(spiritOwnerKey, PersistentDataType.STRING)) {
+            e.setCancelled(true);
+            MoonItems.bar(e.getPlayer(), "这是精灵伙伴，不能收进球里", NamedTextColor.YELLOW);
+            return;
+        }
         Player p = e.getPlayer();
         ItemStack it = p.getInventory().getItemInMainHand();
         String id = id(it);

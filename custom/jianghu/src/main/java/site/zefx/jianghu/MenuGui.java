@@ -214,6 +214,9 @@ final class MenuGui implements Listener {
             set(g, 41, item(Material.DARK_OAK_SAPLING, "暮色世界", NamedTextColor.GOLD, lore.toArray(new String[0])),
                     e -> { p.closeInventory(); plugin.twilight.sendGuide(p); });
         }
+        if (plugin.spirits != null) {
+            set(g, 42, item(Material.CAT_SPAWN_EGG, "精灵", NamedTextColor.AQUA, "结契、召唤和培养精灵伙伴", "点一下打开精灵图鉴"), e -> openSpirits(p));
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());
@@ -227,6 +230,74 @@ final class MenuGui implements Listener {
                     });
         }
         if (AdminMode.active(p)) set(g, 53, item(Material.COMMAND_BLOCK, "管理员", NamedTextColor.GOLD, "管理玩家和服务器"), e -> openAdmin(p));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+
+    // ---------- 精灵（没有资源包时的箱子界面） ----------
+    void openSpirits(Player p) {
+        if (plugin.spirits == null) return;
+        plugin.spirits.maybeStarter(p);
+        Gui g = create("spirits", 6, "精灵");
+        int tier = plugin.spirits.tier(p);
+        double hrs = plugin.spirits.hours(p);
+        List<SpiritManager.Species> bound = plugin.spirits.bound(p);
+        String active = plugin.spirits.activeId(p);
+        List<String> info = new ArrayList<>();
+        info.add(String.format("累计专注 %.1f 小时 · 当前 %d 阶技能", hrs, tier));
+        info.add("专注 10 小时解锁二阶，55 小时解锁三阶");
+        info.add("被动天生生效，主动技能在精灵界面或 /spirit skill 释放");
+        set(g, 4, item(Material.NETHER_STAR, "精灵 · " + bound.size() + "/6", NamedTextColor.AQUA, info.toArray(new String[0])), null);
+
+        int slot = 10;
+        for (SpiritManager.Species sp : SpiritManager.Species.values()) {
+            boolean has = bound.contains(sp);
+            boolean on = sp.id.equals(active);
+            if (has) {
+                List<String> lore = new ArrayList<>();
+                lore.add("基础：" + sp.baseStats);
+                lore.add("被动「" + sp.passiveName + "」：" + sp.passiveDesc);
+                lore.add("主动「" + sp.skillName + "」：" + sp.skillDesc(tier));
+                lore.add("	冷却 " + sp.skillCooldown(tier));
+                lore.add(on ? "点一下释放主动技能" : "点一下召唤");
+                set(g, slot, item(sp.egg, sp.name + (on ? " · 已召唤" : ""), sp.color, lore.toArray(new String[0])), e -> {
+                    SpiritManager.Result r = on ? plugin.spirits.useSkill(p) : plugin.spirits.summon(p, sp.id);
+                    JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());
+                    openSpirits(p);
+                });
+            } else {
+                set(g, slot, item(Material.GRAY_DYE, "未结契 · " + sp.name, NamedTextColor.DARK_GRAY,
+                        "基础：" + sp.baseStats, "用抓宠球收服一只" + sp.name, "再点下方「结契」"), null);
+            }
+            slot++;
+        }
+
+        SpiritManager.Species hand = plugin.spirits.handBallSpecies(p);
+        if (hand != null) {
+            set(g, 45, item(hand.egg, "结契手上的" + hand.name, NamedTextColor.GREEN, "把抓宠球里的动物登记为精灵"),
+                    e -> {
+                        SpiritManager.Result r = plugin.spirits.bindFromHand(p);
+                        JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());
+                        openSpirits(p);
+                    });
+        } else {
+            set(g, 45, item(Material.HEART_OF_THE_SEA, "结契抓宠球", NamedTextColor.GRAY, "手里拿着装着动物的抓宠球", "支持猫、狼、鹦鹉、美西螈、狐狸、兔子"), null);
+        }
+        set(g, 47, item(Material.BLAZE_POWDER, "释放精灵技能", NamedTextColor.WHITE,
+                active == null ? "先召唤一只精灵" : "释放当前召唤精灵的主动技能"),
+                active == null ? null : e -> {
+                    SpiritManager.Result r = plugin.spirits.useSkill(p);
+                    JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());
+                    openSpirits(p);
+                });
+        set(g, 49, item(Material.ARROW, "召回精灵", NamedTextColor.WHITE, "把精灵收回，不再跟随"),
+                active == null ? null : e -> {
+                    SpiritManager.Result r = plugin.spirits.recall(p);
+                    JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());
+                    openSpirits(p);
+                });
+        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
         bottomBar(g);
         p.openInventory(g.inv);
     }

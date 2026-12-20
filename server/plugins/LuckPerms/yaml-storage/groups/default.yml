@@ -43,10 +43,10 @@ permissions:
     value: false
 - chestsort.use
 prefixes:
-- '&7[初入江湖] ':
+- '&7[初入书途] ':
     priority: 0
 meta:
 - jianghu-level:
     value: '0'
 - jianghu-realm:
-    value: '初入江湖'
+    value: '初入书途'

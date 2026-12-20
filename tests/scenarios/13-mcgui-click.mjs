@@ -34,7 +34,7 @@ export default {
   timeout: 300000,
   async run(t) {
     const p = await t.bot("TestPlayer");
-    const h = await t.bot("Hachimew");
+    const h = await t.bot("Hachimew", { acceptPack: true }); // 管理页要真的打开 MCGUI 页面才会生成
     await resetPlayer(t, "TestPlayer");
     await resetPlayer(t, "Hachimew");
     await waitWebPlayer(t, "TestPlayer");
@@ -108,8 +108,9 @@ export default {
 
     t.step("月相道具按钮：moongive 给自己一份");
     await click(t, "Hachimew", "moongive:thunder_arrow");
-    await h.waitItem(/arrow/, 15000);
-    t.check(true, "雷击箭进了管理员背包");
+    // MCGUI 页面开着时机器人看到的背包同步可能滞后，直接从服务端查实体背包 NBT
+    const inv = await t.server.cmd("data get entity Hachimew Inventory", /has the following entity data|Found no elements/, 5000).catch((e) => String(e));
+    t.check(/雷击箭|minecraft:arrow/.test(inv), `雷击箭进了管理员背包（${inv.slice(0, 240)}）`);
 
     t.step("暮色首领按钮：twboss 召唤（前方 8 格），招出来就杀掉");
     // 在出生点上方搭一块石头平台，把管理员传上去（避免 spot() 在 spawn 点附近找不到位置）

@@ -54,6 +54,33 @@ export default {
       await p.waitMsg(mo.end, 8000, m);
     }
 
+    t.step("死月怪物拆墙：石头被拆掉、箱子保留，退去后石头复原");
+    await t.server.cmd("minecraft:kill @e[tag=mwt]");
+    await t.server.cmd("minecraft:setblock -305 150 -301 minecraft:stone");
+    await t.server.cmd("minecraft:setblock -305 151 -301 minecraft:chest");
+    await t.server.cmd("minecraft:fill -304 150 -301 -303 151 -301 minecraft:air");
+    await t.server.cmd(`minecraft:summon zombie -303.5 150 -300.5 {NoAI:1b,PersistenceRequired:1b,Tags:["mwt_break"]}`);
+    await t.sleep(300);
+    let dm = p.mark();
+    h.cmd("jh deathmoon");
+    await p.waitMsg(/死月降临/, 8000, dm);
+    let broken = false;
+    for (let i = 0; i < 20 && !broken; i++) {
+      await t.sleep(500);
+      const r = await t.server.cmd("minecraft:execute if block -305 150 -301 minecraft:air", /Test passed|Test failed/, 5000);
+      broken = /passed/.test(r);
+    }
+    t.check(broken, "死月僵尸拆掉了面前的石头");
+    const kept = await t.server.cmd("minecraft:execute if block -305 151 -301 minecraft:chest", /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(kept), "带数据的箱子不会被拆");
+    dm = p.mark();
+    h.cmd("jh deathmoon");
+    await p.waitMsg(/死月退去/, 8000, dm);
+    await t.sleep(500);
+    const restored = await t.server.cmd("minecraft:execute if block -305 150 -301 minecraft:stone", /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(restored), "死月退去后石头复原");
+    await t.server.cmd("minecraft:kill @e[tag=mwt_break]");
+
     t.step("月相凋零：召唤血月凋零");
     let m = h.mark();
     h.cmd("jh moonwither blood");

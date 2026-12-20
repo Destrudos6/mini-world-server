@@ -108,6 +108,8 @@ final class Twilight implements Listener {
     private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastWarn = new HashMap<>();
+    /** 主世界（门 A 端所在世界）；日常走动时先按世界过滤，不用每个方块都查索引 */
+    private final World main;
 
     Twilight(JiangHu plugin, MoonItems mi) {
         this.plugin = plugin;
@@ -116,6 +118,7 @@ final class Twilight implements Listener {
         minionKey = mi.key("tw_minion");
         file = new File(plugin.getDataFolder(), "twilight-portals.yml");
         stateFile = new File(plugin.getDataFolder(), "twilight-state.yml");
+        main = Bukkit.getWorlds().get(0);
     }
 
     // ---------- 全服解锁：有一位玩家达到门槛等级，所有人都能进 ----------
@@ -416,7 +419,7 @@ final class Twilight implements Listener {
 
     /** 这个方块是不是我们的门；是就返回 {id, A/B} */
     private String[] portalAt(Block b) {
-        if (b == null || b.getType() != Material.END_PORTAL) return null;
+        if (b == null || index.isEmpty() || b.getType() != Material.END_PORTAL) return null;
         return index.get(key(b));
     }
 
@@ -431,7 +434,11 @@ final class Twilight implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent e) {
         Location t = e.getTo();
-        if (t.getBlockX() == e.getFrom().getBlockX() && t.getBlockY() == e.getFrom().getBlockY() && t.getBlockZ() == e.getFrom().getBlockZ()) return;
+        Location f = e.getFrom();
+        if (t.getBlockX() == f.getBlockX() && t.getBlockY() == f.getBlockY() && t.getBlockZ() == f.getBlockZ()) return;
+        if (index.isEmpty()) return;
+        World w = t.getWorld();
+        if (w == null || !(w.equals(world) || w.equals(main))) return; // 门只会在主世界和暮色世界
         String[] at = portalAt(t.getBlock());
         if (at != null) enter(e.getPlayer(), at);
     }
@@ -582,6 +589,9 @@ final class Twilight implements Listener {
     /** 4×4（门 + 花圈）都是平整的泥土/草地，且不在领地里 */
     private Location flat(int x0, int z0) {
         int lo = Integer.MAX_VALUE, hi = Integer.MIN_VALUE;
+        Block[] tops = new Block[16];
+        int n = 0;
+        // 先做便宜的地面/高度检查，确定整块 4×4 都合适后再查领地（GP 反射）
         for (int dx = -1; dx <= 2; dx++)
             for (int dz = -1; dz <= 2; dz++) {
                 Block g = world.getHighestBlockAt(x0 + dx, z0 + dz, HeightMap.MOTION_BLOCKING_NO_LEAVES);
@@ -589,8 +599,10 @@ final class Twilight implements Listener {
                 lo = Math.min(lo, g.getY());
                 hi = Math.max(hi, g.getY());
                 if (hi - lo > 1) return null;
-                if (mi.inAnyClaim(g.getLocation())) return null;
+                tops[n++] = g;
             }
+        for (Block g : tops)
+            if (mi.inAnyClaim(g.getLocation())) return null;
         return new Location(world, x0, hi, z0);
     }
 
@@ -626,7 +638,7 @@ final class Twilight implements Listener {
     // 门的保护
     // =====================================================================
     private boolean isPortal(Block b) {
-        return b != null && b.getType() == Material.END_PORTAL && index.containsKey(key(b));
+        return b != null && !index.isEmpty() && b.getType() == Material.END_PORTAL && index.containsKey(key(b));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

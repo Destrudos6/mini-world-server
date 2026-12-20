@@ -191,12 +191,22 @@ class Gameplay implements Listener {
     // ---------- 死月：怪拆墙；天亮时死月怪化成烟消失，拆掉的方块复原 ----------
     private static final java.util.Set<Material> NO_BREAK = java.util.EnumSet.of(Material.BEDROCK, Material.OBSIDIAN, Material.CRYING_OBSIDIAN,
             Material.REINFORCED_DEEPSLATE, Material.BARRIER, Material.END_PORTAL_FRAME, Material.NETHER_PORTAL, Material.END_PORTAL, Material.RESPAWN_ANCHOR);
+    /** 按原条件预计算可拆的材质（非空气、固体或门/玻璃、硬度 0~50 且不在 NO_BREAK） */
+    private static final java.util.Set<Material> BREAKABLE = java.util.EnumSet.noneOf(Material.class);
+
+    static {
+        for (Material m : Material.values()) {
+            if (!m.isBlock()) continue; // 非方块材质不能出现在世界里，getHardness 也会抛异常
+            if (m.isAir() || !m.isSolid() && !m.name().contains("DOOR") && !m.name().contains("GLASS")) continue;
+            if (NO_BREAK.contains(m) || m.getHardness() < 0 || m.getHardness() >= 50) continue;
+            BREAKABLE.add(m);
+        }
+    }
 
     private boolean breakable(Block b) {
-        Material t = b.getType();
-        if (t.isAir() || !t.isSolid() && !t.name().contains("DOOR") && !t.name().contains("GLASS")) return false;
-        if (NO_BREAK.contains(t) || t.getHardness() < 0 || t.getHardness() >= 50) return false;
-        return !(b.getState() instanceof org.bukkit.block.TileState); // 箱子、熔炉、告示牌这类带数据的不拆
+        if (!BREAKABLE.contains(b.getType())) return false;
+        // 只看类型不做快照；箱子、熔炉、告示牌这类带数据的方块不拆
+        return !(b.getState(false) instanceof org.bukkit.block.TileState);
     }
 
     private void deathTick() {

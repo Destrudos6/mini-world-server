@@ -37,6 +37,7 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -51,6 +52,8 @@ final class MoonItems implements Listener {
     record Def(String id, int pool, Material mat, String model, int amount, int stack, String name, String... lore) {}
 
     static final Map<String, Def> DEFS = new LinkedHashMap<>();
+    /** 道具可能用到的材质（从 DEFS 自动生成）；id() 先过滤材质，避免给普通物品克隆 ItemMeta */
+    private static final Set<Material> ITEM_MATS;
 
     private static void def(String id, int pool, Material mat, String model, int amount, int stack, String name, String... lore) {
         DEFS.put(id, new Def(id, pool, mat, model, amount, stack, name, lore));
@@ -125,6 +128,9 @@ final class MoonItems implements Listener {
         def("lich_staff", 6, Material.STICK, "blaze_rod", 1, 1, "巫妖法杖", "右键发火球，只伤怪、不点火（冷却 2 秒）", "巫妖的遗物");
         def("lich_crown", 6, Material.GOLDEN_HELMET, null, 1, 1, "巫妖王冠", "护甲 4、生命 +2 颗心、不会损坏", "巫妖的遗物");
         def("hydra_fang", 6, Material.NETHERITE_SWORD, null, 1, 1, "九头蛇之牙", "攻击 11、火焰附加 II", "九头蛇的遗物");
+        EnumSet<Material> mats = EnumSet.noneOf(Material.class);
+        for (Def d : DEFS.values()) mats.add(d.mat());
+        ITEM_MATS = mats;
     }
 
     static final Set<EntityType> BOSSES = Set.of(EntityType.ELDER_GUARDIAN, EntityType.WARDEN, EntityType.WITHER, EntityType.ENDER_DRAGON);
@@ -140,6 +146,13 @@ final class MoonItems implements Listener {
         this.plugin = plugin;
         itemKey = JiangHu.key("jh_item");
         bloodKey = JiangHu.key("blood");
+        Bukkit.getScheduler().runTaskTimer(plugin, this::sweepCooldowns, 6000L, 6000L);
+    }
+
+    /** 定期清掉过期的冷却记录（冷却语义不变：过期就当没有） */
+    private void sweepCooldowns() {
+        long now = System.currentTimeMillis();
+        cooldowns.values().removeIf(until -> until <= now);
     }
 
     NamespacedKey key(String k) {
@@ -190,9 +203,11 @@ final class MoonItems implements Listener {
 
     /** 以前发的道具没有外观标记：补上（返回是否改了） */
     boolean refreshLook(ItemStack it) {
-        String id = id(it);
-        if (id == null || !DEFS.containsKey(id)) return false;
+        if (it == null || !ITEM_MATS.contains(it.getType()) || !it.hasItemMeta()) return false;
         ItemMeta m = it.getItemMeta();
+        if (m == null) return false;
+        String id = m.getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
+        if (id == null || !DEFS.containsKey(id)) return false;
         if (m.getCustomModelDataComponent().getStrings().equals(List.of("jianghu:" + id))) return false;
         look(id, m);
         it.setItemMeta(m);
@@ -200,7 +215,7 @@ final class MoonItems implements Listener {
     }
 
     void refreshLooks(org.bukkit.inventory.Inventory inv) {
-        if (inv == null) return;
+        if (inv == null || inv.getHolder() instanceof MenuGui.Gui || inv.getHolder() instanceof ShopGui.Holder) return;
         ItemStack[] c = inv.getContents();
         for (int i = 0; i < c.length; i++)
             if (c[i] != null && refreshLook(c[i])) inv.setItem(i, c[i]);
@@ -225,7 +240,7 @@ final class MoonItems implements Listener {
 
     /** 道具 id；普通物品返回 null */
     String id(ItemStack it) {
-        if (it == null || it.getType().isAir() || !it.hasItemMeta()) return null;
+        if (it == null || !ITEM_MATS.contains(it.getType()) || !it.hasItemMeta()) return null;
         return it.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING);
     }
 

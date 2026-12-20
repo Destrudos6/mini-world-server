@@ -107,6 +107,12 @@ final class ScoreboardHud implements Listener {
                 .append(Component.text(c.get("today").getAsInt() + " 分钟", NamedTextColor.WHITE)));
         out.add(Component.text("连续专注 ", NamedTextColor.GRAY)
                 .append(Component.text(c.get("streak").getAsInt() + " 天", NamedTextColor.WHITE)));
+        if (plugin.revives != null) {
+            int[] rc = plugin.revives.hudCounts(p.getUniqueId(), p.getName());
+            out.add(Component.text("今日复活 ", NamedTextColor.GRAY)
+                    .append(Component.text("剩 " + rc[0] + " 次", rc[0] > 0 ? NamedTextColor.YELLOW : NamedTextColor.RED))
+                    .append(Component.text(" · 番茄 " + rc[1] + " 个", NamedTextColor.WHITE)));
+        }
         long runUntil = c.has("running") && !c.get("running").isJsonNull() ? c.get("running").getAsLong() : 0;
         long now = System.currentTimeMillis();
         if (runUntil > now) {

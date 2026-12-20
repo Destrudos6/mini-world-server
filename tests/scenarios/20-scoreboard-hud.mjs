@@ -1,6 +1,6 @@
 // 屏幕右侧记分板：境界、累计专注、金币、今日专注、连续天数、下一境界/番茄钟倒计时、月相、世界事件。
 import { offlineUuid, sleep } from "../harness/util.mjs";
-import { resetPlayer, setLevel, adminOn, adminOff } from "./_lib.mjs";
+import { resetPlayer, setLevel, adminOn, adminOff, waitWebPlayer } from "./_lib.mjs";
 
 const PW = "test-pass-123";
 
@@ -23,6 +23,11 @@ export default {
     const h = await t.bot("Hachimew");
     await resetPlayer(t, "TestPlayer");
     await resetPlayer(t, "Hachimew");
+    // 剧本之间网页数据保留（会留下番茄数）；先把 TestPlayer 的网页数据和本地复活状态清零
+    await waitWebPlayer(t, "TestPlayer");
+    await t.worker.admin("reset", "TestPlayer", 0);
+    await t.server.cmd("jh revive day auto", /当前复活日期/, 8000);
+    await t.server.cmd("jh revive reset all", /已重置所有人的今日复活状态/, 8000);
     await adminOn(t, h);
 
     t.step("记分板显示玩家数据：境界、专注、金币、今日专注、连续天数");
@@ -35,6 +40,7 @@ export default {
     t.check(sb.lines.some((l) => /累计专注 \d+\.\d 小时/.test(l)), "显示累计专注小时");
     t.check(sb.lines.some((l) => /今日专注 \d+ 分钟/.test(l)), "显示今日专注分钟");
     t.check(sb.lines.some((l) => /连续专注 \d+ 天/.test(l)), "显示连续专注天数");
+    t.check(sb.lines.some((l) => /今日复活 剩 5 次 · 番茄 0 个/.test(l)), "显示今日复活剩余次数和今日番茄数");
     t.check(sb.lines.some((l) => /下一境界 还差 \d+\.\d 小时/.test(l)), "没有番茄钟时显示下一境界还差多少小时");
     t.check(sb.lines.some((l) => /月相 正常/.test(l)), "默认显示月相正常");
     t.check(sb.lines.some((l) => /世界事件 无 · 下次 \d+ 天后/.test(l)), "默认显示世界事件倒计时");
@@ -82,6 +88,19 @@ export default {
     await waitSidebar(t, p, /下一境界 还差/);
     sb = p.sidebar();
     t.check(!sb.lines.some((l) => /番茄钟/.test(l)), "取消番茄后倒计时行消失");
+
+    const f25 = await fetch(t.worker.url + "/api/focus/start", {
+      method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ minutes: 25, label: "HUD 番茄" }),
+    });
+    if ((await f25.json()).error) throw new Error("开始 25 分钟番茄失败");
+    const fin = await fetch(t.worker.url + "/api/focus/finish", {
+      method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}",
+    });
+    const finj = await fin.json();
+    if (finj.error) throw new Error("结算 25 分钟番茄失败：" + finj.error);
+    t.eq(finj.tomatoes, 1, "25 分钟番茄算 1 个番茄");
+    await waitSidebar(t, p, /今日复活 剩 6 次 · 番茄 1 个/);
+    t.check(true, "专注拿到番茄后记分板实时更新今日复活剩余 6 次、番茄 1 个");
 
     await adminOff(t, h);
   },

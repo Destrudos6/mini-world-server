@@ -20,10 +20,10 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * 原生 Dialog 主菜单和确认框。
+ * 原生 Dialog 菜单：主页 + 家、领地、玩家、传送、飞行外观、随身工具、消息设置等子页。
  *
- * <p>商品、精灵、管理员玩家列表这类「大量图标/格子」的界面仍使用原版箱子界面：
- * Dialog 适合按钮、说明和输入框，不适合模拟上千个物品格子。第三方 MCGUI 不再是菜单依赖。
+ * <p>家来自 Essentials（可多个），领地来自 GriefPrevention（可多块）；敏感操作都有二次确认。
+ * 旧协议客户端回退箱子菜单 {@link MenuGui}。
  */
 final class DialogMenus {
     private static final ClickCallback.Options OPTS = ClickCallback.Options.builder()
@@ -81,17 +81,39 @@ final class DialogMenus {
     private void later(Player p, Runnable r) {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline()) r.run();
-        }, 2L);
+        }, 3L);
     }
 
     private void command(Player p, String command) {
         plugin.run(p, command);
     }
 
+    private void commandThen(Player p, String command, Runnable reopen) {
+        command(p, command);
+        later(p, reopen);
+    }
+
+    private void resultThen(Player p, String result, Runnable reopen) {
+        if (result != null) JiangHu.msg(p, (result.startsWith("已") ? "&a" : "&e") + result);
+        later(p, reopen);
+    }
+
     private void chest(Player p, Consumer<Player> open) {
         later(p, () -> open.accept(p));
     }
 
+    private void show(Player p, String title, List<DialogBody> body, List<ActionButton> buttons) {
+        Dialog dialog = Dialog.create(f -> f.empty()
+                .base(DialogBase.builder(text(title, NamedTextColor.YELLOW))
+                        .canCloseWithEscape(true)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .body(body)
+                        .build())
+                .type(DialogType.multiAction(buttons).build()));
+        p.showDialog(dialog);
+    }
+
+    // ---------- 主菜单 ----------
     void openMain(Player p) {
         JsonObject c = plugin.cache.get(p.getUniqueId());
         List<DialogBody> body = new ArrayList<>();
@@ -126,28 +148,13 @@ final class DialogMenus {
         if (plugin.worldEvents != null) {
             buttons.add(button("世界事件", "当前事件和四个事件规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
         }
-
-        buttons.add(button("回城", "回到出生点", null, () -> command(p, "spawn")));
-        buttons.add(button("回家", "有多个家时列出选择", null, () -> command(p, "home")));
-        buttons.add(button("设家", "把当前位置设为家", null, () -> plugin.menuGui.confirm(p,
-                plugin.homeNames(p).contains("home") ? "覆盖原来的家？" : "把脚下设成家？",
-                () -> command(p, "sethome"), () -> openMain(p))));
-        buttons.add(button("传送玩家", "向在线玩家发送传送请求", null, () -> chest(p, plugin.menuGui::openTpa)));
-        buttons.add(button("接受传送", null, NamedTextColor.GREEN, () -> command(p, "tpaccept")));
-        buttons.add(button("拒绝传送", null, NamedTextColor.RED, () -> command(p, "tpdeny")));
-
-        feature(p, buttons, "simplebackpack.use", "随身背包", "bp");
-        feature(p, buttons, "essentials.workbench", "工作台", "wb");
-        feature(p, buttons, "essentials.enderchest", "末影箱", "ec");
-        feature(p, buttons, "essentials.anvil", "铁砧", "anvil");
-        feature(p, buttons, "essentials.repair", "修理手上物品", "repair");
-        feature(p, buttons, "essentials.feed", "吃饱", "feed");
-        feature(p, buttons, "essentials.heal", "回满血", "heal");
-
-        feature(p, buttons, "GSit.Sit", "坐下", "sit");
-        feature(p, buttons, "GSit.Lay", "躺下", "lay");
-        feature(p, buttons, "GSit.Crawl", "爬行", "crawl");
-
+        buttons.add(button("我的家", "回家、新建家、改名、删除（可多个）", NamedTextColor.GREEN, () -> openHomes(p)));
+        buttons.add(button("我的领地", "查看全部领地、信任、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));
+        buttons.add(button("在线玩家", "传送、叫人过来、私聊、信任", NamedTextColor.WHITE, () -> openPlayers(p)));
+        buttons.add(button("传送与回城", "回城、返回上一个位置、接受/拒绝传送", NamedTextColor.WHITE, () -> openTravel(p)));
+        buttons.add(button("飞行与外观", "飞行速度、飞行券、粒子尾迹、称号", NamedTextColor.WHITE, () -> openStyle(p)));
+        buttons.add(button("随身工具", "背包、工作台、末影箱、铁砧、修理、吃喝、动作", NamedTextColor.WHITE, () -> openTools(p)));
+        buttons.add(button("消息与设置", "技能、看信、写信、网页密码", NamedTextColor.WHITE, () -> openMisc(p)));
         if (plugin.twilight != null) {
             buttons.add(button("暮色世界", "查看暮色世界说明", NamedTextColor.GOLD, () -> plugin.twilight.sendGuide(p)));
         }
@@ -165,28 +172,322 @@ final class DialogMenus {
                         () -> chest(p, plugin.menuGui::openAdmin)));
             }
         }
-
-        Dialog dialog = Dialog.create(f -> f.empty()
-                .base(DialogBase.builder(text("迷你世界菜单", NamedTextColor.YELLOW))
-                        .canCloseWithEscape(true)
-                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
-                        .body(body)
-                        .build())
-                .type(DialogType.multiAction(buttons).build()));
-        p.showDialog(dialog);
+        show(p, "迷你世界菜单", body, buttons);
     }
 
-    private void feature(Player p, List<ActionButton> buttons, String permission, String label, String command) {
+    // ---------- 家（Essentials 多个） ----------
+    void openHomes(Player p) {
+        List<JiangHu.HomeInfo> homes = plugin.homes(p);
+        int max = plugin.maxHomes(p);
+        List<DialogBody> body = new ArrayList<>();
+        body.add(line(max < 0 ? "家数量不限，已设 " + homes.size() + " 个。"
+                : "最多 " + max + " 个家，已设 " + homes.size() + " 个（升级能解锁更多）。"));
+        if (homes.isEmpty()) {
+            body.add(line("还没有家，点下面「在脚下新建家」设置第一个家。"));
+        } else {
+            for (JiangHu.HomeInfo h : homes) {
+                body.add(DialogBody.plainMessage(text(h.name() + " · " + JiangHu.locText(h.location()), NamedTextColor.WHITE)));
+            }
+        }
+        List<ActionButton> buttons = new ArrayList<>();
+        for (JiangHu.HomeInfo h : homes) {
+            buttons.add(button("回家：" + h.name(), JiangHu.locText(h.location()), NamedTextColor.GREEN,
+                    () -> command(p, "home " + h.name())));
+        }
+        if (!homes.isEmpty()) {
+            buttons.add(button("管理我的家…", "把某个家改到脚下，或删除", NamedTextColor.WHITE, () -> openHomeManage(p)));
+        }
+        if (max < 0 || homes.size() < max) {
+            String next = plugin.nextHomeName(p);
+            buttons.add(button("在脚下新建家：" + next, "当前位置会保存为新的家", NamedTextColor.AQUA,
+                    () -> plugin.menuGui.confirm(p, "把脚下设成新家「" + next + "」？",
+                            () -> commandThen(p, "sethome " + next, () -> openHomes(p)),
+                            () -> openHomes(p))));
+        } else {
+            buttons.add(button("家已满（" + max + "/" + max + "）", "升级会解锁更多家", NamedTextColor.DARK_GRAY,
+                    () -> JiangHu.msg(p, "&7家已满：最多 " + max + " 个家，升级会解锁更多")));
+        }
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "我的家", body, buttons);
+    }
+
+    private void openHomeManage(Player p) {
+        List<JiangHu.HomeInfo> homes = plugin.homes(p);
+        List<DialogBody> body = List.of(line("选一个家：改成脚下（覆盖原位置）或删除。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        for (JiangHu.HomeInfo h : homes) {
+            buttons.add(button("管理：" + h.name(), JiangHu.locText(h.location()), NamedTextColor.WHITE, () -> openHomeDetail(p, h.name())));
+        }
+        buttons.add(button("返回我的家", null, NamedTextColor.GRAY, () -> openHomes(p)));
+        show(p, "管理我的家", body, buttons);
+    }
+
+    private void openHomeDetail(Player p, String name) {
+        JiangHu.HomeInfo found = null;
+        for (JiangHu.HomeInfo h : plugin.homes(p)) if (h.name().equalsIgnoreCase(name)) { found = h; break; }
+        if (found == null) {
+            JiangHu.msg(p, "&7这个家已经不在了");
+            openHomes(p);
+            return;
+        }
+        final JiangHu.HomeInfo h = found;
+        List<DialogBody> body = List.of(
+                DialogBody.plainMessage(text("家「" + h.name() + "」", NamedTextColor.WHITE)),
+                line("位置：" + JiangHu.locText(h.location())));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("回去", JiangHu.locText(h.location()), NamedTextColor.GREEN, () -> command(p, "home " + h.name())));
+        buttons.add(button("改成脚下位置", "原来的位置会被覆盖", NamedTextColor.AQUA,
+                () -> plugin.menuGui.confirm(p, "把家「" + h.name() + "」改到脚下（覆盖原位置）？",
+                        () -> commandThen(p, "sethome " + h.name(), () -> openHomes(p)),
+                        () -> openHomeDetail(p, h.name()))));
+        buttons.add(button("删除这个家", "删除后不能恢复", NamedTextColor.RED,
+                () -> plugin.menuGui.confirm(p, "删除家「" + h.name() + "」？",
+                        () -> commandThen(p, "delhome " + h.name(), () -> openHomes(p)),
+                        () -> openHomeDetail(p, h.name()))));
+        buttons.add(button("返回管理", null, NamedTextColor.GRAY, () -> openHomeManage(p)));
+        buttons.add(button("返回我的家", null, NamedTextColor.GRAY, () -> openHomes(p)));
+        show(p, "家 · " + h.name(), body, buttons);
+    }
+
+    // ---------- 领地（GriefPrevention 多块） ----------
+    void openClaims(Player p) {
+        JiangHu.ClaimOverview over = plugin.claimOverview(p);
+        List<DialogBody> body = new ArrayList<>();
+        body.add(line("圈地：拿金铲子右键领地的两个对角；木棍右键看边界。"));
+        body.add(line(plugin.claimStatus(p)));
+        if (over.remaining() >= 0) body.add(line("还能圈 " + over.remaining() + " 格（专注升级会给更多）。"));
+        else body.add(line("读取领地数据失败（没有安装领地插件？）"));
+        int n = over.claims().size();
+        body.add(DialogBody.plainMessage(text("我的领地（" + n + " 块）", NamedTextColor.WHITE)));
+        int shown = 0;
+        for (int i = 0; i < over.claims().size() && i < 12; i++, shown++) {
+            JiangHu.ClaimInfo cl = over.claims().get(i);
+            body.add(line((i + 1) + ". " + (cl.sub() ? "子领地·" : "") + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ") "
+                    + cl.width() + "×" + cl.length() + " · " + cl.area() + " 格"));
+        }
+        if (n > shown) body.add(line("……还有 " + (n - shown) + " 块没列出"));
+        if (n == 0) body.add(line("还没有领地"));
+        body.add(line("下面「谁有权限」「爆炸开关」「放弃」都作用于你脚下的领地。"));
+
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("谁有权限", "列出脚下领地的信任名单", NamedTextColor.WHITE, () -> command(p, "trustlist")));
+        buttons.add(button("爆炸开关", "切换脚下领地是否允许苦力怕/TNT 破坏", NamedTextColor.WHITE,
+                () -> plugin.menuGui.confirm(p, "切换脚下领地的爆炸开关？", () -> {
+                    command(p, "claimexplosions");
+                    later(p, () -> openClaims(p));
+                }, () -> openClaims(p))));
+        buttons.add(button("信任玩家…", "在在线玩家列表里选人信任/取消信任", NamedTextColor.WHITE, () -> openPlayers(p)));
+        buttons.add(button("放弃脚下这块", "放弃脚下的领地或子领地（连同它下面的子领地）", NamedTextColor.RED,
+                () -> plugin.menuGui.confirm(p, "放弃脚下的领地（连同它下面的子领地）？格子会退回", () -> {
+                    resultThen(p, plugin.abandonClaim(p, false), () -> openClaims(p));
+                }, () -> openClaims(p))));
+        if (n > 0) {
+            buttons.add(button("放弃全部领地（" + n + " 块）", "所有领地都会被放弃，格子退回", NamedTextColor.RED,
+                    () -> plugin.menuGui.confirm(p, "放弃你所有的 " + n + " 块领地？格子会退回",
+                            () -> resultThen(p, plugin.abandonClaim(p, true), () -> openClaims(p)),
+                            () -> openClaims(p))));
+        } else {
+            buttons.add(button("放弃全部领地", "你还没有领地", NamedTextColor.DARK_GRAY,
+                    () -> JiangHu.msg(p, "&7你还没有领地")));
+        }
+        buttons.add(button("卡住了（传出去）", "被卡在别人的领地里/领地内出不去时用", NamedTextColor.WHITE, () -> command(p, "trapped")));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "我的领地", body, buttons);
+    }
+
+    // ---------- 在线玩家 ----------
+    void openPlayers(Player p) {
+        List<Player> others = new ArrayList<>();
+        for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(p)) others.add(o);
+        List<DialogBody> body = new ArrayList<>();
+        body.add(line("在线玩家 " + others.size() + " 人（不含自己）。点名字可以传送、叫过来、私聊、信任/取消信任。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        int count = 0;
+        for (Player o : others) {
+            if (count++ >= 20) break;
+            JsonObject c = plugin.cache.get(o.getUniqueId());
+            String tip = c == null ? "点击查看操作" : "Lv." + c.get("level").getAsInt() + " · 点击查看操作";
+            buttons.add(button(o.getName(), tip, NamedTextColor.WHITE, () -> openPlayer(p, o.getName())));
+        }
+        if (others.isEmpty()) body.add(line("现在没有其他玩家在线。"));
+        else if (others.size() > 20) body.add(line("……还有 " + (others.size() - 20) + " 人没列出"));
+        buttons.add(button("接受传送", "同意别人的传送请求", NamedTextColor.GREEN, () -> command(p, "tpaccept")));
+        buttons.add(button("拒绝传送", "拒绝别人的传送请求", NamedTextColor.RED, () -> command(p, "tpdeny")));
+        buttons.add(button("附近的人", "看看谁在附近", NamedTextColor.WHITE, () -> command(p, "near")));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "在线玩家", body, buttons);
+    }
+
+    private void openPlayer(Player p, String name) {
+        Player target = Bukkit.getPlayerExact(name);
+        if (target == null) {
+            JiangHu.msg(p, "&7" + name + " 已经下线了");
+            openPlayers(p);
+            return;
+        }
+        JsonObject c = plugin.cache.get(target.getUniqueId());
+        List<DialogBody> body = new ArrayList<>();
+        body.add(DialogBody.plainMessage(text(target.getName() + (c == null ? "" : " · Lv." + c.get("level").getAsInt())
+                + " · " + JiangHu.locText(target.getLocation()), NamedTextColor.WHITE)));
+        boolean own = plugin.inOwnClaim(p);
+        body.add(line(own ? "你现在站在自己的领地里：「信任」「取消信任」只作用于脚下这块领地，只在需要时给。"
+                : "你现在不在自己的领地里。菜单的信任/取消信任要先站到自己的领地里（只作用于脚下这块）；站在外面直接输入 /trust 名字 会影响你所有领地。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("传送到他（tpa）", "向他发送传送请求", NamedTextColor.GREEN, () -> command(p, "tpa " + target.getName())));
+        buttons.add(button("叫他过来（tpahere）", "请他传送到你这里", NamedTextColor.GREEN, () -> command(p, "tpahere " + target.getName())));
+        buttons.add(button("私聊", "在对话框里输入消息", NamedTextColor.AQUA, () -> plugin.dialogs().openMsg(p, target.getName())));
+        buttons.add(button("信任（脚下领地）", own ? "给他你脚下领地的权限" : "要先站到自己的领地里", own ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY,
+                () -> askTrust(p, target.getName(), true)));
+        buttons.add(button("取消信任", own ? "取消他对你脚下领地的权限" : "要先站到自己的领地里", own ? NamedTextColor.RED : NamedTextColor.DARK_GRAY,
+                () -> askTrust(p, target.getName(), false)));
+        buttons.add(button("返回玩家列表", null, NamedTextColor.GRAY, () -> openPlayers(p)));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "玩家 · " + target.getName(), body, buttons);
+    }
+
+    private void askTrust(Player p, String target, boolean grant) {
+        if (!plugin.inOwnClaim(p)) {
+            JiangHu.msg(p, "&e先站到自己的领地里面再" + (grant ? "信任" : "取消信任")
+                    + "（菜单只作用于脚下这块领地；站在外面直接输入命令会影响所有领地）");
+            later(p, () -> openPlayer(p, target));
+            return;
+        }
+        plugin.menuGui.confirm(p, grant ? "给 " + target + " 你脚下领地的权限？" : "取消 " + target + " 对你脚下领地的权限？",
+                () -> {
+                    String r = plugin.trustAtFoot(p, target, grant);
+                    if (r != null) JiangHu.msg(p, "&e" + r);
+                    later(p, () -> openPlayer(p, target));
+                }, () -> openPlayer(p, target));
+    }
+
+    // ---------- 传送 ----------
+    void openTravel(Player p) {
+        List<DialogBody> body = List.of(line("传送有冷却（等级越高越短）；接受别人的请求不受冷却影响。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("回城", "回到出生点", NamedTextColor.WHITE, () -> command(p, "spawn")));
+        feature(p, buttons, "essentials.back", "返回上个位置", "传送或死亡前的位置", "back");
+        buttons.add(button("接受传送", "同意别人的传送请求", NamedTextColor.GREEN, () -> command(p, "tpaccept")));
+        buttons.add(button("拒绝传送", "拒绝别人的传送请求", NamedTextColor.RED, () -> command(p, "tpdeny")));
+        buttons.add(button("附近的人", "看看谁在附近", NamedTextColor.WHITE, () -> command(p, "near")));
+        buttons.add(button("传送到玩家…", "从在线玩家列表里选人", NamedTextColor.WHITE, () -> openPlayers(p)));
+        buttons.add(button("我的家…", "回家、新建家、管理家", NamedTextColor.WHITE, () -> openHomes(p)));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "传送与回城", body, buttons);
+    }
+
+    // ---------- 飞行与外观 ----------
+    void openStyle(Player p) {
+        JsonObject c = plugin.cache.get(p.getUniqueId());
+        int fc = c == null ? 0 : c.get("fly_claim").getAsInt();
+        int fg = c == null ? 0 : c.get("fly_global").getAsInt();
+        List<DialogBody> body = new ArrayList<>();
+        body.add(line("飞行速度：" + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍（上限 "
+                + Gameplay.fmt(plugin.gameplay.maxFlyMultiplier(p)) + " 倍，每 10 级 +0.5，满级 3 倍）"));
+        body.add(line("领地飞行券 ×" + fc + " · 全图飞行券 ×" + fg + "（每张 1 小时，商店可买）"));
+        boolean trailPerm = p.hasPermission("jianghu.trail.basic") || p.hasPermission("jianghu.trail.advanced");
+        body.add(line("粒子尾迹：" + (trailPerm ? (plugin.trailOn(p) ? "已开启" : "已关闭") : "未解锁")));
+        body.add(line("称号：" + (p.hasPermission("jianghu.title") ? "可设置" : "未解锁")));
+
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("切换飞行速度（当前 " + Gameplay.fmt(plugin.gameplay.chosenFly(p)) + " 倍）", "在 1 倍到上限之间切换", NamedTextColor.WHITE, () -> {
+            plugin.gameplay.cycleFly(p);
+            later(p, () -> openStyle(p));
+        }));
+        if (fc > 0) {
+            buttons.add(button("使用领地飞行券 ×" + fc, "1 小时，只能在自己领地飞", NamedTextColor.AQUA, () -> {
+                command(p, "jh fly 领地");
+                later(p, () -> openStyle(p));
+            }));
+        } else {
+            buttons.add(button("领地飞行券 ×0", "没有了，可以在商店买", NamedTextColor.DARK_GRAY,
+                    () -> JiangHu.msg(p, "&7没有领地飞行券了，可以在商店买")));
+        }
+        if (fg > 0) {
+            buttons.add(button("使用全图飞行券 ×" + fg, "1 小时，到处都能飞", NamedTextColor.AQUA, () -> {
+                command(p, "jh fly 全图");
+                later(p, () -> openStyle(p));
+            }));
+        } else {
+            buttons.add(button("全图飞行券 ×0", "没有了，可以在商店买", NamedTextColor.DARK_GRAY,
+                    () -> JiangHu.msg(p, "&7没有全图飞行券了，可以在商店买")));
+        }
+        if (trailPerm) {
+            buttons.add(button("粒子尾迹：" + (plugin.trailOn(p) ? "开" : "关"), "点一下开/关", NamedTextColor.WHITE, () -> {
+                command(p, "jh trail");
+                later(p, () -> openStyle(p));
+            }));
+        } else {
+            buttons.add(button("粒子尾迹 🔒", lockTip("jianghu.trail.basic"), NamedTextColor.DARK_GRAY,
+                    () -> deny(p, "粒子尾迹", "jianghu.trail.basic")));
+        }
+        if (p.hasPermission("jianghu.title")) {
+            buttons.add(button("设置称号", "显示在名字后面，8 个字以内", NamedTextColor.WHITE, () -> plugin.dialogs().openTitle(p)));
+        } else {
+            buttons.add(button("设置称号 🔒", lockTip("jianghu.title"), NamedTextColor.DARK_GRAY,
+                    () -> deny(p, "称号", "jianghu.title")));
+        }
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "飞行与外观", body, buttons);
+    }
+
+    // ---------- 随身工具 ----------
+    void openTools(Player p) {
+        List<DialogBody> body = List.of(line("没解锁的工具会标明等级；修理、吃饱、回血要花金币（满级和 OP 免费）。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        feature(p, buttons, "simplebackpack.use", "随身背包", "打开你的随身背包", "bp");
+        feature(p, buttons, "essentials.workbench", "工作台", "随身工作台", "wb");
+        feature(p, buttons, "essentials.enderchest", "末影箱", "随身末影箱", "ec");
+        feature(p, buttons, "essentials.anvil", "铁砧", "随身铁砧", "anvil");
+        feature(p, buttons, "essentials.repair", "修理手上物品", plugin.utilityHint(p, "repair"), "repair");
+        feature(p, buttons, "essentials.feed", "吃饱", plugin.utilityHint(p, "feed"), "feed");
+        feature(p, buttons, "essentials.heal", "回满血", plugin.utilityHint(p, "heal"), "heal");
+        feature(p, buttons, "GSit.Sit", "坐下", "原地坐下", "sit");
+        feature(p, buttons, "GSit.Lay", "躺下", "原地躺下", "lay");
+        feature(p, buttons, "GSit.Crawl", "爬行", "趴下爬行", "crawl");
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "随身工具", body, buttons);
+    }
+
+    // ---------- 消息与设置 ----------
+    void openMisc(Player p) {
+        List<DialogBody> body = List.of(line("技能等级、留言信件和网页登录密码。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("技能等级", "挖矿、种田、战斗等技能（AuraSkills）", NamedTextColor.WHITE, () -> command(p, "skills")));
+        buttons.add(button("看信", "别人给你的留言", NamedTextColor.WHITE, () -> command(p, "mail read")));
+        buttons.add(button("写信", "对方不在线也能收到", NamedTextColor.WHITE, () -> plugin.dialogs().openMail(p)));
+        buttons.add(button("网页密码", "设置或修改网页登录密码", NamedTextColor.AQUA, () -> plugin.dialogs().openWebPassword(p)));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "消息与设置", body, buttons);
+    }
+
+    private String lockTip(String perm) {
+        int level = plugin.menuGui.unlockLevel(perm);
+        return level > 0 ? "Lv." + level + " 解锁" : "当前还未解锁";
+    }
+
+    private void deny(Player p, String label, String perm) {
+        int level = plugin.menuGui.unlockLevel(perm);
+        JsonObject c = plugin.cache.get(p.getUniqueId());
+        String more = "";
+        if (level > 0 && c != null) {
+            JsonObject r = plugin.rank(level);
+            if (r != null) {
+                double left = r.get("hours").getAsDouble() - c.get("hours").getAsDouble();
+                if (left > 0) more = String.format("，还差 %.1f 小时专注", left);
+            }
+        }
+        JiangHu.msg(p, "&7" + label + (level > 0 ? " 在 Lv." + level + " 解锁" + more : " 还没解锁"));
+        p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1f);
+    }
+
+    private void feature(Player p, List<ActionButton> buttons, String permission, String label, String tip, String command) {
         if (p.hasPermission(permission)) {
-            buttons.add(button(label, null, null, () -> command(p, command)));
+            buttons.add(button(label, tip, null, () -> command(p, command)));
             return;
         }
         int level = plugin.menuGui.unlockLevel(permission);
-        String tip = level > 0 ? "Lv." + level + " 解锁" : "当前还未解锁";
-        buttons.add(button(label + " 🔒", tip, NamedTextColor.DARK_GRAY, () -> {
-            JiangHu.msg(p, "&7" + label + (level > 0 ? " 在 Lv." + level + " 解锁" : " 还没解锁"));
-            p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.5f, 1f);
-        }));
+        String tipText = level > 0 ? "Lv." + level + " 解锁" : "当前还未解锁";
+        buttons.add(button(label + " 🔒", tipText, NamedTextColor.DARK_GRAY, () -> deny(p, label, permission)));
     }
 
     void confirm(Player p, String title, Runnable yes, Runnable no) {

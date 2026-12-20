@@ -341,12 +341,9 @@ final class TwilightBoss implements Listener {
             Entity en = Bukkit.getEntity(id);
             BarState st = bars.get(id);
             if (!(en instanceof LivingEntity le) || !le.isValid()) {
-                if (en == null || en.isDead()) { // 没加载的不算死，只把血条收起来
-                    if (en != null) forget(id);
-                    else if (st != null) {
-                        hideBar(id, st);
-                        alive.remove(id);
-                    }
+                if (en == null || en.isDead()) {
+                    // 没加载的不算死：收起血条并清掉冷却/伤害记录，加载回来由 onLoad 重新登记
+                    forget(id);
                 }
                 continue;
             }
@@ -379,7 +376,7 @@ final class TwilightBoss implements Listener {
             }
             if (near) {
                 st.seenAt = now;
-                if (tickN % 20 == 0) le.getPersistentDataContainer().set(seenKey, PersistentDataType.LONG, now);
+                if (tickN % 2 == 0) le.getPersistentDataContainer().set(seenKey, PersistentDataType.LONG, now); // 每 2 次 tick（1 秒）写一次
             } else {
                 if (now - st.seenAt > idle) {
                     clearMinions(le);

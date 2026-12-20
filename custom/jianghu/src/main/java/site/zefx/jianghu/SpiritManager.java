@@ -609,9 +609,9 @@ final class SpiritManager implements Listener {
             UUID id = p.getUniqueId();
             Long last = lastWarn.get(id);
             if (last != null && now - last < 4000) return;
-            lastWarn.put(id, now); // 没找到敌人也记扫描时间，避免每 0.5 秒扫一次
             double radius = plugin.getConfig().getDouble("spirit.parrot-warn-radius", 12);
             if (hasNearbyHostile(p, radius)) {
+                lastWarn.put(id, now);
                 p.sendActionBar(Component.text("鹦鹉：附近有危险！", NamedTextColor.YELLOW));
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1.6f);
             }

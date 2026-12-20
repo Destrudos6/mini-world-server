@@ -80,6 +80,7 @@ export default {
     const restored = await t.server.cmd("minecraft:execute if block -305 150 -301 minecraft:stone", /Test passed|Test failed/, 5000);
     t.check(/passed/.test(restored), "死月退去后石头复原");
     await t.server.cmd("minecraft:kill @e[tag=mwt_break]");
+    await t.server.cmd("minecraft:setblock -305 151 -301 minecraft:air");
 
     t.step("月相凋零：召唤血月凋零");
     let m = h.mark();

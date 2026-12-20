@@ -1,6 +1,6 @@
 // 世界事件（战争 / 饥荒 / 瘟疫 / 死亡）：箱子菜单和管理员事件页、二次确认、四种事件效果、天气固定、
 // 按游戏内天数自动结束和开启、无事件日最多 50 天、月相不重置事件计时。
-// 测试服在 tests/server-overrides.txt 里把苦力怕/女巫替换概率设成 1.0、僵尸村民群间隔设成 3 秒且必触发。
+// 测试服在 tests/server-overrides.txt 里把苦力怕/女巫替换概率设成 1.0、僵尸村民群间隔设成 3 秒且必触发、记仇缩短为 5 秒。
 import fs from "node:fs";
 import { adminOn, adminOff, resetPlayer, tp, entityNumber, arena } from "./_lib.mjs";
 
@@ -35,6 +35,75 @@ async function startEvent(t, id, days) {
 async function endEvent(t) {
   await t.server.cmd("jh event end", /已结束当前世界事件|世界事件：「.*」结束/, 8000);
   await t.sleep(300);
+}
+
+async function playerHealth(t, name = "TestPlayer") {
+  return entityNumber(t, name, "Health");
+}
+
+async function heal(t) {
+  await t.server.cmd("minecraft:effect give TestPlayer minecraft:instant_health 1 10 true");
+  await t.sleep(500);
+  await t.server.cmd("minecraft:effect clear TestPlayer");
+  await t.sleep(300);
+}
+
+async function killMobs(t) {
+  await t.server.cmd("minecraft:kill @e[tag=mwt]").catch(() => {});
+  await t.sleep(300);
+}
+
+async function summonMob(t, type, x, y, z, extra = "") {
+  await t.server.cmd(`minecraft:summon ${type} ${x} ${y} ${z} {PersistenceRequired:1b,Tags:["mwt"]${extra}}`);
+  await t.sleep(400);
+}
+
+async function mobInfo(t, selector = "@e[tag=mwt,limit=1]") {
+  const line = await t.server.cmd(`uitest mobinfo ${selector}`, /uitest mobinfo/, 8000);
+  if (/uitest mobinfo none/.test(line)) return null;
+  const m = line.match(/type=(\S+) x=(-?[\d.]+) y=(-?[\d.]+) z=(-?[\d.]+) yaw=(-?[\d.]+) ai=(\w+) target=(\S+) goal=(\w+) speed=(\w+) path=(\w+)/);
+  if (!m) throw new Error("读不到生物信息：" + line);
+  return {
+    type: m[1], x: Number(m[2]), y: Number(m[3]), z: Number(m[4]), yaw: Number(m[5]),
+    ai: m[6] === "true", target: m[7], goal: m[8] === "true", speed: m[9] === "true", path: m[10] === "true",
+  };
+}
+
+function dist2d(info, pos) {
+  return Math.hypot(info.x - pos.x, info.z - pos.z);
+}
+
+/** 生物朝向和「面向玩家」差多少度 */
+function yawDiffToPlayer(info, pos) {
+  const want = (Math.atan2(pos.z - info.z, pos.x - info.x) * 180) / Math.PI - 90;
+  return Math.abs((((info.yaw - want) % 360) + 540) % 360 - 180);
+}
+
+/** 打一只真 AI 生物，轮询位置和玩家血量，直到它追上来打中玩家 */
+async function chaseUntilHit(t, p, opts = {}) {
+  const { timeout = 8000, poll = 150, label = "生物" } = opts;
+  const t0 = Date.now();
+  const hp0 = await playerHealth(t);
+  let sawGoal = false, sawTarget = false, farDamage = false, minDist = 99, minYaw = 999, hit = null, firstInfo = null;
+  while (Date.now() - t0 < timeout) {
+    await t.sleep(poll);
+    const info = await mobInfo(t);
+    if (!info) throw new Error(`${label}不见了`);
+    if (!firstInfo) firstInfo = info;
+    const d = dist2d(info, p.pos);
+    minDist = Math.min(minDist, d);
+    if (d > 2.5) minYaw = Math.min(minYaw, yawDiffToPlayer(info, p.pos));
+    if (info.goal) sawGoal = true;
+    if (info.target === "TestPlayer") sawTarget = true;
+    const hp = await playerHealth(t);
+    if (hp < hp0 - 0.01) {
+      const at = Date.now();
+      if (d > 2.5) farDamage = true;
+      hit = { dist: d, drop: hp0 - hp, elapsed: at - t0, at, info };
+      break;
+    }
+  }
+  return { hp0, hit, sawGoal, sawTarget, farDamage, minDist, minYaw, firstInfo };
 }
 
 export default {
@@ -97,7 +166,7 @@ export default {
     t.check(gap0 >= 5 && gap0 <= 50, `结束后安排了 5–50 天无事件日（${gap0} 天）`);
 
     // ---------- 战争 ----------
-    t.step("战争：天气固定晴天，被打的猪会反击");
+    t.step("战争：天气固定晴天，被打的有 AI 生物会追着玩家近战还手（不是隔空掉血）");
     await arena(t, -300, 150, -300, 24);
     await tp(t, p, -300.5, 150, -300.5);
     let mEv = p.mark();
@@ -105,27 +174,151 @@ export default {
     await p.waitMsg(/世界事件「战争」/, 8000, mEv);
     let wth = await weather(t);
     t.check(!wth.storm && !wth.thunder && wth.clear > 6000, `战争期间天气固定晴天（${JSON.stringify(wth)}）`);
-    await t.server.cmd("minecraft:effect give TestPlayer minecraft:instant_health 1 10 true");
-    await t.sleep(500);
-    await t.server.cmd("minecraft:effect clear TestPlayer");
-    await t.sleep(300);
-    const hp0 = await entityNumber(t, "TestPlayer", "Health");
-    await t.server.cmd("minecraft:kill @e[tag=mwt]");
-    await t.server.cmd('minecraft:summon pig -296 150 -300 {NoAI:1b,PersistenceRequired:1b,Tags:["mwt"],Health:20.0f}');
-    await t.sleep(500);
+    await heal(t);
+
+    // 1) 猪：6 格远打它，应该追过来；追击途中（>3 格）绝不能掉血，第一次掉血必须在近战距离内
+    await killMobs(t);
+    await summonMob(t, "pig", -306.5, 150, -300.5);
+    let hp0 = await playerHealth(t);
     await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
-    await t.sleep(1400);
-    const hp1 = await entityNumber(t, "TestPlayer", "Health");
-    const dmg1 = hp0 - hp1;
-    t.check(dmg1 > 2.5 && dmg1 < 3.5, `猪被打后反击，玩家掉了约 3 点生命（${hp0} → ${hp1}）`);
-    await tp(t, p, -320.5, 150, -300.5); // 离开记仇范围，免得测反噬时又被打
+    let chase = await chaseUntilHit(t, p, { label: "猪" });
+    t.check(!!chase.hit, `被打的猪追上来打中了玩家（首次命中用时 ${chase.hit ? chase.hit.elapsed : "?"}ms，最近 ${chase.minDist.toFixed(2)} 格）`);
+    if (chase.hit) {
+      t.check(chase.hit.dist <= 2.5, `猪贴近到近战距离才命中（命中时相距 ${chase.hit.dist.toFixed(2)} 格）`);
+      t.check(chase.hit.drop > 2.5 && chase.hit.drop < 3.5, `猪每次反击伤害约 3 点（${chase.hp0} → ${(chase.hp0 - chase.hit.drop).toFixed(1)}）`);
+      t.check(chase.minYaw <= 60, `猪追击途中面向玩家（朝向最小偏差 ${chase.minYaw.toFixed(0)}°）`);
+      t.check(chase.sawGoal && chase.sawTarget, `猪挂着追击 Goal 并锁定攻击者（goal=${chase.sawGoal} target=${chase.sawTarget}）`);
+      t.check(!chase.farDamage, "猪在 3 格以外时玩家没有掉血");
+      const init = chase.firstInfo ? dist2d(chase.firstInfo, p.pos) : 0;
+      t.check(init - chase.hit.dist > 2.0, `猪是朝玩家移动而不是逃跑（${init.toFixed(2)} 格 → ${chase.hit.dist.toFixed(2)} 格）`);
+      const info = await mobInfo(t);
+      t.check(info?.ai && info?.speed && info?.goal, `追击中的猪有 AI、带加速和追击 Goal（${JSON.stringify(info)}）`);
+    }
+
+    // 2) 近战范围内连续反击：间隔约 1.5 秒，伤害仍约 3 点
+    t.step("战争：贴身反击按间隔重复造成伤害（约 1.5 秒一次）");
+    let hit1 = chase.hit ? chase.hit.at : Date.now();
+    let hpAfter1 = await playerHealth(t);
+    let hit2 = null;
+    for (let i = 0; i < 30 && !hit2; i++) {
+      await t.sleep(100);
+      const hp = await playerHealth(t);
+      if (hp < hpAfter1 - 0.01) hit2 = { at: Date.now(), hp, drop: hpAfter1 - hp };
+    }
+    t.check(!!hit2, "贴身时生物会再次反击");
+    if (hit2) {
+      const gap = hit2.at - hit1;
+      t.check(gap >= 1100 && gap <= 2300, `两次反击间隔约 1.5 秒（${gap}ms）`);
+      t.check(hit2.drop > 2.5 && hit2.drop < 3.5, `第二次反击伤害也约 3 点（-${hit2.drop.toFixed(1)}）`);
+    }
+
+    // 3) 隔 5–6 格、不会走过来的生物（NoAI）被打时，玩家绝不掉血
+    t.step("战争：隔 5–6 格打生物，玩家不会隔着距离掉血");
+    await killMobs(t);
+    await heal(t);
+    await tp(t, p, -300.5, 150, -300.5);
+    await summonMob(t, "pig", -306.5, 150, -300.5, ",NoAI:1b");
+    hp0 = await playerHealth(t);
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
+    await t.sleep(2200);
+    let hpNow = await playerHealth(t);
+    let info = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+    const noAiDist = info ? dist2d(info, p.pos) : 0;
+    t.check(Math.abs(hpNow - hp0) < 0.01, `隔着约 6 格打不会动的猪（NoAI）玩家不掉血（${hp0} → ${hpNow}）`);
+    t.check(info && noAiDist > 4.5 && !info.ai && !info.goal,
+      `NoAI 生物停在远处（${noAiDist.toFixed(2)} 格）且不会被挂上追击 Goal（${JSON.stringify(info)}）`);
+    await killMobs(t);
+
+    // 4) 牛、羊、村民被打也会追上来打人
+    t.step("战争：牛、羊、村民被打也会追上来近战还手");
+    for (const type of ["cow", "sheep", "villager"]) {
+      await killMobs(t);
+      await heal(t);
+      await tp(t, p, -300.5, 150, -300.5);
+      await summonMob(t, type, -305.5, 150, -300.5);
+      await t.server.cmd(`minecraft:damage @e[tag=mwt,type=minecraft:${type},limit=1] 1 minecraft:player_attack by TestPlayer`);
+      const r = await chaseUntilHit(t, p, { label: type });
+      t.check(!!r.hit && r.hit.dist <= 2.5 && !r.farDamage,
+        `${type} 追到近战距离才出手（命中=${!!r.hit} 距离=${r.hit ? r.hit.dist.toFixed(2) : "?"} 格 用时=${r.hit ? r.hit.elapsed : "?"}ms）`);
+      t.check(!!r.hit && r.hit.drop > 2.5 && r.hit.drop < 3.5,
+        `${type} 反击伤害约 3 点（${r.hit ? "-" + r.hit.drop.toFixed(1) : "?"}）`);
+      t.check(r.sawGoal && r.sawTarget, `${type} 有追击 Goal 并锁定攻击者`);
+      t.check(r.minYaw <= 75, `${type} 追向玩家时朝向对着玩家（最小偏差 ${r.minYaw.toFixed(0)}°）`);
+    }
+    await killMobs(t);
+
+    // 5) 记仇到期（测试服覆盖成 5 秒）：不再追打，Goal/目标/加速都清掉
+    t.step("战争：记仇到期后不再追打，Goal、目标和加速恢复原样");
+    await heal(t);
+    await tp(t, p, -300.5, 150, -300.5);
+    await killMobs(t);
+    await summonMob(t, "pig", -301.8, 150, -300.5);
+    hp0 = await playerHealth(t);
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
+    let firstHitAt = 0;
+    for (let i = 0; i < 25 && !firstHitAt; i++) {
+      await t.sleep(100);
+      if ((await playerHealth(t)) < hp0 - 0.01) firstHitAt = Date.now();
+    }
+    t.check(!!firstHitAt, "贴身猪先正常反击了一次");
+    info = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+    t.check(info?.goal && info?.speed && info?.target === "TestPlayer", `记仇期间处于追击状态（${JSON.stringify(info)}）`);
+    let expiredInfo = null;
+    const expirePollStart = Date.now();
+    while (Date.now() - expirePollStart < 8000) {
+      await t.sleep(150);
+      expiredInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (expiredInfo && !expiredInfo.goal && !expiredInfo.speed && expiredInfo.target === "none") break;
+    }
+    const hpExpired = await playerHealth(t);
+    t.check(expiredInfo && !expiredInfo.goal && !expiredInfo.speed && expiredInfo.target === "none",
+      `记仇到期后移除追击 Goal、清空目标、去掉加速（轮询 ${Date.now() - expirePollStart}ms：${JSON.stringify(expiredInfo)}）`);
+    await t.server.cmd(`minecraft:tp @e[tag=mwt,type=minecraft:pig,limit=1] ${(p.pos.x + 1.2).toFixed(2)} 150 ${p.pos.z.toFixed(2)}`);
+    await t.sleep(1800);
+    hpNow = await playerHealth(t);
+    t.check(Math.abs(hpNow - hpExpired) < 0.01, `记仇到期后就算贴在玩家旁边也不再攻击（${hpExpired} → ${hpNow}）`);
+    await killMobs(t);
+
+    // 5b) 敌对怪：记仇到期只删记仇表，不清目标/不停寻路，原版 AI 继续追人
+    t.step("战争：敌对怪（僵尸）的记仇到期不会打断原版追击");
+    await heal(t);
+    await tp(t, p, -300.5, 150, -300.5);
+    await killMobs(t);
+    await summonMob(t, "zombie", -319.8, 150, -300.5);
+    // 戴头盔防晒；不把时间调到夜里，免得自然刷怪干扰测试
+    await t.server.cmd("minecraft:item replace entity @e[tag=mwt,type=minecraft:zombie,limit=1] armor.head with minecraft:iron_helmet");
+    await t.server.cmd("minecraft:effect give @e[tag=mwt,type=minecraft:zombie,limit=1] minecraft:slowness 30 2 true");
+    const zHp0 = await playerHealth(t);
+    const zHitAt = Date.now();
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:zombie,limit=1] 1 minecraft:player_attack by TestPlayer");
+    await t.sleep(700);
+    let z = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    t.check(z?.ai && !z?.goal && !z?.speed && z?.target === "TestPlayer",
+      `被打的僵尸锁定玩家，但不挂追击 Goal、不加加速（${JSON.stringify(z)}）`);
+    await t.sleep(Math.max(0, zHitAt + 5600 - Date.now()));
+    const zExpired = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    const zDist1 = zExpired ? dist2d(zExpired, p.pos) : 0;
+    t.check(zExpired?.target === "TestPlayer" && !zExpired?.goal && !zExpired?.speed,
+      `记仇到期后僵尸目标仍是玩家（${JSON.stringify(zExpired)}）`);
+    await t.sleep(1000);
+    const zLater = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    const zDist2 = zLater ? dist2d(zLater, p.pos) : 0;
+    t.check(zLater?.target === "TestPlayer" && zDist2 < zDist1 - 0.2,
+      `记仇到期后僵尸继续追近玩家（${zDist1.toFixed(2)} → ${zDist2.toFixed(2)} 格，path=${zLater?.path}）`);
+    const zHp1 = await playerHealth(t);
+    t.check(Math.abs(zHp1 - zHp0) < 0.01, `僵尸还没追到，玩家不掉血（${zHp0} → ${zHp1}）`);
+    await killMobs(t);
 
     t.step("战争：杀死生物反噬 4 点绝对伤害（有抗性 IV 也照扣）");
+    await tp(t, p, -320.5, 150, -300.5);
+    await heal(t);
+    await killMobs(t);
+    await summonMob(t, "pig", -300, 150, -300);
     await t.server.cmd("minecraft:effect give TestPlayer minecraft:resistance 60 3 true");
-    const hpBefore = await entityNumber(t, "TestPlayer", "Health");
+    const hpBefore = await playerHealth(t);
     await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 100 minecraft:player_attack by TestPlayer");
     await t.sleep(1200);
-    const hpAfter = await entityNumber(t, "TestPlayer", "Health");
+    const hpAfter = await playerHealth(t);
     const dmg2 = hpBefore - hpAfter;
     t.check(dmg2 > 3.8 && dmg2 < 4.2, `反噬无视抗性造成 4 点绝对伤害（${hpBefore} → ${hpAfter}）`);
     await t.server.cmd("minecraft:effect clear TestPlayer");
@@ -138,10 +331,50 @@ export default {
     t.check(/passed/.test(creeper) && /failed/.test(zombie), "僵尸被替换成了苦力怕");
     await t.server.cmd("minecraft:kill @e[type=minecraft:creeper,x=-280,y=150,z=-295,distance=..3]").catch(() => {});
 
-    t.step("结束战争：拔掉事件和固定天气");
+    t.step("结束战争：被动生物恢复原样，敌对怪的原版追击不受影响，拔掉事件和固定天气");
+    await tp(t, p, -320.5, 150, -300.5);
+    await heal(t);
+    await killMobs(t);
+    await summonMob(t, "pig", -319, 150, -300.5);
+    await summonMob(t, "zombie", -301.5, 150, -300.5);
+    await t.server.cmd("minecraft:item replace entity @e[tag=mwt,type=minecraft:zombie,limit=1] armor.head with minecraft:iron_helmet");
+    await t.server.cmd("minecraft:effect give @e[tag=mwt,type=minecraft:zombie,limit=1] minecraft:slowness 30 2 true");
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:zombie,limit=1] 1 minecraft:player_attack by TestPlayer");
+    let activeInfo = null;
+    for (let i = 0; i < 20 && !(activeInfo?.goal); i++) {
+      await t.sleep(100);
+      activeInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+    }
+    t.check(activeInfo?.goal && activeInfo?.speed && activeInfo?.target === "TestPlayer", `结束前猪正处于追击状态（${JSON.stringify(activeInfo)}）`);
+    const zEndBefore = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    t.check(zEndBefore?.ai && !zEndBefore?.goal && !zEndBefore?.speed && zEndBefore?.target === "TestPlayer",
+      `结束前僵尸锁定玩家，但没挂追击 Goal、没加速（${JSON.stringify(zEndBefore)}）`);
+    const zEndDist1 = zEndBefore ? dist2d(zEndBefore, p.pos) : 0;
     mEv = p.mark();
     await endEvent(t);
     await p.waitMsg(/战争.*结束/, 8000, mEv);
+    info = null;
+    for (let i = 0; i < 30; i++) {
+      await t.sleep(100);
+      info = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (info && !info.goal && !info.speed && info.target === "none") break;
+    }
+    t.check(info && !info.goal && !info.speed && info.target === "none",
+      `战争结束后立刻移除猪的追击 Goal、目标清空、加速消失（${JSON.stringify(info)}）`);
+    const zEndAfter = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    t.check(zEndAfter?.ai && !zEndAfter?.goal && !zEndAfter?.speed && zEndAfter?.target === "TestPlayer",
+      `战争结束后僵尸目标仍是玩家，没有被停寻路/清目标（${JSON.stringify(zEndAfter)}）`);
+    await t.sleep(1000);
+    const zEndLater = await mobInfo(t, "@e[tag=mwt,type=minecraft:zombie,limit=1]");
+    const zEndDist2 = zEndLater ? dist2d(zEndLater, p.pos) : 0;
+    t.check(zEndLater?.target === "TestPlayer" && zEndDist2 < zEndDist1 - 0.2,
+      `战争结束后僵尸继续追近玩家（${zEndDist1.toFixed(2)} → ${zEndDist2.toFixed(2)} 格，path=${zEndLater?.path}）`);
+    const hpAfterEnd = await playerHealth(t);
+    await t.sleep(1800);
+    hpNow = await playerHealth(t);
+    t.check(Math.abs(hpNow - hpAfterEnd) < 0.01, `战争结束后贴着玩家也不会再被打（${hpAfterEnd} → ${hpNow}）`);
+    await killMobs(t);
     wth = await weather(t);
     t.check(!wth.storm && !wth.thunder, `战争结束后不再锁天气（${JSON.stringify(wth)}）`);
     t.eq(readState(t)?.active || "", "", "状态文件里已没有进行中的事件");

@@ -1,5 +1,9 @@
 package site.zefx.jianghu;
 
+import com.destroystokyo.paper.entity.ai.Goal;
+import com.destroystokyo.paper.entity.ai.GoalKey;
+import com.destroystokyo.paper.entity.ai.GoalType;
+import com.destroystokyo.paper.entity.ai.MobGoals;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -43,12 +47,15 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import org.bukkit.util.BoundingBox;
+import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -104,12 +111,15 @@ final class WorldEvents implements Listener {
 
     private static final Set<EntityType> BOSSES = Set.of(EntityType.ELDER_GUARDIAN, EntityType.WARDEN, EntityType.WITHER, EntityType.ENDER_DRAGON);
     private static final int WEATHER_LOCK = 1_000_000; // 约 41 个游戏日，超过单次事件最长 30 天
+    // 原版 Mob.DEFAULT_ATTACK_REACH：空手近战距离，碰撞箱水平外扩这么多再和目标碰撞箱相交
+    private static final double MELEE_REACH = Math.sqrt(2.04) - 0.6;
 
     private final JiangHu plugin;
     private final File file;
     private final Random rnd = new Random();
     private final NamespacedKey spiritOwnerKey;
     private final NamespacedKey plagueKey;
+    private final GoalKey<Mob> warGoalKey;
 
     private final Map<UUID, Rage> rage = new HashMap<>();
     private final Set<UUID> dead = ConcurrentHashMap.newKeySet();
@@ -142,6 +152,7 @@ final class WorldEvents implements Listener {
         // 和 SpiritManager 用同一个键（miniworld:spirit_owner），精灵伙伴不参与战争事件
         this.spiritOwnerKey = new NamespacedKey(plugin, "spirit_owner");
         this.plagueKey = new NamespacedKey(plugin, "plague_zombie");
+        this.warGoalKey = GoalKey.of(Mob.class, new NamespacedKey(plugin, "war_retaliate"));
         load();
         World main = mainWorld();
         lastRawTime = main == null ? 0 : main.getFullTime();
@@ -344,7 +355,8 @@ final class WorldEvents implements Listener {
         switch (ev) {
             case WAR:
                 return List.of(
-                        "主世界所有生物（含猪、牛、羊、村民）被打都会反击（每次 " + Gameplay.fmt(cfgD("world-events.war.retaliate-damage", 3.0)) + " 点伤害）。",
+                        "主世界所有生物（含猪、牛、羊、村民）被打会追上去近战还手。",
+                        "贴近到约 3 格内才出手，每次 " + Gameplay.fmt(warDamage()) + " 点，间隔至少 " + Gameplay.fmt(warIntervalMs() / 1000.0) + " 秒；追出 " + Gameplay.fmt(warAngerRadius()) + " 格就放弃。",
                         "生物死亡会对击杀者造成 " + Gameplay.fmt(cfgD("world-events.war.death-damage", 4.0)) + " 点绝对伤害（无视护甲和抗性）。",
                         "自然刷新敌对怪约 " + pct(cfgD("world-events.war.creeper-replace-chance", 0.35)) + " 变成苦力怕；天气固定" + weatherName(ev) + "。");
             case FAMINE:
@@ -380,7 +392,7 @@ final class WorldEvents implements Listener {
         nextEventDay = rollGap();
         lastEvent = "";
         dead.clear();
-        rage.clear();
+        clearRage();
         clearSpeedBoosts();
         nextPlagueRollAt = 0;
         if (weatherHeld) releaseWeather();
@@ -438,7 +450,7 @@ final class WorldEvents implements Listener {
         if (active != null) finishCurrent(false, false);
         int d = days <= 0 ? rollDuration() : Math.max(1, Math.min(365, days));
         dead.clear();
-        rage.clear();
+        clearRage();
         active = ev.id;
         startDay = logicalDay;
         endDay = logicalDay + d;
@@ -483,7 +495,7 @@ final class WorldEvents implements Listener {
             dead.clear();
         }
         if (old == Event.PLAGUE) cleanupPlague();
-        rage.clear();
+        clearRage();
         clearSpeedBoosts();
         nextPlagueRollAt = 0;
         if (weatherHeld) releaseWeather();
@@ -667,6 +679,162 @@ final class WorldEvents implements Listener {
         return l.getPersistentDataContainer().has(spiritOwnerKey, PersistentDataType.STRING);
     }
 
+    private double warDamage() {
+        return Math.max(0, cfgD("world-events.war.retaliate-damage", 3.0));
+    }
+
+    private long warIntervalMs() {
+        return (long) (Math.max(0.2, cfgD("world-events.war.retaliate-interval-seconds", 1.5)) * 1000);
+    }
+
+    /** 记仇/追击范围：只限制追多远，和伤害距离无关 */
+    private double warAngerRadius() {
+        return Math.max(4, cfgD("world-events.war.anger-radius", 20));
+    }
+
+    /** 战争事件里被打的普通生物（非敌对怪）：猪牛羊、村民等都靠这个 Goal 用原版寻路追人，贴近了才咬/打 */
+    private final class RetaliateGoal implements Goal<Mob> {
+        private final Mob mob;
+        private long lastRepath;
+
+        RetaliateGoal(Mob mob) {
+            this.mob = mob;
+        }
+
+        @Override
+        public boolean shouldActivate() {
+            return rageTarget(mob) != null;
+        }
+
+        @Override
+        public boolean shouldStayActive() {
+            return rageTarget(mob) != null;
+        }
+
+        @Override
+        public void start() {
+            Player p = rageTarget(mob);
+            if (p == null) return;
+            mob.setTarget(p);
+            mob.lookAt(p, 30f, 30f);
+            mob.getPathfinder().moveTo(p, 1.0);
+            lastRepath = System.currentTimeMillis();
+        }
+
+        @Override
+        public void stop() {
+            mob.getPathfinder().stopPathfinding();
+            if (mob.getTarget() instanceof Player) mob.setTarget(null);
+        }
+
+        @Override
+        public void tick() {
+            long now = System.currentTimeMillis();
+            Player p = rageTarget(mob);
+            Rage r = rage.get(mob.getUniqueId());
+            if (p == null || r == null) return;
+            if (mob.getTarget() != p) mob.setTarget(p);
+            mob.lookAt(p, 30f, 30f);
+            boolean reach = inMeleeReach(mob, p);
+            // 贴脸时不用重算寻路；没路径也按 500ms 节流重试，避免卡住时每 tick 狂算 A*
+            if (!reach && now - lastRepath >= 500) {
+                mob.getPathfinder().moveTo(p, 1.0);
+                lastRepath = now;
+            }
+            if (now >= r.nextHit && reach) {
+                warStrike(mob, p);
+                // 反击过程中生物可能已经死亡/被清理，别把死实体重新写回记仇表
+                if (mob.isValid() && !mob.isDead() && rage.containsKey(r.mob)) {
+                    rage.put(r.mob, new Rage(r.mob, r.player, r.expireAt, now + warIntervalMs()));
+                }
+            }
+        }
+
+        @Override
+        public GoalKey<Mob> getKey() {
+            return warGoalKey;
+        }
+
+        @Override
+        public EnumSet<GoalType> getTypes() {
+            return EnumSet.of(GoalType.MOVE, GoalType.LOOK);
+        }
+    }
+
+    /** 当前该追的玩家；记仇到期、脱战范围外、玩家死亡/创造/旁观/换世界都返回 null（Goal 随之停下） */
+    private Player rageTarget(Mob mob) {
+        if (!isActive(Event.WAR) || mob instanceof Enemy) return null;
+        Rage r = rage.get(mob.getUniqueId());
+        if (r == null || r.expireAt <= System.currentTimeMillis()) return null;
+        if (!mob.isValid() || mob.isDead() || !mob.hasAI()) return null;
+        Player p = Bukkit.getPlayer(r.player);
+        if (p == null || !p.isOnline() || p.isDead() || !p.getWorld().equals(mob.getWorld())) return null;
+        if (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) return null;
+        double radius = warAngerRadius();
+        return mob.getLocation().distanceSquared(p.getLocation()) <= radius * radius ? p : null;
+    }
+
+    /** 和原版 Mob.isWithinMeleeAttackRange 一致：碰撞箱水平外扩后相交，并且有视线 */
+    private static boolean inMeleeReach(Mob mob, Player p) {
+        BoundingBox box = mob.getBoundingBox().clone().expand(MELEE_REACH, 0, MELEE_REACH);
+        return box.overlaps(p.getBoundingBox()) && mob.hasLineOfSight(p);
+    }
+
+    /** 可见的近战动作和伤害同一刻发生：转向、挥臂、前扑、叫声，然后才是伤害 */
+    private void warStrike(Mob mob, Player p) {
+        double dmg = warDamage();
+        if (dmg <= 0) return; // 把反击伤害关掉时不做挥手/前扑/叫声等攻击表现
+        mob.lookAt(p, 30f, 30f);
+        mob.swingMainHand();
+        if (mob.isOnGround() && !mob.isInWater()) {
+            Vector dir = p.getLocation().toVector().subtract(mob.getLocation().toVector()).setY(0);
+            if (dir.lengthSquared() > 1.0E-4) {
+                dir.normalize().multiply(0.35);
+                mob.setVelocity(new Vector(dir.getX(), 0.18, dir.getZ()));
+            }
+        }
+        Sound snd = mob.getAmbientSound();
+        if (snd != null) mob.getWorld().playSound(mob.getLocation(), snd, 0.9f, 0.8f);
+        if (p.getNoDamageTicks() > 0) p.setNoDamageTicks(0);
+        DamageSource src = DamageSource.builder(DamageType.MOB_ATTACK).withCausingEntity(mob).withDirectEntity(mob).build();
+        // MOB_ATTACK 会按难度缩放（困难 ×1.5、简单减半+1）；这里先反推，让配置里的数值就是裸装实际伤害
+        double raw = switch (p.getWorld().getDifficulty()) {
+            case HARD -> dmg / 1.5;
+            case EASY -> dmg <= 2 ? dmg : 2 * (dmg - 1);
+            default -> dmg;
+        };
+        p.damage(raw, src);
+    }
+
+    private void attachWarGoal(Mob mob) {
+        if (!mob.hasAI() || mob instanceof Enemy) return;
+        MobGoals goals = Bukkit.getMobGoals();
+        if (goals.hasGoal(mob, warGoalKey)) return;
+        goals.addGoal(mob, 0, new RetaliateGoal(mob)); // 优先级 0：盖过动物逃跑的 PanicGoal（优先级 1）
+    }
+
+    private void removeRage(UUID mobId) {
+        Rage r = rage.remove(mobId);
+        if (r == null) return;
+        Entity e = Bukkit.getEntity(mobId);
+        // 只清理被动生物挂上的 Goal/寻路/目标；敌对怪的原版 AI 不归战争管，记仇到期或事件结束也不打断它追人
+        if (e instanceof Mob mob && !(mob instanceof Enemy)) {
+            MobGoals goals = Bukkit.getMobGoals();
+            if (goals.hasGoal(mob, warGoalKey)) goals.removeGoal(mob, warGoalKey);
+            mob.getPathfinder().stopPathfinding();
+            if (mob.getTarget() instanceof Player) mob.setTarget(null);
+        }
+        if (speedBoosted.remove(mobId) && e instanceof LivingEntity l && l.isValid()) {
+            PotionEffect eff = l.getPotionEffect(PotionEffectType.SPEED);
+            if (eff != null && eff.getAmplifier() == 1) l.removePotionEffect(PotionEffectType.SPEED);
+        }
+    }
+
+    private void clearRage() {
+        for (UUID u : new ArrayList<>(rage.keySet())) removeRage(u);
+        rage.clear();
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onAttack(EntityDamageByEntityEvent e) {
         if (!isActive(Event.WAR)) return;
@@ -680,7 +848,10 @@ final class WorldEvents implements Listener {
         Rage old = rage.get(victim.getUniqueId());
         long next = old != null && old.nextHit > now ? old.nextHit : now + 300;
         rage.put(victim.getUniqueId(), new Rage(victim.getUniqueId(), attacker.getUniqueId(), expire, next));
-        if (victim instanceof Mob mob) mob.setTarget(attacker);
+        if (victim instanceof Mob mob) {
+            if (!(victim instanceof Enemy)) attachWarGoal(mob);
+            mob.setTarget(attacker);
+        }
         if (!(victim instanceof Enemy)) {
             int ticks = (int) Math.min(Integer.MAX_VALUE, Math.max(20, (expire - now) / 50));
             victim.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, ticks, 1, false, false, true), true);
@@ -691,34 +862,23 @@ final class WorldEvents implements Listener {
     private void tickRage() {
         if (rage.isEmpty()) return;
         long now = System.currentTimeMillis();
-        double radius = Math.max(4, cfgD("world-events.war.anger-radius", 20));
-        double dmg = cfgD("world-events.war.retaliate-damage", 3.0);
-        long interval = (long) (Math.max(0.2, cfgD("world-events.war.retaliate-interval-seconds", 1.5)) * 1000);
+        double radius = warAngerRadius();
         for (Rage r : new ArrayList<>(rage.values())) {
-            if (r.expireAt <= now) { rage.remove(r.mob); continue; }
+            if (r.expireAt <= now) { removeRage(r.mob); continue; }
             Entity e = Bukkit.getEntity(r.mob);
-            if (!(e instanceof LivingEntity mob) || mob.isDead() || !mob.isValid()) { rage.remove(r.mob); continue; }
+            if (!(e instanceof LivingEntity mob) || mob.isDead() || !mob.isValid()) { removeRage(r.mob); continue; }
             Player p = Bukkit.getPlayer(r.player);
-            if (p == null || !p.isOnline() || p.isDead() || !p.getWorld().equals(mob.getWorld())
-                    || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) {
-                if (p == null || !p.isOnline()) rage.remove(r.mob);
+            if (p == null || !p.isOnline()) { removeRage(r.mob); continue; }
+            if (p.isDead() || !p.getWorld().equals(mob.getWorld())
+                    || p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) continue;
+            if (mob instanceof Enemy) {
+                if (mob instanceof Mob m && m.getTarget() != p) m.setTarget(p); // 敌对怪本来就自己会打，只保证它锁定攻击者
                 continue;
             }
-            if (mob instanceof Mob m && m.getTarget() != p) m.setTarget(p);
-            if (mob instanceof Enemy) continue; // 敌对怪本来就自己会打，只保证它锁定攻击者
-            if (now < r.nextHit) continue;
-            if (mob.getLocation().distanceSquared(p.getLocation()) > radius * radius) continue;
-            if (!mob.hasLineOfSight(p)) continue;
-            if (p.getNoDamageTicks() > 0) p.setNoDamageTicks(0);
-            DamageSource src = DamageSource.builder(DamageType.MOB_ATTACK).withCausingEntity(mob).withDirectEntity(mob).build();
-            // MOB_ATTACK 会按难度缩放（困难 ×1.5、简单减半+1）；这里先反推，让配置里的数值就是裸装实际伤害
-            double raw = switch (p.getWorld().getDifficulty()) {
-                case HARD -> dmg / 1.5;
-                case EASY -> dmg <= 2 ? dmg : 2 * (dmg - 1);
-                default -> dmg;
-            };
-            p.damage(raw, src);
-            rage.put(r.mob, new Rage(r.mob, r.player, r.expireAt, now + interval));
+            if (!(mob instanceof Mob m)) continue;
+            if (m.getLocation().distanceSquared(p.getLocation()) > radius * radius) continue; // 脱战范围外不追，记仇还在
+            attachWarGoal(m);
+            if (m.hasAI() && m.getTarget() != p) m.setTarget(p);
         }
     }
 
@@ -739,9 +899,9 @@ final class WorldEvents implements Listener {
         if (!isActive(Event.WAR)) return;
         LivingEntity victim = e.getEntity();
         if (skipWarTarget(victim) || !isMainWorld(victim.getWorld())) return;
+        removeRage(victim.getUniqueId());
         Player killer = victim.getKiller();
         if (killer == null || killer.equals(victim)) return;
-        rage.remove(victim.getUniqueId());
         if (!killer.isOnline() || killer.isDead() || !isMainWorld(killer.getWorld())) return;
         double dmg = cfgD("world-events.war.death-damage", 4.0);
         if (dmg <= 0) return;
@@ -1078,7 +1238,7 @@ final class WorldEvents implements Listener {
 
     void shutdown() {
         save();
-        rage.clear();
+        clearRage();
         clearSpeedBoosts();
         if (weatherHeld) releaseWeather();
         hideBar();

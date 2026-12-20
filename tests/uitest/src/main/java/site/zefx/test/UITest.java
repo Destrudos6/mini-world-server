@@ -1,5 +1,6 @@
 package site.zefx.test;
 
+import com.destroystokyo.paper.entity.ai.GoalKey;
 import java.util.Locale;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -10,11 +11,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.ZombieVillager;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -28,6 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>/uitest weather [世界]：打印当前天气和持续时间（测试事件固定天气）。
  *
  * <p>/uitest plaguecheck [世界]：数瘟疫事件刷出的僵尸村民总数和其中「不怕太阳」的数量。
+ *
+ * <p>/uitest mobinfo &lt;选择器&gt;：打印生物的坐标、朝向、AI、目标、是否挂着战争的追击 Goal、疾跑效果和寻路状态。
  *
  * <p>只在测试服安装（由 tests/harness 复制），绝不进 plugins.txt、不上正式服。
  */
@@ -45,7 +51,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | dialog <main|homes|claims|players|travel|style|tools|misc>");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | dialog <main|homes|claims|players|travel|style|tools|misc>");
     }
 
     @Override
@@ -125,6 +131,42 @@ public final class UITest extends JavaPlugin {
                 if (!zv.shouldBurnInDay()) noBurn++;
             }
             sender.sendMessage("uitest plague total=" + total + " noBurn=" + noBurn);
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("mobinfo")) {
+            if (args.length < 2) {
+                sender.sendMessage("用法：/uitest mobinfo <选择器>");
+                return true;
+            }
+            Entity e = null;
+            try {
+                for (Entity x : Bukkit.selectEntities(sender, args[1])) { e = x; break; }
+            } catch (Exception ex) {
+                sender.sendMessage("uitest mobinfo 失败：" + ex);
+                return true;
+            }
+            if (e == null) {
+                sender.sendMessage("uitest mobinfo none");
+                return true;
+            }
+            boolean ai = false, goal = false, speed = false, hasPath = false;
+            String target = "none";
+            if (e instanceof Mob m) {
+                ai = m.hasAI();
+                LivingEntity tg = m.getTarget();
+                if (tg != null) target = tg.getName();
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh != null) goal = Bukkit.getMobGoals().hasGoal(m, GoalKey.of(Mob.class, new NamespacedKey(jh, "war_retaliate")));
+                hasPath = m.getPathfinder().hasPath();
+            }
+            if (e instanceof LivingEntity l) {
+                PotionEffect eff = l.getPotionEffect(PotionEffectType.SPEED);
+                speed = eff != null && eff.getAmplifier() == 1;
+            }
+            Location loc = e.getLocation();
+            sender.sendMessage(String.format(Locale.ROOT,
+                    "uitest mobinfo type=%s x=%.2f y=%.2f z=%.2f yaw=%.1f ai=%s target=%s goal=%s speed=%s path=%s",
+                    e.getType(), loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), ai, target, goal, speed, hasPath));
             return true;
         }
         if (args[0].equalsIgnoreCase("weather")) {

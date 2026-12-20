@@ -17,3 +17,5 @@ plugins/MiniWorld/config.yml|    creeper-replace-chance: 0.35 # 主世界自然�
 plugins/MiniWorld/config.yml|    witch-replace-chance: 0.25 # 主世界自然刷新的敌对怪有多少概率变成女巫|    witch-replace-chance: 1.0 # 主世界自然刷新的敌对怪有多少概率变成女巫
 plugins/MiniWorld/config.yml|    group-interval-seconds: 90 # 每隔多少秒判定一次要不要在玩家附近刷僵尸村民|    group-interval-seconds: 3 # 每隔多少秒判定一次要不要在玩家附近刷僵尸村民
 plugins/MiniWorld/config.yml|    group-chance: 0.4 # 每个玩家每次判定的触发概率|    group-chance: 1.0 # 每个玩家每次判定的触发概率
+# 17-world-events：记仇 30 秒太慢，测试里缩到 5 秒好验证「记仇到期后不再追打」
+plugins/MiniWorld/config.yml|    anger-seconds: 30 # 被打后记仇多久（秒）|    anger-seconds: 5 # 被打后记仇多久（秒）

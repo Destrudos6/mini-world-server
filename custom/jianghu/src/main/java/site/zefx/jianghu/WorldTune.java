@@ -45,16 +45,35 @@ final class WorldTune {
                 : List.of("world_nether", "world_the_end");
         for (World w : worlds) {
             if (w.equals(main) || exclude.contains(w.getName()) || done.contains(w.getName())) continue;
-            tune(w);
+            try {
+                tune(w);
+            } catch (RuntimeException ex) {
+                // 单个世界的配置或 API 出错不能把整个插件带崩，也不每 5 秒重复报错
+                done.add(w.getName());
+                plugin.getLogger().warning("世界性能：优化 " + w.getName() + " 失败：" + ex.getMessage());
+            }
         }
     }
 
     private void tune(World w) {
         var cfg = plugin.getConfig();
+        // Paper 的 setViewDistance / setSimulationDistance 只接受 2~32，超范围会抛异常
         int view = cfg.getInt("performance.extra-view-distance", 8);
-        if (view > 0 && w.getViewDistance() > view) w.setViewDistance(view);
+        if (view > 0) {
+            if (view < 2 || view > 32) {
+                plugin.getLogger().warning("世界性能：extra-view-distance=" + view + " 不在 2~32 之间，跳过 " + w.getName());
+            } else if (w.getViewDistance() > view) {
+                w.setViewDistance(view);
+            }
+        }
         int sim = cfg.getInt("performance.extra-simulation-distance", 6);
-        if (sim > 0 && w.getSimulationDistance() > sim) w.setSimulationDistance(sim);
+        if (sim > 0) {
+            if (sim < 2 || sim > 32) {
+                plugin.getLogger().warning("世界性能：extra-simulation-distance=" + sim + " 不在 2~32 之间，跳过 " + w.getName());
+            } else if (w.getSimulationDistance() > sim) {
+                w.setSimulationDistance(sim);
+            }
+        }
         // 视距/模拟距离改完后，模拟距离不能大于视距
         if (w.getSimulationDistance() > w.getViewDistance()) w.setSimulationDistance(w.getViewDistance());
 
@@ -68,14 +87,22 @@ final class WorldTune {
             int ambient = cfg.getInt("performance.extra-ambient-limit", 5);
             if (ambient > 0 && (w.getAmbientSpawnLimit() < 0 || w.getAmbientSpawnLimit() > ambient)) w.setAmbientSpawnLimit(ambient);
             int every = cfg.getInt("performance.extra-ticks-per-monster-spawn", 2);
-            if (every > 1 && w.getTicksPerMonsterSpawns() < every) w.setTicksPerMonsterSpawns(every);
+            // 0 表示这个世界的怪物刷新被关掉了，不能当成「间隔太小」再改成 2
+            long curEvery = w.getTicksPerMonsterSpawns();
+            if (every > 1 && curEvery > 0 && curEvery < every) w.setTicksPerMonsterSpawns(every);
         }
 
         double radius = cfg.getDouble("performance.extra-border-radius", 0);
         if (radius > 0) {
             WorldBorder border = w.getWorldBorder();
             double diameter = radius * 2;
-            if (border.getSize() > diameter) border.setSize(diameter);
+            // setSize 要求直径在 [1, getMaxSize()] 内，超出会抛异常
+            if (diameter < 1.0 || diameter > border.getMaxSize()) {
+                plugin.getLogger().warning("世界性能：extra-border-radius=" + radius + " 对应的直径 " + diameter
+                        + " 超出范围 [1, " + border.getMaxSize() + "]，跳过 " + w.getName());
+            } else if (border.getSize() > diameter) {
+                border.setSize(diameter);
+            }
         }
 
         done.add(w.getName());

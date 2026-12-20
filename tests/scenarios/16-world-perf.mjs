@@ -10,9 +10,10 @@ export default {
     t.check(!!m, "日志里有 world_twilight 的性能优化记录");
     if (m) {
       const [, view, sim, monster, animal, water, ambient, every] = m.map(Number);
-      // 测试服 server.properties 固定 view-distance=4 / simulation-distance=4（server.mjs），插件只能往低调、不能抬高
-      t.check(view === 4, `不抬高测试服已有的低视距 4（实际 ${view}）`);
-      t.check(sim === 4, `不抬高测试服已有的低模拟距离 4（实际 ${sim}）`);
+      // 测试服 server.properties 固定 view-distance=4 / simulation-distance=4（server.mjs），
+      // tests/server-overrides.txt 只在测试服把上限压到 3/2，所以这里能验证插件真的把 4/4 调低
+      t.check(view === 3, `视距从测试服的 4 收紧到上限 3（实际 ${view}）`);
+      t.check(sim === 2, `模拟距离从测试服的 4 收紧到上限 2（实际 ${sim}）`);
       t.check(sim <= view, `模拟距离不大于视距（${sim} ≤ ${view}）`);
       t.check(monster === 30, `敌对怪上限收紧到 30（实际 ${monster}）`);
       t.check(animal === 8, `动物上限收紧到 8（实际 ${animal}）`);

@@ -146,11 +146,11 @@
 | `level-bonus.*` | 见 docs/02 第 9 节 | 等级属性加成 |
 | `performance.enabled` | true | 附加世界性能自动优化总开关 |
 | `performance.excluded-worlds` | `[world_nether, world_the_end]` | 不套用附加世界限制的世界名 |
-| `performance.extra-view-distance` / `extra-simulation-distance` | 8 / 6 | 附加世界视距 / 模拟距离上限（只往低调） |
+| `performance.extra-view-distance` / `extra-simulation-distance` | 8 / 6 | 附加世界视距 / 模拟距离上限（只往低调；有效范围 2~32，范围外跳过并警告） |
 | `performance.extra-limit-spawns` | true | 是否限制附加世界刷怪 |
 | `performance.extra-monster-limit` / `extra-animal-limit` / `extra-water-animal-limit` / `extra-ambient-limit` | 30 / 8 / 3 / 5 | 附加世界各类生物同时上限（只往低调） |
-| `performance.extra-ticks-per-monster-spawn` | 2 | 附加世界怪物刷新尝试间隔（tick，只往大调） |
-| `performance.extra-border-radius` | 0 | 附加世界边界半径（格，0 = 不改；新世界建议设 3000） |
+| `performance.extra-ticks-per-monster-spawn` | 2 | 附加世界怪物刷新尝试间隔（tick，只往大调；世界设为 0 关闭刷怪时保持关闭） |
+| `performance.extra-border-radius` | 0 | 附加世界边界半径（格，0 = 不改；新世界建议设 3000；直径须在 [1, 边界最大尺寸] 内，范围外跳过并警告） |
 | `twilight.enabled` | true | 暮色世界开关（菜单开关会写回这个文件） |
 | `twilight.min-level` | 20 | 全服解锁等级 |
 | `twilight.dusk-time` | 12600 | 锁定时间 |

@@ -137,6 +137,12 @@
 72. **世界事件速度 II 残留清理**：`speedBoosted` 记录战争期间加过速度 II 的被动生物；记仇到期、生物死亡、目标玩家下线、事件结束或直接切换、关服时清掉记录，并尝试移除 `SPEED amplifier 1` 药水（只按 amplifier 1 判断，无法区分玩家/其它来源给的速度 II，会一并移除；实体已卸载/不在线时只能清掉记录，药水效果随时间消失）。`tickRage` 每秒还会兜底清掉不在 `rage` 里的残留记录，防止集合只增不减。
 73. **revives.yml / world-events.yml 的同步保存**：两个文件状态小、保存频率低（死亡/登录/跨日/事件阶段变化），保留同步 YAML 写入（测试和崩溃一致性都要立刻看到完整文件，没改异步写）；改为先写同目录 `.tmp` 再 `ATOMIC_MOVE` 替换，进程崩溃时避免留下写了一半的 YAML（不含断电：没有 fsync，掉电仍可能丢最后一次更新）。`ReviveManager.onSync` 一次同步里多个玩家的番茄变化合并成一次写盘；`WorldEvents.start` 切换事件时不再先 `finishCurrent` 写一次再写一次。
 
+## 主线程回调与配置快照（2026-12-20）
+
+74. **HTTP 回调线程不能直接碰 Bukkit/玩家**：`Api.post`/`get` 用 `java.net.http` 的 `sendAsync`，完成回调跑在 HTTP 线程；Paper 上直接 `sendMessage`/开界面/动背包会抛 `IllegalStateException`（消息发不出去），还可能和主线程抢缓存。本次改动覆盖的 `JiangHu`/`ShopGui`/`ShopDialogs`/`MenuGui` 回调统一走 `JiangHu.runMain(Runnable)`：`runTask` 调度失败（关服/插件停用）时捕获 `RuntimeException`，每个启用周期只警告一次不刷屏；回调里操作玩家前先 `p.isOnline()`。`Gameplay`/`MoonItems` 里的旧回调仍是裸 `Bukkit.getScheduler().runTask`（留待后续 PR 迁移，避免与在跑 PR 冲突）；`ReviveManager.onPreLogin` 是异步登录线程里同步 `.get(4s)`，不碰 Bukkit API。新增异步回调照 `runMain` 写，不要裸调不捕获。
+75. **`ranks`/`shop` 只做整对快照，不原地改**：以前 HTTP 线程直接给 `ranks`/`shop` 赋值（非 `volatile`，且可能只更新一半）→ 改为 `volatile` 字段 + HTTP 线程校验/深拷贝 + 主线程任务里整对替换；`Api.post`/`get` 统一对空响应、非 JSON、HTTP ≥400 但缺 `error` 的响应、以及网络异常返回 `{error, _status}`（网络异常 `_status` 为 0，并带 `_not_sent`/`_why`；`Gameplay` 金币队列据此区分请求发出前失败可重试与超时等不确定情况不自动重试，避免 #24 的断网重试被吞掉）而不是 NPE；配置为空、缺数组、条目不是对象，或 ranks 条目缺 ranks.json 的必需字段/类型不对（`level` 需从 0 连续、还校验 `name/color/hours/group/reward/coins/realm/perms/items` 等）、shop 条目缺 `key/id/cat/name/amount/price/min_level` 或类型不对，都算坏配置，保留旧快照并限频 60 秒告警。
+76. **`handleSync` 的 `changed` 只省刷新，不能省复活对账**：玩家数据没变且没处理新事件时不再每 5 秒全量 `levelBonus.refreshAll()`/`spirits.onSync()`/`hud.tickAll()`（HUD 1 秒定时器照常刷新）；一旦处理了新事件，三者也都会在事件后刷新；`revives.onSync(r)` 每轮都要跑——19 号剧本用 `/jh revive day auto` 模拟跨日，网页玩家数据没变也要把今日番茄次数拿回来。管理面板 `MenuGui.admin` 直接改 `plugin.cache` 并立刻刷新 `levelBonus.refresh(t)`、`spirits.onSync()`、`hud.tickAll()`，同时调用 `plugin.requestSync()` 补拉一轮同步，修正 `/api/server/admin` 没返回的 `next/discount/limit/orders` 等派生字段（同步请求进行中时用 `resyncRequested` 标记，完成后补跑一次，不会递归）；以后再加直接改缓存字段的地方也要照做。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。

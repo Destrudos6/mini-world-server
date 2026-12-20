@@ -96,7 +96,10 @@ final class ShopDialogs implements Listener {
                             if (a == null || a.length() < 6) { JiangHu.msg(p, "&c密码至少 6 位"); return; }
                             if (!a.equals(b)) { JiangHu.msg(p, "&c两次输入不一样"); return; }
                             plugin.api.post("/api/server/setpw", java.util.Map.of("uuid", p.getUniqueId().toString(), "password", a)).thenAccept(r ->
-                                    JiangHu.msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页密码已设置，网页上用游戏 ID 和这个密码登录"));
+                                    plugin.runMain(() -> {
+                                        if (p.isOnline())
+                                            JiangHu.msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页密码已设置，网页上用游戏 ID 和这个密码登录");
+                                    }));
                         }),
                         button("取消", null, 120, (v, x) -> {}))));
     }
@@ -195,7 +198,7 @@ final class ShopDialogs implements Listener {
         e.setCancelled(true);
         pending.remove(uuid, pd);
         String text = PlainTextComponentSerializer.plainText().serialize(e.message()).trim();
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        plugin.runMain(() -> {
             Player p = Bukkit.getPlayer(uuid);
             if (p == null || !p.isOnline()) return;
             if (text.isEmpty() || text.equalsIgnoreCase("取消") || text.equalsIgnoreCase("cancel")) {

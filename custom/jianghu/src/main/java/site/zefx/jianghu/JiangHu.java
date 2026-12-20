@@ -53,6 +53,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 
 public final class JiangHu extends JavaPlugin implements Listener {
     static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
@@ -67,10 +68,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
     Api api;
     /** 最近一次同步拿到的在线玩家数据 */
     final Map<UUID, JsonObject> cache = new ConcurrentHashMap<>();
-    JsonArray ranks = new JsonArray();
-    JsonArray shop = new JsonArray();
+    /** 网页配置快照：只在主线程整对替换（volatile 安全发布），发布后不再修改 */
+    volatile JsonArray ranks = new JsonArray();
+    volatile JsonArray shop = new JsonArray();
 
     private final AtomicBoolean syncing = new AtomicBoolean(false);
+    private final AtomicBoolean resyncRequested = new AtomicBoolean(false);
+    private final AtomicBoolean runMainWarned = new AtomicBoolean(false);
+    private volatile long lastConfigWarn;
     private final List<Long> acks = new ArrayList<>();
     private final Set<Long> handled = new LinkedHashSet<>();
     private final Map<UUID, BossBar> bars = new HashMap<>();
@@ -122,6 +127,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onEnable() {
+        runMainWarned.set(false);
+        lastConfigWarn = 0;
+        syncing.set(false);
+        resyncRequested.set(false);
         saveDefaultConfig();
         getConfig().options().copyDefaults(true); // 新加的配置项补进 config.yml，方便调
         // 菜单改用原生 Dialog 后资源包不再包含 MCGUI 菜单界面；老服务器配置里的旧提示改掉
@@ -162,10 +171,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
         hud = new ScoreboardHud(this);
         Bukkit.getPluginManager().registerEvents(hud, this);
         if (fresh) {
-            api.post("/api/server/register", Map.of()).thenAccept(r -> {
+            api.post("/api/server/register", Map.of()).thenAccept(r -> runMain(() -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
                 else getLogger().warning("注册失败：" + r.get("error") + "（如果网页之前注册过别的服务器，需要在网页后台重置）");
-            });
+            }));
         }
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(dialogs, this);
@@ -219,20 +228,119 @@ public final class JiangHu extends JavaPlugin implements Listener {
         });
     }
 
+    /** 异步回调统一切回主线程；插件停用/调度器不可用时忽略回调，只警告一次不刷屏 */
+    void runMain(Runnable task) {
+        try {
+            Bukkit.getScheduler().runTask(this, task);
+        } catch (RuntimeException ex) {
+            if (runMainWarned.compareAndSet(false, true))
+                getLogger().log(Level.WARNING, "插件已停用或调度器不可用，忽略异步回调", ex);
+        }
+    }
+
     void loadConfig() {
-        api.get("/api/config").thenAccept(o -> {
-            if (o != null && o.has("ranks")) {
-                ranks = o.getAsJsonArray("ranks");
-                shop = o.getAsJsonArray("shop");
+        api.get("/api/config").whenComplete((o, err) -> {
+            if (err != null) {
+                warnConfig("读取网页配置失败：" + err.getMessage());
+                return;
             }
-        }).exceptionally(e -> {
-            getLogger().warning("读取网页配置失败：" + e.getMessage());
-            return null;
+            JsonArray r = o != null && o.get("ranks") instanceof JsonArray a ? a : null;
+            JsonArray s = o != null && o.get("shop") instanceof JsonArray a ? a : null;
+            if (r == null || s == null || r.isEmpty() || s.isEmpty() || !validRanks(r) || !validShop(s)) {
+                warnConfig("网页配置为空或格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
+                return;
+            }
+            JsonArray nr = new JsonArray(), ns = new JsonArray();
+            for (JsonElement e : r) nr.add(e.deepCopy());
+            for (JsonElement e : s) ns.add(e.deepCopy());
+            // HTTP 线程只解析+复制；主线程整对替换，读的人不会看到新 ranks 配旧 shop
+            runMain(() -> {
+                ranks = nr;
+                shop = ns;
+            });
         });
     }
 
+    private void warnConfig(String message) {
+        long now = System.currentTimeMillis();
+        if (now - lastConfigWarn < 60_000) return;
+        lastConfigWarn = now;
+        getLogger().warning(message);
+    }
+
+    private static boolean validRanks(JsonArray a) {
+        int expected = 0;
+        for (JsonElement e : a) {
+            if (!e.isJsonObject()) return false;
+            JsonObject o = e.getAsJsonObject();
+            if (!intNum(o, "level") || !num(o, "hours") || !intNum(o, "coins") || !intNum(o, "claim")
+                    || !intNum(o, "fly_claim") || !intNum(o, "fly_global") || !intNum(o, "limit_add")) return false;
+            if (!str(o, "realm") || !str(o, "name") || !str(o, "color") || !str(o, "group") || !str(o, "reward")) return false;
+            if (!bool(o, "limit_double") || !optNum(o, "discount") || !strArray(o, "perms") || !rankItems(o, "items")) return false;
+            if (o.get("level").getAsInt() != expected++) return false;
+        }
+        return true;
+    }
+
+    private static boolean validShop(JsonArray a) {
+        for (JsonElement e : a) {
+            if (!e.isJsonObject()) return false;
+            JsonObject o = e.getAsJsonObject();
+            if (!str(o, "key") || !str(o, "id") || !str(o, "cat") || !str(o, "name")) return false;
+            if (!intNum(o, "amount") || !intNum(o, "price") || !intNum(o, "min_level")) return false;
+        }
+        return true;
+    }
+
+    private static boolean num(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber();
+    }
+
+    private static boolean intNum(JsonObject o, String k) {
+        if (!num(o, k)) return false;
+        double d = o.get(k).getAsDouble();
+        return !Double.isNaN(d) && !Double.isInfinite(d) && d == Math.rint(d);
+    }
+
+    private static boolean optNum(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && (e.isJsonNull() || (e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()));
+    }
+
+    private static boolean str(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString();
+    }
+
+    private static boolean bool(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean();
+    }
+
+    private static boolean strArray(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonArray()) return false;
+        for (JsonElement x : e.getAsJsonArray())
+            if (!x.isJsonPrimitive() || !x.getAsJsonPrimitive().isString()) return false;
+        return true;
+    }
+
+    private static boolean rankItems(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonArray()) return false;
+        for (JsonElement x : e.getAsJsonArray()) {
+            if (!x.isJsonArray()) return false;
+            JsonArray it = x.getAsJsonArray();
+            if (it.size() < 2 || !it.get(0).isJsonPrimitive() || !it.get(0).getAsJsonPrimitive().isString()
+                    || !it.get(1).isJsonPrimitive() || !it.get(1).getAsJsonPrimitive().isNumber()) return false;
+        }
+        return true;
+    }
+
     JsonObject rank(int level) {
-        for (JsonElement e : ranks) if (e.getAsJsonObject().get("level").getAsInt() == level) return e.getAsJsonObject();
+        JsonArray snapshot = ranks;
+        for (JsonElement e : snapshot) if (e.getAsJsonObject().get("level").getAsInt() == level) return e.getAsJsonObject();
         return null;
     }
 
@@ -277,6 +385,23 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     private void sync() {
         if (!syncing.compareAndSet(false, true)) return;
+        sendSync();
+    }
+
+    /** 管理操作改完数据后立刻补一轮同步，拿到完整的派生字段（next/discount/limit/orders 等） */
+    void requestSync() {
+        if (!syncing.compareAndSet(false, true)) {
+            resyncRequested.set(true);
+            return;
+        }
+        sendSync();
+    }
+
+    private void resyncIfRequested() {
+        if (resyncRequested.getAndSet(false) && isEnabled()) sync();
+    }
+
+    private void sendSync() {
         List<Map<String, Object>> online = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers())
             online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", AdminMode.active(p)));
@@ -284,29 +409,31 @@ public final class JiangHu extends JavaPlugin implements Listener {
         acks.clear();
         List<String> ops = new ArrayList<>();
         for (org.bukkit.OfflinePlayer o : Bukkit.getOperators()) ops.add(o.getUniqueId().toString());
-        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops)).whenComplete((r, err) -> {
+        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops)).whenComplete((r, err) -> runMain(() -> {
             syncing.set(false);
             if (err != null || r == null || r.has("error")) {
-                Bukkit.getScheduler().runTask(this, () -> acks.addAll(sending));
-                if (r != null && r.get("_status").getAsInt() == 403) {
+                acks.addAll(sending);
+                if (r != null && r.has("_status") && r.get("_status").getAsInt() == 403) {
                     // 网页没有登记密钥（重装过、或管理员在网页上重置了）：自动用现在的密钥重新注册，一分钟最多试一次
                     long now = System.currentTimeMillis();
                     if (now - lastRegister > 60000) {
                         lastRegister = now;
-                        api.post("/api/server/register", Map.of()).thenAccept(x -> {
+                        api.post("/api/server/register", Map.of()).thenAccept(x -> runMain(() -> {
                             if (x.has("ok")) getLogger().info("已重新向网页注册服务器");
                             else getLogger().warning("网页拒绝了服务器密钥：" + r.get("error") + "。如果服务器重装过，请在网页「管理」页点「重置服务器密钥」");
-                        });
+                        }));
                     }
                 }
+                resyncIfRequested();
                 return;
             }
-            Bukkit.getScheduler().runTask(this, () -> handleSync(r));
-        });
+            handleSync(r);
+            resyncIfRequested();
+        }));
     }
 
     private void handleSync(JsonObject r) {
-        // 玩家数据没变时不清空/替换缓存，省掉每 5 秒一次的全量页面重建；变了才通知界面刷新
+        // 玩家数据没变时不替换缓存，也不重复刷新等级加成/精灵/HUD；变了才刷新
         boolean changed = false;
         if (r.has("players")) {
             Map<UUID, JsonObject> next = new HashMap<>();
@@ -320,10 +447,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
-        if (levelBonus != null) levelBonus.refreshAll();
-        if (spirits != null) spirits.onSync();
+        // 复活每轮都要对账：跨日/改日期后玩家数据可能没变，也要把今天的番茄次数补回来
         if (revives != null) revives.onSync(r);
-        if (hud != null) hud.tickAll();
+        boolean handledEvent = false;
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();
@@ -334,8 +460,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
             if (done) {
                 handled.add(id);
                 acks.add(id);
+                handledEvent = true;
                 if (handled.size() > 2000) handled.remove(handled.iterator().next());
             }
+        }
+        if (changed || handledEvent) {
+            if (levelBonus != null) levelBonus.refreshAll();
+            if (spirits != null) spirits.onSync();
+            if (hud != null) hud.tickAll();
         }
     }
 
@@ -520,7 +652,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             bar.progress(Math.max(0f, Math.min(1f, left / (float) total)));
             if (left == 0 && finishing.add(p.getUniqueId())) {
                 api.post("/api/server/focus", Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "action", "finish"))
-                        .whenComplete((r, e) -> finishing.remove(p.getUniqueId()));
+                        .whenComplete((r, e) -> runMain(() -> finishing.remove(p.getUniqueId())));
             }
         }
     }
@@ -1098,7 +1230,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     boolean freeUtilities(Player p) {
         if (p.isOp()) return true;
         JsonObject c = cache.get(p.getUniqueId());
-        return c != null && !ranks.isEmpty() && c.get("level").getAsInt() >= ranks.size() - 1;
+        JsonArray snapshot = ranks;
+        return c != null && !snapshot.isEmpty() && c.get("level").getAsInt() >= snapshot.size() - 1;
     }
 
     /** 这个功能现在要多少金币；0 = 不收（免费、不满足条件、或交给 Essentials 自己报错） */
@@ -1136,7 +1269,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (price <= 0) return true;
         String name = Map.of("repair", "修理", "feed", "吃饱", "heal", "回血").get(kind);
         api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name)).thenAccept(r ->
-                Bukkit.getScheduler().runTask(this, () -> {
+                runMain(() -> {
                     if (!p.isOnline()) return;
                     if (r.has("error")) {
                         msg(p, "&c" + name + "：" + r.get("error").getAsString());
@@ -1271,8 +1404,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
         switch (command.getName()) {
             case "web" -> {
                 if (args.length >= 2 && args[0].equalsIgnoreCase("confirm")) {
-                    api.post("/api/server/pwconfirm", Map.of("uuid", uuid, "token", args[1])).thenAccept(r ->
-                            msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页账号已确认，回网页用游戏 ID 和密码登录吧"));
+                    api.post("/api/server/pwconfirm", Map.of("uuid", uuid, "token", args[1])).thenAccept(r -> runMain(() -> {
+                        if (p.isOnline())
+                            msg(p, r.has("error") ? "&c" + r.get("error").getAsString() : "&a网页账号已确认，回网页用游戏 ID 和密码登录吧");
+                    }));
                     return true;
                 }
                 sendWeb(p);
@@ -1416,9 +1551,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "fly" -> {
                 String kind = args.length > 1 && (args[1].contains("全") || args[1].equalsIgnoreCase("global")) ? "global" : "claim";
                 api.post("/api/server/fly", Map.of("uuid", uuid, "name", p.getName(), "kind", kind))
-                        .thenAccept(r -> {
-                            if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
-                        });
+                        .thenAccept(r -> runMain(() -> {
+                            if (p.isOnline() && r.has("error")) msg(p, "&c" + r.get("error").getAsString());
+                        }));
             }
             case "title" -> {
                 if (!p.hasPermission("jianghu.title")) {
@@ -1427,9 +1562,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
                 String text = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
                 api.post("/api/server/title", Map.of("uuid", uuid, "name", p.getName(), "text", text))
-                        .thenAccept(r -> {
-                            if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
-                        });
+                        .thenAccept(r -> runMain(() -> {
+                            if (p.isOnline() && r.has("error")) msg(p, "&c" + r.get("error").getAsString());
+                        }));
             }
             case "trail" -> {
                 if (!p.hasPermission("jianghu.trail.basic") && !p.hasPermission("jianghu.trail.advanced")) {
@@ -1457,14 +1592,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 String act = args[1].toLowerCase(Locale.ROOT);
                 api.post("/api/server/admin", Map.of("by", p.getName(), "action", act, "target", args[2], "amount", args[3],
                                 "mode", act.equals("level") || args.length > 4 ? "set" : "add", "rewards", args.length > 4 && args[4].equals("reward")))
-                        .thenAccept(r -> {
+                        .thenAccept(r -> runMain(() -> {
+                            if (!p.isOnline()) return;
                             if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());
                             else {
                                 JsonObject pl = r.getAsJsonObject("player");
                                 msg(p, "&a已调整：" + pl.get("name").getAsString() + " 现在 " + pl.get("coins").getAsInt() + " 金币 · "
                                         + pl.get("hours").getAsDouble() + " 小时 · " + pl.get("rank").getAsString());
                             }
-                        });
+                        }));
             }
             default -> msg(p, "&7用法：/jh help");
         }
@@ -1496,13 +1632,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     Set<String> categories() {
         Set<String> s = new LinkedHashSet<>();
-        for (JsonElement e : shop) s.add(e.getAsJsonObject().get("cat").getAsString());
+        JsonArray snapshot = shop;
+        for (JsonElement e : snapshot) s.add(e.getAsJsonObject().get("cat").getAsString());
         return s;
     }
 
     List<JsonObject> itemsOf(String cat) {
         List<JsonObject> l = new ArrayList<>();
-        for (JsonElement e : shop) if (e.getAsJsonObject().get("cat").getAsString().equals(cat)) l.add(e.getAsJsonObject());
+        JsonArray snapshot = shop;
+        for (JsonElement e : snapshot) if (e.getAsJsonObject().get("cat").getAsString().equals(cat)) l.add(e.getAsJsonObject());
         return l;
     }
 

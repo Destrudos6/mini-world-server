@@ -11,9 +11,9 @@
 
 | 类 | 职责 | 关键方法 |
 |---|---|---|
-| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒、家和领地数据/改名 | `onEnable`、`sync`、`handleSync`、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`renameHome`、`renameClaim`、`jh()`（/jh 子命令） |
-| `Api` | 和网页通信（`java.net.http`），请求头 `x-server-key`、UA `JiangHu-Bridge/1.0`；返回 JSON 加 `_status` | `post`、`get`、`base`、`key` |
-| `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`queueCoins`、`flushCoins`/`coinResult`/`earned`/`notSent`/`failureReason`/`retryLater`/`giveUp`（金币队列：同一玩家串行、成功才扣、明确未入账退避重试、不确定不自动重试）、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
+| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒、家和领地数据/改名、异步回调主线程调度与网页配置快照 | `onEnable`、`runMain`（本次覆盖的异步 HTTP 回调统一切回主线程，插件停用/调度失败只警告一次）、`sync`/`requestSync`（`sendSync` 发送；`requestSync` 管理操作后补拉一轮，进行中则用 `resyncRequested` 完成后补跑一次）、`handleSync`（仅数据变化或处理事件时刷新加成、精灵、HUD；复活对账每轮保留）、`loadConfig`（按 ranks.json/shop 结构校验必需字段后深拷贝、主线程整对发布 `ranks`/`shop` 快照）、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`renameHome`、`renameClaim`、`jh()`（/jh 子命令） |
+| `Api` | 和网页通信（`java.net.http`），请求头 `x-server-key`、UA `JiangHu-Bridge/1.0`；`post`/`get` 统一给正常返回加 `_status`，解析失败/空响应/HTTP ≥400 缺 `error`/网络异常返回 `{error, _status}`（网络异常 `_status` 为 0，并带 `_not_sent`/`_why` 给金币队列判断能否安全重试） | `post`、`get`、`parse`、`failed`、`notSent`、`failureReason`、`base`、`key` |
+| `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`queueCoins`、`flushCoins`/`coinResult`/`earned`/`retryLater`/`giveUp`（金币队列：同一玩家串行、成功才扣、明确未入账退避重试、不确定不自动重试）、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
 | `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
 | `MoonItems` | 道具表 `DEFS`、生成道具、外观标记、掉落、印记兑换、领地/伤害预检工具、冷却工具、`/jh give` | `create`、`look`、`refreshLook(s)`、`id`、`is`、`give`、`consume`、`takeOne`、`cooldown`/`ready`、`canBreak`/`canPlace`/`mayHurt`/`hurt`、`inAnyClaim`、`randomFrom(pool)`、`onKill`、`redeemMarks`、`grant` |
 | `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`shutdown` |
@@ -28,9 +28,9 @@
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
 | `LookPack` | 资源包：合成（BetterModel 包 + 道具外观，不再含已移除的 MCGUI 菜单界面）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
 | `DialogMenus` | Paper 原生 Dialog 主菜单、子页和二次确认：我的家（多 home：回家/新建/改名/删除）、我的领地（多块及子领地列表/重命名/信任/爆炸开关/放弃脚下或全部/卡住）、在线玩家（tpa/tpahere/私聊/信任）、传送回城、飞行与外观、随身工具、消息与设置；旧客户端/Via 测试环境由 `MenuGui` 箱子界面兜底 | `supported`、`openMain`、`openHomes`、`openHomeManage`、`openHomeDetail`、`openClaims`、`openClaimRename`、`openPlayers`、`openPlayer`、`openTravel`、`openStyle`、`openTools`、`openMisc`、`confirm` |
-| `MenuGui` | 箱子界面菜单（主菜单、等级、我的家、我的领地、在线玩家/单个玩家、传送、消息与设置、世界事件、管理 7 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openHomes`、`openClaims`、`openPlayers`、`openPlayer`、`openMisc`、`openLevels`、`openTpa`、`openEvents`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
-| `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
-| `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量、家和领地改名；箱子/旧客户端改名在聊天栏等输入（30 秒，`AsyncChatEvent`） | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy`、`openRenameHome`、`openRenameClaim`、`promptRenameHome`、`promptRenameClaim`、`onChat` |
+| `MenuGui` | 箱子界面菜单（主菜单、等级、我的家、我的领地、在线玩家/单个玩家、传送、消息与设置、世界事件、管理 7 标签、道具列表、单个玩家管理）、通用确认页；`admin` 的 HTTP 回调经 `plugin.runMain` 回主线程，直接改缓存后立刻刷新该玩家属性加成/精灵/HUD，并 `requestSync()` 补拉完整派生字段 | `open`、`openHomes`、`openClaims`、`openPlayers`、`openPlayer`、`openMisc`、`openLevels`、`openTpa`、`openEvents`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
+| `ShopGui` | 箱子界面商店（下单 HTTP 回调经 `plugin.runMain` 回主线程并检查玩家在线） | `open(cat,page)`、`buy` |
+| `ShopDialogs` | 原版对话框（Dialog）：设网页密码（HTTP 回调经 `plugin.runMain` 回主线程）、商店搜索、写信、称号、管理员改数值、选购买数量、家和领地改名；箱子/旧客户端改名在聊天栏等输入（30 秒，`AsyncChatEvent` 回调切主线程） | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy`、`openRenameHome`、`openRenameClaim`、`promptRenameHome`、`promptRenameClaim`、`onChat` |
 | `AdminMode` | 管理模式（见 docs/02 第 11 节） | `active(p)`、`listed(name)`、`enable`、`disable`、`toggle`、`cleanup`、`tick`（每秒跟随 OP 状态）、`revokeAll`（开服） |
 | `WhitelistFix` | 白名单/OP 的 UUID 修正：离线模式改离线 UUID；正版模式按 Mojang 正版 UUID 异步同步白名单；读 `whitelist.txt`/`admins.txt` | `whitelisted()`/`admins()`、`offline(name)`、`fixOps`（离线每分钟）、`check`（离线改 whitelist.json 并 reload）、`checkOnline`/`applyOnline`/`mergeOnline`（正版异步查询、主线程写 whitelist.json 并 reload，失败每分钟重试）、`deopAll`、`onConsole`/`onPlayerCmd` |
 
@@ -41,6 +41,8 @@
 ### 模块之间的引用
 
 所有模块都持有 `JiangHu plugin`，通过 `plugin.cache`（在线玩家的网页数据）、`plugin.ranks`、`plugin.shop`、`plugin.api`、`plugin.gameplay.moon()`、`plugin.twilight.is(world)`、`plugin.levelBonus.dropMultiplier(p)`、`plugin.lookPack.has(p)`等互相访问。`plugin.cache` 的字段：`coins, level, hours, today, streak, fly_claim, fly_global, running（结束时间戳）, running_total, next{name,hours}, discount, limit, orders, claim_given`。
+
+**线程与配置快照约定**：`java.net.http` 的 `sendAsync` 回调跑在 HTTP 线程；本次改动覆盖的 `JiangHu`/`ShopGui`/`ShopDialogs`/`MenuGui` 中会碰 Bukkit/玩家/背包/缓存/配置的逻辑都用 `plugin.runMain(...)` 切回主线程，并在操作玩家前检查 `p.isOnline()`；`runMain` 在插件停用/调度器不可用时吞掉回调并只警告一次（`Gameplay`/`MoonItems` 旧回调仍是裸 `runTask`，后续 PR 迁移；`ReviveManager.onPreLogin` 是异步登录线程同步 `.get(4s)`，不碰 Bukkit API）。`plugin.ranks`/`plugin.shop` 是 `volatile` 的只读快照：只在主线程由 `loadConfig` 按 ranks.json/shop 结构校验、深拷贝后整对替换（不原地修改）；坏/空配置告警限频 60 秒并沿用旧配置。`handleSync` 里 `levelBonus.refreshAll()`、`spirits.onSync()`、`hud.tickAll()` 只在玩家数据变化或处理了新事件时调用；`revives.onSync(r)` 每轮都要跑（跨日/改日期对账）。`MenuGui.admin` 直接改 `plugin.cache` 后立即刷新属性/精灵/HUD 并调用 `plugin.requestSync()` 补拉 `next/discount/limit/orders` 等派生字段；如果新增直接改 `plugin.cache` 的路径，改完等级/时长要自己刷新对应模块。
 
 ## 2. 事件监听汇总
 

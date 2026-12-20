@@ -729,13 +729,6 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
-    void remember(String name, JsonObject pl) {
-        adminView.put(name.toLowerCase(), pl);
-        Player t = Bukkit.getPlayerExact(name);
-        JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
-        if (c != null) for (String k : List.of("coins", "level", "hours", "fly_claim", "fly_global")) c.add(k, pl.get(k));
-    }
-
     JsonObject viewOf(String name) {
         Player t = Bukkit.getPlayerExact(name);
         JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
@@ -808,7 +801,8 @@ final class MenuGui implements Listener {
     /** 调网页接口改数据，改完刷新这个面板 */
     void admin(Player p, String name, String action, int amount, String mode, boolean rewards) {
         plugin.api.post("/api/server/admin", Map.of("by", p.getName(), "action", action, "target", name,
-                "amount", amount, "mode", mode, "rewards", rewards)).thenAccept(r -> Bukkit.getScheduler().runTask(plugin, () -> {
+                "amount", amount, "mode", mode, "rewards", rewards)).thenAccept(r -> plugin.runMain(() -> {
+            if (!p.isOnline()) return;
             if (r.has("error")) {
                 JiangHu.msg(p, "&c" + r.get("error").getAsString());
                 return;
@@ -817,7 +811,15 @@ final class MenuGui implements Listener {
             adminView.put(name.toLowerCase(), pl);
             Player t = Bukkit.getPlayerExact(name);
             JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
-            if (c != null) for (String k : List.of("coins", "level", "hours", "fly_claim", "fly_global")) c.add(k, pl.get(k));
+            if (c != null) {
+                for (String k : List.of("coins", "level", "hours", "fly_claim", "fly_global")) c.add(k, pl.get(k));
+                // 缓存被直接改了，下一轮同步看到的可能和缓存一样（changed=false），这里立刻刷新等级加成/精灵/HUD
+                if (plugin.levelBonus != null) plugin.levelBonus.refresh(t);
+                if (plugin.spirits != null) plugin.spirits.onSync();
+                if (plugin.hud != null) plugin.hud.tickAll();
+            }
+            // /api/server/admin 只回少量字段，立刻补拉一轮同步修正 next/discount/limit/orders 等派生字段
+            if (t != null) plugin.requestSync();
             JiangHu.msg(p, "&a" + pl.get("name").getAsString() + "：Lv." + pl.get("level").getAsInt() + " · " + pl.get("hours").getAsDouble()
                     + " 小时 · " + pl.get("coins").getAsInt() + " 金币");
             if (p.getOpenInventory().getTopInventory().getHolder() instanceof Gui g && (g.kind.startsWith("admin") || g.kind.equals("confirm")))

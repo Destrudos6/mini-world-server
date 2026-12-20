@@ -119,6 +119,7 @@
 | （网页性能 PR） | 2026-12-20 | 网页 Worker 与前端低风险性能和可靠性优化：SQLite 索引（未确认事件、进行中专注、账本、每日统计）与每小时清理（7 天前已确认事件、过期 `login_fail`/`sessions`/`pw_pending`，不删玩家历史）；`/api/server/sync` 减少写放大（`ensurePlayer` 名字没变不写、管理员/OP 集合式只改变化的行、玩家行只读一次并复用给 `checkLevel`/`profile`）；多步写入用 `transactionSync` 包起来；修 `/api/server/earn` Boss 的 `today` 误用打怪数的 bug；资源包元数据和整包内存缓存（上传后失效）；登录/注册按 IP 限速（每分钟 30 次）且不存在的账号不再写 `login_fail`；前端 `/api/config` 只拉一次、`/api/board` 只在排行页按需/可见时刷、搜索防抖 150ms、离开专注清定时器；11 号剧本补 `/api/server/earn`、按需拉取和定时器断言 |
 | （本次 PR） | 2026-12-20 | 资源包去掉已移除的 MCGUI 检查/旧提示/旧署名（老配置自动迁移提示）；`patches.txt` 关掉 GriefPrevention 新玩家第一次放箱子自动圈地；家和领地支持改名（原生 Dialog 输入、箱子菜单走聊天栏输入，领地名存 `claim-names.yml`，Lv0 加 `essentials.renamehome`）；10/18 号剧本补回归检查 |
 | （本次 PR 审查修复） | 2026-12-20 | 家改名先用小写规范化并只允许英文/数字/下划线（中文、连字符等直接拒绝并提示，避免 Essentials 悄悄转下划线导致误改名或覆盖同名家）；10 号剧本改为解压后检查资源包文案；18 号剧本补非法家名/大写变小写/放弃改名领地清 `claim-names.yml`/箱子落点断言；箱子「我的家」改每行 2 个（上限 8） |
+| （HUD/复活健壮性修复 PR） | 2026-12-20 | 修复记分板 HUD 与每日复活的边界/健壮性：HUD 读网页缓存字段缺失或类型异常时给默认值/跳过该行，`tickAll` 逐玩家异常隔离并限频日志，境界行和固定行缓存，`String.format` 固定 `Locale.ROOT`，`world-events.enabled: false` 时显示「世界事件 已关闭」；`ReviveManager.hudCounts` 改为只读快照（跨日返回重置后的数值，不写盘、不抢跨日重置和提示）；20 号剧本补满级无下一境界时旧行清理断言 |
 
 **自动测试结果（2026-12-20 下午）**：`3a9f841` push 自动 full ✅（17/17，19.6 分钟）、手动 quick ✅；`abecdd9` 手动 quick ❌（15 号剧本选择器少 limit=1），push 的 full 被下一次推送取消；`c1ebd1d` push quick ✅（16/16，12.6 分钟）、手动 full ✅（17/17，19.6 分钟，38 张截图已看，结论见 docs/10 第 10 节）。
 

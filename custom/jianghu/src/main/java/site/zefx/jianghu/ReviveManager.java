@@ -295,9 +295,13 @@ final class ReviveManager implements Listener {
 
     // ---------- 命令 / 状态 ----------
 
-    /** 给屏幕记分板用：{今日剩余复活次数（含番茄）, 今日番茄数} */
+    /**
+     * 给屏幕记分板用（只读快照，不改状态、不落盘）：{今日剩余复活次数（含番茄）, 今日番茄数}。
+     * 跨日时按重置后的值返回，真正的清零和「新的一天」提示由 checkDayRollover / 登录 / 同步负责。
+     */
     synchronized int[] hudCounts(UUID u, String name) {
-        State s = state(u, name);
+        State s = players.get(u);
+        if (s == null || !today().equals(s.day)) return new int[]{dailyLives(), 0};
         return new int[]{remaining(s), s.tomatoes};
     }
 

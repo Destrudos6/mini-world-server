@@ -52,6 +52,9 @@ import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -272,9 +275,25 @@ final class WorldEvents implements Listener {
             for (UUID u : dead) ids.add(u.toString());
             ids.sort(String::compareTo);
             y.set("dead", ids);
-            y.save(file);
+            writeState(y);
         } catch (IOException e) {
             plugin.getLogger().warning("保存世界事件状态失败：" + e.getMessage());
+        }
+    }
+
+    /** 先写临时文件再原子替换，崩服/断电时不会留下写了一半的 YAML */
+    private void writeState(YamlConfiguration y) throws IOException {
+        File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+        try {
+            y.save(tmp);
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            tmp.delete();
+            throw e;
         }
     }
 
@@ -447,7 +466,7 @@ final class WorldEvents implements Listener {
     // ---------- 开始 / 结束 ----------
     boolean start(Event ev, int days, boolean announce) {
         if (!enabled || ev == null) return false;
-        if (active != null) finishCurrent(false, false);
+        if (active != null) finishCurrent(false, false, false); // 后面统一落盘一次
         int d = days <= 0 ? rollDuration() : Math.max(1, Math.min(365, days));
         dead.clear();
         clearRage();
@@ -481,12 +500,12 @@ final class WorldEvents implements Listener {
             save();
             return false;
         }
-        finishCurrent(true, announce);
+        finishCurrent(true, announce, true);
         return true;
     }
 
     /** 清理当前事件；scheduleNext=true 时按规则排下一场（无事件日 5–50 天） */
-    private void finishCurrent(boolean scheduleNext, boolean announce) {
+    private void finishCurrent(boolean scheduleNext, boolean announce, boolean persist) {
         Event old = Event.byId(active);
         if (old == null) return;
         int releasedDead = 0;
@@ -507,7 +526,7 @@ final class WorldEvents implements Listener {
         displayRemaining = 0;
         if (scheduleNext) nextEventDay = logicalDay + rollGap();
         else nextEventDay = 0;
-        save();
+        if (persist) save();
         plugin.getLogger().info("世界事件：「" + old.name + "」结束" + (scheduleNext ? "，下一场大约在 " + nextEventDays() + " 天后" : ""));
         if (announce) announceEnd(old, releasedDead);
     }
@@ -824,7 +843,13 @@ final class WorldEvents implements Listener {
             mob.getPathfinder().stopPathfinding();
             if (mob.getTarget() instanceof Player) mob.setTarget(null);
         }
-        if (speedBoosted.remove(mobId) && e instanceof LivingEntity l && l.isValid()) {
+        removeSpeedBoost(mobId);
+    }
+
+    private void removeSpeedBoost(UUID mobId) {
+        if (!speedBoosted.remove(mobId)) return;
+        Entity e = Bukkit.getEntity(mobId);
+        if (e instanceof LivingEntity l && l.isValid()) {
             PotionEffect eff = l.getPotionEffect(PotionEffectType.SPEED);
             if (eff != null && eff.getAmplifier() == 1) l.removePotionEffect(PotionEffectType.SPEED);
         }
@@ -860,7 +885,12 @@ final class WorldEvents implements Listener {
     }
 
     private void tickRage() {
-        if (rage.isEmpty()) return;
+        if (rage.isEmpty()) {
+            if (!speedBoosted.isEmpty()) clearSpeedBoosts(); // 兜底：记仇已空但加速记录残留
+            return;
+        }
+        for (UUID u : new ArrayList<>(speedBoosted))
+            if (!rage.containsKey(u)) removeSpeedBoost(u); // 兜底：清掉没有记仇的残留加速
         long now = System.currentTimeMillis();
         double radius = warAngerRadius();
         for (Rage r : new ArrayList<>(rage.values())) {
@@ -884,14 +914,7 @@ final class WorldEvents implements Listener {
 
     private void clearSpeedBoosts() {
         if (speedBoosted.isEmpty()) return;
-        for (UUID u : new ArrayList<>(speedBoosted)) {
-            Entity e = Bukkit.getEntity(u);
-            if (e instanceof LivingEntity l && l.isValid()) {
-                PotionEffect eff = l.getPotionEffect(PotionEffectType.SPEED);
-                if (eff != null && eff.getAmplifier() == 1) l.removePotionEffect(PotionEffectType.SPEED);
-            }
-        }
-        speedBoosted.clear();
+        for (UUID u : new ArrayList<>(speedBoosted)) removeSpeedBoost(u);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

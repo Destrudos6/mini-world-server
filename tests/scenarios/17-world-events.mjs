@@ -110,7 +110,7 @@ export default {
   title: "世界事件：战争、饥荒、瘟疫、死亡与天数调度",
   timeout: 300000,
   async run(t) {
-    const p = await t.bot("TestPlayer");
+    let p = await t.bot("TestPlayer");
     const h = await t.bot("Hachimew", { acceptPack: true });
     await resetPlayer(t, "TestPlayer");
     await resetPlayer(t, "Hachimew");
@@ -279,6 +279,32 @@ export default {
     t.check(Math.abs(hpNow - hpExpired) < 0.01, `记仇到期后就算贴在玩家旁边也不再攻击（${hpExpired} → ${hpNow}）`);
     await killMobs(t);
 
+    // 5a) 目标玩家下线：记仇还在但玩家不在了，清理 Goal/目标/加速
+    t.step("战争：目标玩家下线后清理追击 Goal、目标和加速");
+    await heal(t);
+    await tp(t, p, -300.5, 150, -300.5);
+    await killMobs(t);
+    await summonMob(t, "pig", -301.8, 150, -300.5);
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
+    let boostInfo = null;
+    for (let i = 0; i < 20; i++) {
+      await t.sleep(100);
+      boostInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (boostInfo?.goal && boostInfo?.speed) break;
+    }
+    t.check(boostInfo?.goal && boostInfo?.speed, `下线前猪正处于追击状态（${JSON.stringify(boostInfo)}）`);
+    await p.quit();
+    let offlineInfo = null;
+    for (let i = 0; i < 40; i++) {
+      await t.sleep(150);
+      offlineInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (offlineInfo && !offlineInfo.goal && !offlineInfo.speed && offlineInfo.target === "none") break;
+    }
+    t.check(offlineInfo && !offlineInfo.goal && !offlineInfo.speed && offlineInfo.target === "none",
+      `玩家下线后移除追击 Goal、清空目标、去掉加速（${JSON.stringify(offlineInfo)}）`);
+    p = await t.bot("TestPlayer");
+    await killMobs(t);
+
     // 5b) 敌对怪：记仇到期只删记仇表，不清目标/不停寻路，原版 AI 继续追人
     t.step("战争：敌对怪（僵尸）的记仇到期不会打断原版追击");
     await heal(t);
@@ -378,6 +404,34 @@ export default {
     wth = await weather(t);
     t.check(!wth.storm && !wth.thunder, `战争结束后不再锁天气（${JSON.stringify(wth)}）`);
     t.eq(readState(t)?.active || "", "", "状态文件里已没有进行中的事件");
+
+    t.step("战争：不结束直接开启另一个事件，也会清掉记仇、追击 Goal 和加速");
+    await t.server.cmd("minecraft:time set 1000");
+    await heal(t);
+    await tp(t, p, -300.5, 150, -300.5);
+    await killMobs(t);
+    await startEvent(t, "war", 2);
+    await summonMob(t, "pig", -301.8, 150, -300.5);
+    await t.server.cmd("minecraft:damage @e[tag=mwt,type=minecraft:pig,limit=1] 1 minecraft:player_attack by TestPlayer");
+    let switchInfo = null;
+    for (let i = 0; i < 20; i++) {
+      await t.sleep(100);
+      switchInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (switchInfo?.goal && switchInfo?.speed) break;
+    }
+    t.check(switchInfo?.goal && switchInfo?.speed, `切换前猪正处于追击状态（${JSON.stringify(switchInfo)}）`);
+    await startEvent(t, "famine", 1);
+    t.eq(readState(t)?.active, "famine", "直接切换后状态文件里是饥荒（只落盘最终状态）");
+    let switchedInfo = null;
+    for (let i = 0; i < 30; i++) {
+      await t.sleep(100);
+      switchedInfo = await mobInfo(t, "@e[tag=mwt,type=minecraft:pig,limit=1]");
+      if (switchedInfo && !switchedInfo.goal && !switchedInfo.speed && switchedInfo.target === "none") break;
+    }
+    t.check(switchedInfo && !switchedInfo.goal && !switchedInfo.speed && switchedInfo.target === "none",
+      `切换事件后移除追击 Goal、清空目标、去掉加速（${JSON.stringify(switchedInfo)}）`);
+    await endEvent(t);
+    await killMobs(t);
 
     // ---------- 饥荒 ----------
     t.step("饥荒：天气固定晴天，饱食度消耗翻倍");

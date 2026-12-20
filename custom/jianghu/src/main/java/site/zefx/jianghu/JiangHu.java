@@ -264,14 +264,21 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     private void handleSync(JsonObject r) {
+        // 玩家数据没变时不清空/替换缓存，省掉每 5 秒一次的全量页面重建；变了才通知界面刷新
+        boolean changed = false;
         if (r.has("players")) {
-            cache.clear();
+            Map<UUID, JsonObject> next = new HashMap<>();
             for (Map.Entry<String, JsonElement> e : r.getAsJsonObject("players").entrySet())
-                cache.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject());
+                next.put(UUID.fromString(e.getKey()), e.getValue().getAsJsonObject());
+            if (!next.equals(cache)) {
+                cache.clear();
+                cache.putAll(next);
+                changed = true;
+            }
         }
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
-        if (webGui != null) webGui.onSync();
+        if (webGui != null) webGui.onSync(changed);
         if (levelBonus != null) levelBonus.refreshAll();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();

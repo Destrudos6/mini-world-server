@@ -22,7 +22,7 @@
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
 | `LookPack` | 资源包：合成（MCGUI 包 + BetterModel 包 + 道具外观）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
-| `WebGui` | MCGUI 网页式界面：每个玩家写一套 HTML，处理点击（`data-do`），二次确认，处理 MCGUI 改模式的坑 | `tryCreate`、`setup`、`open`、`close`、`isOpen`、`usable`、`handle`、`sensitive`、`selfState`、`rememberFlight`/`restoreFlight`/`forgetFlight`、`writeAll`、各页面生成方法 `menu/shop/levels/players/claims/homes/twilightPage/admin*/moonItems`、`abandon`、`buy` |
+| `WebGui` | MCGUI 网页式界面：每个玩家写一套 HTML，处理点击（`data-do`），二次确认，处理 MCGUI 改模式的坑 | `tryCreate`、`setup`、`open`、`close`、`isOpen`、`usable`、`handle`、`sensitive`、`isArmed`/`arm`、`selfState`、`rememberFlight`/`restoreFlight`/`forgetFlight`、`onSync`、`refreshCurrent`、`render`、`writeAll`/`writePage`/`writeOne`、各页面生成方法 `menu/shop/levels/players/claims/homes/twilightPage/admin*/moonItems`、`abandon`、`buy` |
 | `MenuGui` | 箱子界面菜单（主菜单、等级、传送、管理 6 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openLevels`、`openTpa`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
 | `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
 | `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |

@@ -73,6 +73,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     volatile JsonArray shop = new JsonArray();
 
     private final AtomicBoolean syncing = new AtomicBoolean(false);
+    private final AtomicBoolean resyncRequested = new AtomicBoolean(false);
     private final AtomicBoolean runMainWarned = new AtomicBoolean(false);
     private volatile long lastConfigWarn;
     private final List<Long> acks = new ArrayList<>();
@@ -266,10 +267,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     private static boolean validRanks(JsonArray a) {
+        int expected = 0;
         for (JsonElement e : a) {
             if (!e.isJsonObject()) return false;
-            JsonElement lv = e.getAsJsonObject().get("level");
-            if (lv == null || !lv.isJsonPrimitive() || !lv.getAsJsonPrimitive().isNumber()) return false;
+            JsonObject o = e.getAsJsonObject();
+            if (!intNum(o, "level") || !num(o, "hours") || !intNum(o, "coins") || !intNum(o, "claim")
+                    || !intNum(o, "fly_claim") || !intNum(o, "fly_global") || !intNum(o, "limit_add")) return false;
+            if (!str(o, "realm") || !str(o, "name") || !str(o, "color") || !str(o, "group") || !str(o, "reward")) return false;
+            if (!bool(o, "limit_double") || !optNum(o, "discount") || !strArray(o, "perms") || !rankItems(o, "items")) return false;
+            if (o.get("level").getAsInt() != expected++) return false;
         }
         return true;
     }
@@ -277,8 +283,55 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private static boolean validShop(JsonArray a) {
         for (JsonElement e : a) {
             if (!e.isJsonObject()) return false;
-            JsonElement cat = e.getAsJsonObject().get("cat");
-            if (cat == null || !cat.isJsonPrimitive() || !cat.getAsJsonPrimitive().isString()) return false;
+            JsonObject o = e.getAsJsonObject();
+            if (!str(o, "key") || !str(o, "id") || !str(o, "cat") || !str(o, "name")) return false;
+            if (!intNum(o, "amount") || !intNum(o, "price") || !intNum(o, "min_level")) return false;
+        }
+        return true;
+    }
+
+    private static boolean num(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber();
+    }
+
+    private static boolean intNum(JsonObject o, String k) {
+        if (!num(o, k)) return false;
+        double d = o.get(k).getAsDouble();
+        return !Double.isNaN(d) && !Double.isInfinite(d) && d == Math.rint(d);
+    }
+
+    private static boolean optNum(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && (e.isJsonNull() || (e.isJsonPrimitive() && e.getAsJsonPrimitive().isNumber()));
+    }
+
+    private static boolean str(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString();
+    }
+
+    private static boolean bool(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean();
+    }
+
+    private static boolean strArray(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonArray()) return false;
+        for (JsonElement x : e.getAsJsonArray())
+            if (!x.isJsonPrimitive() || !x.getAsJsonPrimitive().isString()) return false;
+        return true;
+    }
+
+    private static boolean rankItems(JsonObject o, String k) {
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonArray()) return false;
+        for (JsonElement x : e.getAsJsonArray()) {
+            if (!x.isJsonArray()) return false;
+            JsonArray it = x.getAsJsonArray();
+            if (it.size() < 2 || !it.get(0).isJsonPrimitive() || !it.get(0).getAsJsonPrimitive().isString()
+                    || !it.get(1).isJsonPrimitive() || !it.get(1).getAsJsonPrimitive().isNumber()) return false;
         }
         return true;
     }
@@ -330,6 +383,23 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     private void sync() {
         if (!syncing.compareAndSet(false, true)) return;
+        sendSync();
+    }
+
+    /** 管理操作改完数据后立刻补一轮同步，拿到完整的派生字段（next/discount/limit/orders 等） */
+    void requestSync() {
+        if (!syncing.compareAndSet(false, true)) {
+            resyncRequested.set(true);
+            return;
+        }
+        sendSync();
+    }
+
+    private void resyncIfRequested() {
+        if (resyncRequested.getAndSet(false) && isEnabled()) sync();
+    }
+
+    private void sendSync() {
         List<Map<String, Object>> online = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers())
             online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", AdminMode.active(p)));
@@ -352,9 +422,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                         }));
                     }
                 }
+                resyncIfRequested();
                 return;
             }
             handleSync(r);
+            resyncIfRequested();
         }));
     }
 
@@ -379,7 +451,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         // 复活每轮都要对账：跨日/改日期后玩家数据可能没变，也要把今天的番茄次数补回来
         if (revives != null) revives.onSync(r);
-        if (changed && hud != null) hud.tickAll();
         boolean handledEvent = false;
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
@@ -395,7 +466,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (handled.size() > 2000) handled.remove(handled.iterator().next());
             }
         }
-        if (handledEvent && hud != null) hud.tickAll();
+        if (handledEvent) {
+            if (levelBonus != null) levelBonus.refreshAll();
+            if (spirits != null) spirits.onSync();
+        }
+        if ((changed || handledEvent) && hud != null) hud.tickAll();
     }
 
     private void cmd(String c) {

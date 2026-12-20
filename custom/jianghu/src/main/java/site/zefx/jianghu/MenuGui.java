@@ -729,13 +729,6 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
-    void remember(String name, JsonObject pl) {
-        adminView.put(name.toLowerCase(), pl);
-        Player t = Bukkit.getPlayerExact(name);
-        JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
-        if (c != null) for (String k : List.of("coins", "level", "hours", "fly_claim", "fly_global")) c.add(k, pl.get(k));
-    }
-
     JsonObject viewOf(String name) {
         Player t = Bukkit.getPlayerExact(name);
         JsonObject c = t == null ? null : plugin.cache.get(t.getUniqueId());
@@ -825,6 +818,8 @@ final class MenuGui implements Listener {
                 if (plugin.spirits != null) plugin.spirits.onSync();
                 if (plugin.hud != null) plugin.hud.tickAll();
             }
+            // /api/server/admin 只回少量字段，立刻补拉一轮同步修正 next/discount/limit/orders 等派生字段
+            if (t != null) plugin.requestSync();
             JiangHu.msg(p, "&a" + pl.get("name").getAsString() + "：Lv." + pl.get("level").getAsInt() + " · " + pl.get("hours").getAsDouble()
                     + " 小时 · " + pl.get("coins").getAsInt() + " 金币");
             if (p.getOpenInventory().getTopInventory().getHolder() instanceof Gui g && (g.kind.startsWith("admin") || g.kind.equals("confirm")))

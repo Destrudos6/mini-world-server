@@ -38,7 +38,7 @@ final class Api {
                 .header("x-server-key", key)
                 .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
                 .build();
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse);
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse).exceptionally(Api::failed);
     }
 
     CompletableFuture<JsonObject> get(String path) {
@@ -46,7 +46,7 @@ final class Api {
                 .timeout(Duration.ofSeconds(15))
                 .header("user-agent", "JiangHu-Bridge/1.0")
                 .GET().build();
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse);
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse).exceptionally(Api::failed);
     }
 
     private static JsonObject parse(HttpResponse<String> r) {
@@ -61,6 +61,15 @@ final class Api {
             o.addProperty("error", "网页返回 " + r.statusCode());
         }
         o.addProperty("_status", r.statusCode());
+        if (r.statusCode() >= 400 && (!o.has("error") || o.get("error").isJsonNull()))
+            o.addProperty("error", "网页返回 " + r.statusCode());
+        return o;
+    }
+
+    private static JsonObject failed(Throwable e) {
+        JsonObject o = new JsonObject();
+        o.addProperty("error", "网页连不上，稍后再试");
+        o.addProperty("_status", 0);
         return o;
     }
 }

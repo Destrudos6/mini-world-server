@@ -73,7 +73,9 @@ export default {
     await h.click(/^确定$/);
     await h.waitMsg(/TestPlayer：Lv\.40/, 10000, m);
     await h.waitWindow(/^管理 TestPlayer$/);
-    t.eq(await waitHealth(t, "TestPlayer", 36, 4000), 36, "面板改到 Lv.40 后最大生命立刻变 36");
+    // 回调里已经执行 refresh(t)，不等下一轮 5 秒同步，马上查一次就应该是 36
+    const hpNow = await maxHealth(t, "TestPlayer");
+    t.eq(hpNow, 36, "面板改到 Lv.40 后、不等下一次同步，最大生命立刻变 36");
     const web = await t.worker.player("TestPlayer");
     t.eq(web.level, 40, "网页等级是 Lv.40");
     t.eq(web.coins, 50, "金币仍是 50");

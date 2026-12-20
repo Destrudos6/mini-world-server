@@ -48,6 +48,9 @@ class WhitelistFix implements Listener {
     private final Map<String, String> onlinePending = new LinkedHashMap<>();
     private volatile boolean onlineBusy;
     private boolean onlineInit;
+    /** 上一轮完整检查时名单/白名单文件的状态；都没变且没有待查项时跳过每分钟的读取 */
+    private boolean onlineSettled;
+    private String onlineNamesSig = "", onlineWlSig = "";
 
     WhitelistFix(JiangHu plugin) {
         this.plugin = plugin;
@@ -63,22 +66,50 @@ class WhitelistFix implements Listener {
     }
 
     // ---------- 名单文件 ----------
-    private static List<String> readNames(String path) {
-        List<String> out = new ArrayList<>();
+    private record NameCache(File file, long mtime, long length, List<String> names) {}
+
+    private static final Map<String, NameCache> nameCache = new ConcurrentHashMap<>();
+
+    private static File locate(String path) {
         for (File base : new File[]{Bukkit.getWorldContainer(), new File(".")}) {
             File f = new File(base, path);
-            if (!f.isFile()) continue;
-            try {
-                for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
-                    String n = line.replace("\uFEFF", "").trim();
-                    if (n.isEmpty() || n.startsWith("#") || !n.matches("[A-Za-z0-9_]{2,16}")) continue;
-                    out.add(n);
-                }
-            } catch (Exception ignored) {
-            }
-            break;
+            if (f.isFile()) return f;
         }
-        return out;
+        return null;
+    }
+
+    private static List<String> readNames(String path) {
+        File f = locate(path);
+        if (f == null) {
+            nameCache.remove(path);
+            return List.of();
+        }
+        long mtime = f.lastModified(), length = f.length();
+        NameCache cached = nameCache.get(path);
+        if (cached != null && cached.file().equals(f) && cached.mtime() == mtime && cached.length() == length)
+            return cached.names();
+        List<String> out = new ArrayList<>();
+        try {
+            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+                String n = line.replace("\uFEFF", "").trim();
+                if (n.isEmpty() || n.startsWith("#") || !n.matches("[A-Za-z0-9_]{2,16}")) continue;
+                out.add(n);
+            }
+        } catch (Exception ignored) {
+            nameCache.remove(path);
+            return List.of();
+        }
+        List<String> names = List.copyOf(out);
+        nameCache.put(path, new NameCache(f, mtime, length, names));
+        return names;
+    }
+
+    private static String stamp(File f) {
+        return f == null ? "-" : f.getAbsolutePath() + ":" + f.lastModified() + ":" + f.length();
+    }
+
+    private static String namesStamp() {
+        return stamp(locate(".deploy/src/whitelist.txt")) + "|" + stamp(locate(".deploy/src/admins.txt"));
     }
 
     /** 仓库 admins.txt 里的名字（找不到文件就是空的） */
@@ -137,15 +168,33 @@ class WhitelistFix implements Listener {
         return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
     }
 
+    /** 只有 deop / op / whitelist（可带 minecraft: 前缀）需要处理，其它命令快速跳过 */
+    private static boolean relevant(String raw) {
+        int i = 0, n = raw.length();
+        while (i < n && Character.isWhitespace(raw.charAt(i))) i++;
+        if (i < n && raw.charAt(i) == '/') i++;
+        while (i < n && Character.isWhitespace(raw.charAt(i))) i++;
+        if (i + 10 <= n && raw.regionMatches(true, i, "minecraft:", 0, 10)) i += 10;
+        if (i >= n) return false;
+        char c = Character.toLowerCase(raw.charAt(i));
+        if (c == 'd') return raw.regionMatches(true, i, "deop", 0, 4);
+        if (c == 'w') return raw.regionMatches(true, i, "whitelist", 0, 9);
+        if (c == 'o') return raw.regionMatches(true, i, "op", 0, 2);
+        return false;
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onConsole(ServerCommandEvent e) {
-        later(e.getCommand());
+        if (relevant(e.getCommand())) later(e.getCommand());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerCmd(PlayerCommandPreprocessEvent e) {
-        if (e.isCancelled() || !e.getPlayer().hasPermission("minecraft.command.deop") && e.getMessage().toLowerCase(java.util.Locale.ROOT).matches("/(minecraft:)?deop\\b.*")) return;
-        later(e.getMessage().startsWith("/") ? e.getMessage().substring(1) : e.getMessage());
+        if (e.isCancelled()) return;
+        String msg = e.getMessage();
+        if (!relevant(msg)) return;
+        if (!e.getPlayer().hasPermission("minecraft.command.deop") && msg.toLowerCase(java.util.Locale.ROOT).matches("/(minecraft:)?deop\\b.*")) return;
+        later(msg.startsWith("/") ? msg.substring(1) : msg);
     }
 
     private void later(String cmd) {
@@ -249,6 +298,11 @@ class WhitelistFix implements Listener {
     private void checkOnline() {
         if (onlineBusy || !plugin.isEnabled()) return;
         File wl = new File(Bukkit.getWorldContainer(), "whitelist.json");
+        String namesSig = namesStamp();
+        String wlSig = stamp(wl.isFile() ? wl : null);
+        if (onlineInit && onlineSettled && onlinePending.isEmpty()
+                && namesSig.equals(onlineNamesSig) && wlSig.equals(onlineWlSig)) return;
+        onlineSettled = false;
         List<String> desired = desiredNames();
         JsonArray cur = readArray(wl);
         if (!onlineInit) {
@@ -275,7 +329,11 @@ class WhitelistFix implements Listener {
         }
         ask.keySet().removeAll(onlineResolved.keySet());
         if (ask.isEmpty()) {
-            applyOnline(wl);
+            if (applyOnline(wl)) {
+                onlineSettled = true;
+                onlineNamesSig = namesSig;
+                onlineWlSig = wlSig;
+            }
             return;
         }
         Map<String, PlayerProfile> profiles = new LinkedHashMap<>();
@@ -327,8 +385,8 @@ class WhitelistFix implements Listener {
         }
     }
 
-    /** 主线程：把查到的正版 UUID 写进 whitelist.json 并重载；没有变化就不写 */
-    private void applyOnline(File wl) {
+    /** 主线程：把查到的正版 UUID 写进 whitelist.json 并重载；没有变化就不写。成功返回 true */
+    private boolean applyOnline(File wl) {
         try {
             JsonArray in = readArray(wl), out = new JsonArray();
             List<String> adds = new ArrayList<>(onlinePending.values());
@@ -340,12 +398,14 @@ class WhitelistFix implements Listener {
                     have.add(key(el.getAsJsonObject().get("name").getAsString()));
             }
             onlinePending.keySet().removeIf(have::contains);
-            if (changes.isEmpty()) return;
+            if (changes.isEmpty()) return true;
             Files.writeString(wl.toPath(), gson.toJson(out), StandardCharsets.UTF_8);
             Bukkit.reloadWhitelist();
             plugin.getLogger().info("白名单已按正版 UUID 更新：" + String.join("，", changes));
+            return true;
         } catch (Exception ex) {
             plugin.getLogger().warning("同步正版白名单失败：" + ex.getMessage());
+            return false;
         }
     }
 

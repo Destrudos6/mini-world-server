@@ -33,6 +33,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.EquipmentSlotGroup;
@@ -46,9 +47,11 @@ import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -74,7 +77,19 @@ final class TwilightBoss implements Listener {
     private final MoonItems mi;
     final NamespacedKey bossKey, ownerKey, seenKey, fireKey, hpKey;
     private final Random rnd = new Random();
-    private final Map<UUID, BossBar> bars = new HashMap<>();
+    /** 一个首领的血条状态：记住哪些玩家已经显示着血条，只在进出范围时 show/hide */
+    private static final class BarState {
+        final BossBar bar;
+        final Set<UUID> shown = new HashSet<>();
+        float progress = -1f;
+        long seenAt;
+
+        BarState(BossBar bar, long seenAt) {
+            this.bar = bar;
+            this.seenAt = seenAt;
+        }
+    }
+    private final Map<UUID, BarState> bars = new HashMap<>();
     /** 首领 → 各技能下次能放的时间 */
     private final Map<UUID, long[]> cds = new HashMap<>();
     /** 首领 → (玩家 → 打了多少血) */
@@ -262,10 +277,14 @@ final class TwilightBoss implements Listener {
     }
 
     private void track(LivingEntity le) {
-        if (!alive.contains(le.getUniqueId())) alive.add(le.getUniqueId());
+        UUID id = le.getUniqueId();
+        if (!alive.contains(id)) alive.add(id);
         Type t = TYPES.get(typeOf(le));
-        if (t != null && !bars.containsKey(le.getUniqueId()))
-            bars.put(le.getUniqueId(), BossBar.bossBar(Component.text(t.name(), t.color()), 1f, t.bar(), BossBar.Overlay.NOTCHED_10));
+        if (t != null && !bars.containsKey(id)) {
+            Long seen = le.getPersistentDataContainer().get(seenKey, PersistentDataType.LONG);
+            bars.put(id, new BarState(BossBar.bossBar(Component.text(t.name(), t.color()), 1f, t.bar(), BossBar.Overlay.NOTCHED_10),
+                    seen == null ? System.currentTimeMillis() : seen));
+        }
     }
 
     @EventHandler
@@ -296,7 +315,7 @@ final class TwilightBoss implements Listener {
     /** 首领近身打中人：攻击动画 */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBossHit(EntityDamageByEntityEvent e) {
-        if (MoonItems.checking) return;
+        if (MoonItems.checking || alive.isEmpty()) return;
         if (e.getDamager() instanceof LivingEntity le && isBoss(le)) anim(le);
     }
 
@@ -315,37 +334,51 @@ final class TwilightBoss implements Listener {
 
     private void tick() {
         tickN++;
+        if (alive.isEmpty()) return;
         long now = System.currentTimeMillis();
         long idle = (long) (plugin.getConfig().getDouble("twilight.boss-idle-minutes", 20) * 60000);
         for (UUID id : new ArrayList<>(alive)) {
             Entity en = Bukkit.getEntity(id);
-            BossBar bar = bars.get(id);
+            BarState st = bars.get(id);
             if (!(en instanceof LivingEntity le) || !le.isValid()) {
-                if (en == null || en.isDead()) { // 没加载的不算死，只把血条收起来
-                    if (bar != null) for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(bar);
-                    if (en != null) forget(id);
-                    else if (bar != null) { alive.remove(id); bars.remove(id); }
+                if (en == null || en.isDead()) {
+                    // 没加载的不算死：收起血条并清掉冷却/伤害记录，加载回来由 onLoad 重新登记
+                    forget(id);
                 }
                 continue;
             }
             Type t = TYPES.get(typeOf(le));
             if (t == null) continue;
+            if (st == null) { // 正常由 track() 登记；这里兜底
+                Long seen = le.getPersistentDataContainer().get(seenKey, PersistentDataType.LONG);
+                st = new BarState(BossBar.bossBar(Component.text(t.name(), t.color()), 1f, t.bar(), BossBar.Overlay.NOTCHED_10),
+                        seen == null ? now : seen);
+                bars.put(id, st);
+            }
             AttributeInstance mx = le.getAttribute(Attribute.MAX_HEALTH);
             float frac = (float) Math.max(0, Math.min(1, le.getHealth() / (mx == null ? 1 : mx.getValue())));
             boolean near = false;
+            var world = le.getWorld();
+            var loc = le.getLocation();
             for (Player p : Bukkit.getOnlinePlayers()) {
-                boolean in = p.getWorld().equals(le.getWorld()) && p.getLocation().distanceSquared(le.getLocation()) < 48 * 48;
-                if (in && p.getGameMode() != GameMode.SPECTATOR) near = true;
-                if (bar != null) {
-                    if (in) p.showBossBar(bar);
-                    else p.hideBossBar(bar);
+                boolean in = p.getWorld().equals(world) && p.getLocation().distanceSquared(loc) < 48 * 48;
+                if (in && !near && p.getGameMode() != GameMode.SPECTATOR) near = true;
+                UUID pu = p.getUniqueId();
+                if (in) {
+                    if (st.shown.add(pu)) p.showBossBar(st.bar);
+                } else if (st.shown.remove(pu)) {
+                    p.hideBossBar(st.bar);
                 }
             }
-            if (bar != null) bar.progress(frac);
-            if (near) le.getPersistentDataContainer().set(seenKey, PersistentDataType.LONG, now);
-            else {
-                long seen = le.getPersistentDataContainer().getOrDefault(seenKey, PersistentDataType.LONG, now);
-                if (now - seen > idle) {
+            if (st.progress != frac) {
+                st.progress = frac;
+                st.bar.progress(frac);
+            }
+            if (near) {
+                st.seenAt = now;
+                if (tickN % 2 == 0) le.getPersistentDataContainer().set(seenKey, PersistentDataType.LONG, now); // 每 2 次 tick（1 秒）写一次
+            } else {
+                if (now - st.seenAt > idle) {
                     clearMinions(le);
                     le.remove();
                     forget(id);
@@ -357,21 +390,38 @@ final class TwilightBoss implements Listener {
         }
     }
 
+    private void hideBar(UUID id, BarState st) {
+        if (st == null) return;
+        for (UUID u : st.shown) {
+            Player p = Bukkit.getPlayer(u);
+            if (p != null) p.hideBossBar(st.bar);
+        }
+        st.shown.clear();
+        bars.remove(id, st);
+    }
+
     private void forget(UUID id) {
         alive.remove(id);
         if (plugin.twilightModels != null) plugin.twilightModels.forget(id);
         cds.remove(id);
-        BossBar bar = bars.remove(id);
-        if (bar != null) for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(bar);
+        dmg.remove(id);
+        hideBar(id, bars.get(id));
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID u = e.getPlayer().getUniqueId();
+        for (BarState st : bars.values()) st.shown.remove(u);
     }
 
     private Player target(LivingEntity le) {
         if (le instanceof Mob m && m.getTarget() instanceof Player p && p.isValid() && fair(p) && p.getWorld().equals(le.getWorld())) return p;
         Player best = null;
         double bd = 24 * 24;
+        Location bl = le.getLocation();
         for (Player p : le.getWorld().getPlayers()) {
             if (!fair(p)) continue;
-            double d = p.getLocation().distanceSquared(le.getLocation());
+            double d = p.getLocation().distanceSquared(bl);
             if (d < bd) {
                 bd = d;
                 best = p;
@@ -541,7 +591,7 @@ final class TwilightBoss implements Listener {
     // =====================================================================
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onHurt(EntityDamageByEntityEvent e) {
-        if (MoonItems.checking || !isBoss(e.getEntity())) return;
+        if (MoonItems.checking || alive.isEmpty() || !isBoss(e.getEntity())) return;
         Player p = e.getDamager() instanceof Player x ? x : e.getDamager() instanceof Projectile pr && pr.getShooter() instanceof Player x2 ? x2 : null;
         if (p == null) return;
         dmg.computeIfAbsent(e.getEntity().getUniqueId(), u -> new HashMap<>()).merge(p.getUniqueId(), e.getFinalDamage(), Double::sum);
@@ -596,6 +646,9 @@ final class TwilightBoss implements Listener {
     }
 
     void shutdown() {
-        for (BossBar b : bars.values()) for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(b);
+        for (BarState st : bars.values()) {
+            for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(st.bar);
+            st.shown.clear();
+        }
     }
 }

@@ -52,9 +52,12 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -149,9 +152,17 @@ final class SpiritManager implements Listener {
     private final Map<UUID, Long> skillReady = new HashMap<>();
     private final Map<UUID, Long> lastWarn = new HashMap<>();
     private final Map<UUID, Integer> lastTier = new HashMap<>();
+    /** 玩家当前召唤的精灵缓存（切换/召回/退出时更新，不用每 0.5 秒读 YAML） */
+    private final Map<UUID, Optional<Species>> activeCache = new HashMap<>();
+    /** 已经给玩家加上过会残留的被动（猫速度、兔子跳跃），没加过就不用每 0.5 秒去清 */
+    private final Set<UUID> passiveOn = new HashSet<>();
+    private final double tier2Hours, tier3Hours, catSpeed;
 
     SpiritManager(JiangHu plugin) {
         this.plugin = plugin;
+        tier2Hours = plugin.getConfig().getDouble("spirit.tier2-hours", 10);
+        tier3Hours = plugin.getConfig().getDouble("spirit.tier3-hours", 55);
+        catSpeed = plugin.getConfig().getDouble("spirit.cat-speed-percent", 5) / 100.0;
         // 插件显示名是 MiniWorld，NamespacedKey 会自动生成 miniworld 命名空间
         kOwner = new NamespacedKey(plugin, "spirit_owner");
         kType = new NamespacedKey(plugin, "spirit_type");
@@ -218,14 +229,24 @@ final class SpiritManager implements Listener {
         }
     }
 
+    private Species activeSpecies(Player p) {
+        Optional<Species> cached = activeCache.get(p.getUniqueId());
+        if (cached != null) return cached.orElse(null);
+        Species sp = Species.byId(data.getString(path(p, "active"), null));
+        if (sp != null && !bound(p, sp)) sp = null;
+        activeCache.put(p.getUniqueId(), Optional.ofNullable(sp));
+        return sp;
+    }
+
     String activeId(Player p) {
-        String id = data.getString(path(p, "active"), null);
-        return id != null && Species.byId(id) != null && bound(p, Species.byId(id)) ? id.toLowerCase(Locale.ROOT) : null;
+        Species sp = activeSpecies(p);
+        return sp == null ? null : sp.id;
     }
 
     private void setActive(Player p, String id) {
         if (id == null) data.set(path(p, "active"), null);
         else data.set(path(p, "active"), id);
+        activeCache.put(p.getUniqueId(), Optional.ofNullable(Species.byId(id)));
         save();
     }
 
@@ -243,8 +264,8 @@ final class SpiritManager implements Listener {
     /** 三阶技能：初始 1 阶，累计专注 10 小时 2 阶，55 小时 3 阶（所有精灵共享） */
     int tier(Player p) {
         double h = hours(p);
-        if (h >= plugin.getConfig().getDouble("spirit.tier3-hours", 55)) return 3;
-        if (h >= plugin.getConfig().getDouble("spirit.tier2-hours", 10)) return 2;
+        if (h >= tier3Hours) return 3;
+        if (h >= tier2Hours) return 2;
         return 1;
     }
 
@@ -445,9 +466,19 @@ final class SpiritManager implements Listener {
         return out;
     }
 
+    /** 鹦鹉被动只需要知道有没有敌人，不用排序 */
+    private boolean hasNearbyHostile(Player p, double radius) {
+        for (Entity e : p.getWorld().getNearbyEntities(p.getLocation(), radius, radius, radius)) {
+            if (!(e instanceof LivingEntity) || e instanceof Player || e instanceof ArmorStand) continue;
+            if (e.getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) continue;
+            if (e instanceof Enemy) return true;
+        }
+        return false;
+    }
+
     Result useSkill(Player p) {
         if (!plugin.getConfig().getBoolean("spirit.enabled", true)) return new Result("精灵功能未开启", false);
-        Species sp = Species.byId(activeId(p));
+        Species sp = activeSpecies(p);
         if (sp == null) return new Result("先召唤一只精灵", false);
         Entity companion = companion(p);
         if (companion == null) return new Result("精灵正在赶来，稍等一下", false);
@@ -521,16 +552,17 @@ final class SpiritManager implements Listener {
             return;
         }
         if (sp == Species.CAT) {
+            passiveOn.add(p.getUniqueId());
             AttributeInstance ai = p.getAttribute(Attribute.MOVEMENT_SPEED);
             if (ai != null) {
-                double amount = plugin.getConfig().getDouble("spirit.cat-speed-percent", 5) / 100.0;
                 AttributeModifier old = ai.getModifier(kSpeed);
-                if (old == null || Math.abs(old.getAmount() - amount) > 1e-9) {
+                if (old == null || Math.abs(old.getAmount() - catSpeed) > 1e-9) {
                     if (old != null) ai.removeModifier(kSpeed);
-                    ai.addModifier(new AttributeModifier(kSpeed, amount, AttributeModifier.Operation.ADD_SCALAR));
+                    ai.addModifier(new AttributeModifier(kSpeed, catSpeed, AttributeModifier.Operation.ADD_SCALAR));
                 }
             }
         } else if (sp == Species.RABBIT) {
+            passiveOn.add(p.getUniqueId());
             p.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 80, 0, true, false, false));
         } else if (sp == Species.AXOLOTL) {
             if (p.isInWater() || p.getEyeLocation().getBlock().isLiquid()) p.setRemainingAir(p.getMaximumAir());
@@ -538,6 +570,7 @@ final class SpiritManager implements Listener {
     }
 
     private void clearPassives(Player p) {
+        if (!passiveOn.remove(p.getUniqueId())) return;
         AttributeInstance ai = p.getAttribute(Attribute.MOVEMENT_SPEED);
         if (ai != null) ai.removeModifier(kSpeed);
         PotionEffect eff = p.getPotionEffect(PotionEffectType.JUMP_BOOST);
@@ -573,11 +606,12 @@ final class SpiritManager implements Listener {
         if (sp == Species.CAT || sp == Species.RABBIT || sp == Species.AXOLOTL) applyPassives(p, sp, true);
         if (sp == Species.PARROT) {
             long now = System.currentTimeMillis();
-            Long last = lastWarn.get(p.getUniqueId());
+            UUID id = p.getUniqueId();
+            Long last = lastWarn.get(id);
             if (last != null && now - last < 4000) return;
             double radius = plugin.getConfig().getDouble("spirit.parrot-warn-radius", 12);
-            if (!nearbyHostiles(p, radius).isEmpty()) {
-                lastWarn.put(p.getUniqueId(), now);
+            if (hasNearbyHostile(p, radius)) {
+                lastWarn.put(id, now);
                 p.sendActionBar(Component.text("鹦鹉：附近有危险！", NamedTextColor.YELLOW));
                 p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1.6f);
             }
@@ -587,7 +621,7 @@ final class SpiritManager implements Listener {
     /** 主任务：每 10 tick 跑一次，更新跟随与被动 */
     void tick() {
         for (Player p : Bukkit.getOnlinePlayers()) {
-            Species sp = Species.byId(activeId(p));
+            Species sp = activeSpecies(p);
             if (sp == null) {
                 clearPassives(p);
                 continue;
@@ -612,6 +646,8 @@ final class SpiritManager implements Listener {
 
     void quit(Player p) {
         removeCompanionEntity(p);
+        activeCache.remove(p.getUniqueId());
+        passiveOn.remove(p.getUniqueId());
         skillReady.remove(p.getUniqueId());
         lastWarn.remove(p.getUniqueId());
         lastTier.remove(p.getUniqueId());
@@ -629,10 +665,11 @@ final class SpiritManager implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
+        passiveOn.add(p.getUniqueId()); // 进服先清一次，去掉上次异常退出可能留下的被动
         lastTier.put(p.getUniqueId(), tier(p));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            Species sp = Species.byId(activeId(p));
+            Species sp = activeSpecies(p);
             if (sp != null && companion(p) == null) {
                 spawnCompanion(p, sp);
                 applyPassives(p, sp, true);
@@ -650,7 +687,7 @@ final class SpiritManager implements Listener {
         Player p = e.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
-            Species sp = Species.byId(activeId(p));
+            Species sp = activeSpecies(p);
             if (sp != null) {
                 removeCompanionEntity(p);
                 spawnCompanion(p, sp);
@@ -671,18 +708,20 @@ final class SpiritManager implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTarget(EntityTargetLivingEntityEvent e) {
+        if (companions.isEmpty()) return;
         if (e.getTarget() != null && e.getTarget().getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) e.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpiritDamage(EntityDamageEvent e) {
-        if (e.getEntity().getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) {
+        Entity en = e.getEntity();
+        if (!companions.isEmpty() && en.getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) {
             e.setCancelled(true); // 精灵不会被打死，也不会被推下岩浆
             return;
         }
-        if (!(e.getEntity() instanceof Player p)) return;
+        if (!(en instanceof Player p)) return;
         if (e.getCause() == EntityDamageEvent.DamageCause.FALL) {
-            Species sp = Species.byId(activeId(p));
+            Species sp = activeSpecies(p);
             if (sp == Species.FOX && companion(p) != null) {
                 double reduce = plugin.getConfig().getDouble("spirit.fox-fall-reduce-percent", 25) / 100.0;
                 e.setDamage(e.getDamage() * Math.max(0, 1 - reduce));
@@ -696,10 +735,9 @@ final class SpiritManager implements Listener {
         Entity damager = e.getDamager();
         if (damager instanceof Projectile pr && pr.getShooter() instanceof Player) damager = (Entity) pr.getShooter();
         if (!(damager instanceof Player p)) return;
+        if (activeSpecies(p) != Species.WOLF) return;
         if (!(e.getEntity() instanceof LivingEntity target) || target instanceof Player) return;
         if (target.getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) return;
-        Species sp = Species.byId(activeId(p));
-        if (sp != Species.WOLF) return;
         Entity en = companion(p);
         if (en == null || en.getWorld() != p.getWorld() || en.getLocation().distanceSquared(p.getLocation()) > 256) return;
         double bonus = plugin.getConfig().getDouble("spirit.wolf-assist-percent", 10) / 100.0;
@@ -708,6 +746,7 @@ final class SpiritManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onSpiritDeath(EntityDeathEvent e) {
+        if (companions.isEmpty()) return;
         if (e.getEntity().getPersistentDataContainer().has(kOwner, PersistentDataType.STRING)) {
             e.getDrops().clear();
             e.setDroppedExp(0);

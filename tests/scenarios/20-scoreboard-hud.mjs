@@ -102,6 +102,13 @@ export default {
     await waitSidebar(t, p, /今日复活 剩 6 次 · 番茄 1 个/);
     t.check(true, "专注拿到番茄后记分板实时更新今日复活剩余 6 次、番茄 1 个");
 
+    t.step("满级（没有下一境界）时旧行被清掉，记分板照常显示");
+    await t.worker.admin("hours", "TestPlayer", 2000, "set");
+    await waitSidebar(t, p, /境界 Lv\.40 /);
+    sb = await waitSidebar(t, p, /累计专注 2000\.0 小时/);
+    t.check(!sb.lines.some((l) => /下一境界|番茄钟/.test(l)), "没有下一境界时不再显示下一境界/番茄钟行");
+    t.check(sb.lines.some((l) => /今日复活 剩 6 次 · 番茄 1 个/.test(l)), "其他行不受影响（今日复活/番茄仍在）");
+
     await adminOff(t, h);
   },
 };

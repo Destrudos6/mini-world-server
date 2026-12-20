@@ -54,7 +54,7 @@
 23. **G 键不能直接开完整菜单**：原版快捷操作键必须先弹一个对话框，所以对话框里放了「打开菜单」和几个常用按钮；直接开菜单用 Shift+F。
 24. **传送请求看不到**：Essentials 只在聊天栏说一句，开着菜单或聊天多时看不到 → 插件监听 `TPARequestEvent` 弹标题 + 音效 + 可点按钮，菜单里也提示。菜单发送请求时以前不管成败都提示「已请求」，现在失败会关菜单让玩家看到原因。
 
-**记分板 HUD（12-20 新增）**：用 Paper 原生侧边栏记分板（`ScoreboardHud`，每玩家独立 Scoreboard），每行用 1.20.3+ 的 `Score.customName` 写组件，`NumberFormat.blank()` 隐藏右侧红字分数，不依赖资源包/TAB/PlaceholderAPI；`hud.enabled` 代码里缺省按 true（旧 `config.yml` 没有这一项也生效）。今日复活/番茄数从 `ReviveManager.hudCounts` 取。TAB 的记分板功能默认关着，不要同时开 TAB 侧边栏（会抢玩家 Scoreboard）；TAB 的队伍/头顶前缀走独立发包，20 号剧本会检查替换记分板后队伍仍在；如果以后要开 TAB 侧边栏，先把 `hud.enabled` 关掉。
+**记分板 HUD（12-20 新增）**：用 Paper 原生侧边栏记分板（`ScoreboardHud`，每玩家独立 Scoreboard），每行用 1.20.3+ 的 `Score.customName` 写组件，`NumberFormat.blank()` 隐藏右侧红字分数，不依赖资源包/TAB/PlaceholderAPI；`hud.enabled` 代码里缺省按 true（旧 `config.yml` 没有这一项也生效）。今日复活/番茄数从 `ReviveManager.hudCounts` 取（只读快照，跨日按重置后数值显示，不写 `revives.yml`，清零和提示仍归 `checkDayRollover`/登录/同步）。HUD 读网页缓存字段时一律给默认值或跳过，`tickAll` 逐玩家 try/catch（同一错误 60 秒最多记一次日志），避免网页字段异常把同步事件处理带崩。世界事件关闭（`world-events.enabled: false`）时该行显示「世界事件 已关闭」，不要显示「下次 0 天后」。TAB 的记分板功能默认关着，不要同时开 TAB 侧边栏（会抢玩家 Scoreboard）；TAB 的队伍/头顶前缀走独立发包，20 号剧本会检查替换记分板后队伍仍在；如果以后要开 TAB 侧边栏，先把 `hud.enabled` 关掉。
 
 ## 玩法实现
 

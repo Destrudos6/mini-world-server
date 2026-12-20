@@ -1,7 +1,7 @@
 // 品牌统一、中文反馈、进服通知屏蔽：插件名 MiniWorld、旧数据目录迁移、聊天前缀「迷你世界」、
 // 网页品牌、背包中文界面、进/退服不广播，以及各插件中文配置文件就位。
 import fs from "node:fs";
-import { setLevel, waitWebPlayer } from "./_lib.mjs";
+import { resetPlayer, setLevel, waitWebPlayer } from "./_lib.mjs";
 
 export default {
   title: "中文补丁、品牌统一与进服通知",
@@ -16,8 +16,15 @@ export default {
 
     t.step("插件聊天前缀统一为「迷你世界」");
     const p = await t.bot("TestPlayer");
+    await resetPlayer(t, "TestPlayer");
+    await setLevel(t, p, 0); // 前面的剧本可能把 TestPlayer 升到 Lv.1，先降回 0 保证断言可重复
     await waitWebPlayer(t, "TestPlayer");
-    const info = await p.ask("jh info", /等级：.*初入江湖/, 10000);
+    let info = null;
+    for (let i = 0; i < 4 && !(info && /等级：.*初入书途/.test(info.text)); i++) {
+      await t.sleep(3000); // 进服后等插件首次同步网页数据（每 5 秒一次）
+      try { info = await p.ask("jh info", /\[迷你世界\]/, 4000); } catch {}
+    }
+    t.check(info && /等级：.*初入书途/.test(info.text), "/jh info 显示等级「初入书途」");
     t.check(/\[迷你世界\]/.test(info.text), `插件消息前缀是 [迷你世界]（实际：${info.text}）`);
     t.check(!/\[专注\]/.test(info.text), "不再出现旧的 [专注] 前缀");
 

@@ -10,10 +10,10 @@
 ### 规则
 
 - 玩家只能在网页 https://mc.zefx.site 开番茄（5–120 分钟），游戏里只显示进度条（BossBar「专注中 · 还剩 mm:ss」）。用户认为游戏里开专注不合理，已删掉，**不要再加回来**。
-- 累计专注小时数达到门槛就升级。共 41 档（Lv0–Lv40），10 个大境界 × 4 个小境界 + Lv0「初入江湖」，最高 985 小时（呼应「985」，用户为 2027 考研自律）。
+- 累计专注小时数达到门槛就升级。共 41 档（Lv0–Lv40），10 个大境界 × 4 个小境界 + Lv0「初入书途」，最高 985 小时（呼应「985」，用户为 2027 考研自律）。
 - 每升一级：送 `等级 × 20` 金币 + `ranks.txt` 奖励说明里能识别的奖励（见下表）；全服广播、标题、音效、烟花。
 - 等级权限通过 LuckPerms 分组实现：`default`（Lv0）、`lv01`…`lv40`，每组继承前一组（晋升线 `jianghu`）。前缀 `&色[小境界名] ` 显示在聊天、Tab、头顶。
-- 名称：用户嫌「江湖专注」怪，界面上统一叫「专注」「专注等级」；但 `ranks.txt` 里的境界名（初入江湖、略知一二……金榜题名）**保留**，内部代码和 LuckPerms 晋升线仍叫 jianghu。
+- 名称：界面上统一叫「专注」「专注等级」；`ranks.txt` 里的境界名使用学习主题（初入书途、略知一二……金榜题名），玩家可见文案统一避免历史旧称；内部代码、旧数据键和 LuckPerms 晋升线名保留 `jianghu` 仅作技术兼容。
 
 ### ranks.txt 奖励说明里会被自动识别的写法（`scripts/gen_ranks.py` 的 `parse_reward`）
 
@@ -34,7 +34,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 
 | Lv | 大境界 · 小境界 | 累计专注（小时） | LuckPerms 组 | 本级新增权限 | 奖励说明（ranks.txt 原文） |
 |---|---|---|---|---|---|
-| 0 | 初入江湖 · 初入江湖 | 0 | default | （Lv0 基础权限，见 ranks.txt 第 0 行） | 1 个家、/tpa、/spawn |
+| 0 | 初入书途 · 初入书途 | 0 | default | （Lv0 基础权限，见 ranks.txt 第 0 行） | 1 个家、/tpa、/spawn |
 | 1 | 略知一二 · 初开书卷 | 3 | lv01 | — | 新手礼包 |
 | 2 | 略知一二 · 识文断字 | 6 | lv02 | GSit.Sit, GSit.SitClick, GSit.Lay, GSit.Crawl, GSit.PlayerSit | 坐下 /sit、躺下 /lay |
 | 3 | 略知一二 · 粗通文墨 | 10 | lv03 | essentials.sethome.multiple.home2, axgraves.allowgraves | +1 家、死亡墓碑 |
@@ -346,3 +346,24 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 - 粒子尾迹：Lv27 基础（开心村民粒子）、Lv35 高级（樱花+附魔）；`/jh trail` 或菜单开关（PDC `jianghu:trail`）。
 - 称号：Lv34 解锁，最多 8 个字，只留文字/数字/空格/_-·（防注入），显示在名字后（LuckPerms 后缀优先级 50）。
 - 第三方玩法插件（见 `plugins.txt`）：VeinMiner 连锁挖矿（Lv16，`veinminer.use`）、Timber 一斧砍树（Lv12，`timber.capitate`）、AxGraves 墓碑（Lv3）、GSit 坐/躺/爬（Lv2）、magnetic 自动入包（Lv10，玩家死亡掉落不吸，留给墓碑）、SimpleBackpack 随身背包（Lv7 起）、AuraSkills 技能等级（中文）、ChestSort 整理箱子、FarmProtect 耕地不被踩、mob-heads 怪物掉头、call-your-horse 吹羊角叫马、no-enderman-grief 末影人不搬方块、armor-stand-arms 盔甲架带手臂、clickvillagers 抱走村民、skippy-pearls 末影珍珠水面弹跳、lmd 捡了东西的怪也会消失、better-boat-movement 船爬台阶、CoreProtect 方块记录回滚、TAB/PlaceholderAPI/EssentialsXChat 显示前缀。
+
+## 18. 精灵（6 种，专注解锁三阶技能）
+
+- 定位：单人陪伴 + 轻度辅助 + 图鉴收集，不做抽卡、繁殖、随机词条，也不替代专注等级和装备。玩家可见统一叫「精灵」，代码/文档新增功能也统一用精灵；数据键放在 `miniworld:` 命名空间（旧 `jianghu:` 只留给旧道具/存档兼容）。
+- 获取：用现有月相道具「抓宠球」右键收服猫、狼、鹦鹉、美西螈、狐狸、兔子之一，再拿球打开菜单「精灵」或 `/spirit` 点「结契」；结契后抓宠球会清空并留下，可继续抓下一只。第一次打开精灵界面且没有精灵/抓宠球时赠送一个空抓宠球（config `spirit.starter-ball`）。每种精灵只能结契一次，共 6 只。
+- 同时只召唤 1 只，自动跟随/远距离传送/跨世界跟随；精灵不会受伤、不会掉东西、不会被别人用抓宠球收走；退出游戏/server 关闭时自动收回，再上线自动召唤当前精灵。数据存 `plugins/MiniWorld/spirits.yml`（旧目录迁移后）。
+- 技能界面：`/spirit`（别名 `/精灵`）打开；MCGUI 菜单顶部「精灵」页（按钮动作 `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall`），没资源包时箱子菜单主菜单第 42 格「精灵」也有同样入口。命令备用：`/spirit bind`、`/spirit summon <id>`、`/spirit skill`、`/spirit recall`、`/spirit help`。
+- 专注解锁：所有精灵共享累计专注时长的技能阶位——初始 1 阶；累计 10 小时（Lv.3）2 阶；累计 55 小时（Lv.9）3 阶。阶位提升时聊天提示并播放音效；只改技能范围/时长/冷却或护盾等级，不需要为每只精灵单独刷经验。
+
+| 精灵 | id | 基础属性偏向 | 天生被动（召唤即生效） | 主动技能（随专注解锁 1→3 阶） |
+|---|---|---|---|---|
+| 猫 | `cat` | 速度 快 · 感知 中 | 玩家移动速度 +5%（`miniworld:spirit_speed` 属性修饰器） | 轻步：速度 II + 缓落 8/12/16 秒，冷却 60/50/40 秒 |
+| 狼 | `wolf` | 速度 中 · 助战 高 | 对玩家攻击的生物追加 10% 伤害（不抢掉落） | 低吼：8/10/12 格内敌对怪物缓慢 II 5/7/9 秒，冷却 45/40/35 秒 |
+| 鹦鹉 | `parrot` | 速度 快 · 感知 高 | 12 格内有敌对怪物时动作栏提醒（最多每 4 秒一次） | 盘旋：标记 12/16/20 格内敌对怪物发光 8/12/16 秒，冷却 60/50/40 秒 |
+| 美西螈 | `axolotl` | 速度 慢 · 水域 强 | 在水下/水中不会溺水（补满空气值） | 泡泡护盾：吸收护盾（I/II/III）+ 水下呼吸 10/14/18 秒，冷却 60/50/40 秒 |
+| 狐狸 | `fox` | 速度 快 · 感知 高 | 玩家受到的摔落伤害 -25% | 狐火：点燃 8/10/12 格内敌对怪物 4/6/8 秒并令其发光，冷却 45/40/35 秒 |
+| 兔子 | `rabbit` | 速度 快 · 弹跳 高 | 玩家持续获得跳跃提升 I | 连跳：跳跃提升 II/III/IV + 速度 I 8/12/16 秒，冷却 60/50/40 秒 |
+
+- 数值在 config `spirit.*`（`enabled`、`tier2-hours` 10、`tier3-hours` 55、`starter-ball` true、`cat-speed-percent` 5、`wolf-assist-percent` 10、`fox-fall-reduce-percent` 25、`parrot-warn-radius` 12）。
+- 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`、`WebGui.spirit`；抓宠球监听 `MoonPowers.onUseEntity` 额外阻止收走精灵实体。测试剧本 `15-spirits`。
+

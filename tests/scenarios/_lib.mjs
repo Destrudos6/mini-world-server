@@ -127,7 +127,7 @@ export async function resetWorld(t) {
   }
   await S.cmd("minecraft:forceload remove all").catch(() => {});
   // 暮色的全服解锁记录和建好的门（04 号会建；下一个剧本从「没解锁、没门」开始）
-  for (const f of ["plugins/JiangHu/twilight-state.yml", "plugins/JiangHu/twilight-portals.yml"]) {
+  for (const f of ["plugins/MiniWorld/twilight-state.yml", "plugins/MiniWorld/twilight-portals.yml"]) {
     try { fs.rmSync(S.file(f), { force: true }); } catch {}
   }
 }

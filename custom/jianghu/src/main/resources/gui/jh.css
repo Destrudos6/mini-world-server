@@ -99,4 +99,6 @@ h3:first-child { margin-top: 4px; }
 .line { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .line span:first-child { width: 56px; color: #9a9a9a; font-size: 12px; }
 .mini { width: 22px; height: 22px; image-rendering: pixelated; border-radius: 4px; }
-.row .buy { margin-left: 2px; }
+.row .buy { margin-left: 2px; color: #f0f0f0; }
+.row.cur .buy { background: #3a3a3a; color: #fff; }
+.row.cur .buy:hover { background: #111; color: #fff; }

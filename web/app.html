@@ -457,10 +457,27 @@ async function giveUp() { // 点两下才放弃，不弹窗
   wake?.release?.(); await api("/api/focus/cancel", {}); await load();
 }
 async function cancelFocus() { if (!confirm("放弃后这段时间不算，确定吗？")) return; await api("/api/focus/cancel", {}); await load(); }
+function levelupModal(ups) {
+  if (!ups?.length) return;
+  const last = ups[ups.length - 1];
+  modal(`<div class="note">升级了</div><h3>Lv.${last.level} ${esc(last.name)}</h3><p class="note" style="margin:10px 0 18px">${ups.map((u) => `${esc(u.reward)}，+${u.coins} 金币`).join("<br>")}</p><button class="btn" onclick="closeModal()">好</button>`);
+}
 async function finishFocus(tries = 0) {
+  const beforeLv = ME?.level ?? 0;
   const r = await api("/api/focus/finish", {});
   if (r.error) {
-    const retry = !r.error.includes("没有进行中") && tries < 12;
+    // 插件看到倒计时归零也会替玩家结算，可能比网页早一步：刷新数据，按等级差补弹升级窗口
+    if (r.error.includes("没有进行中")) {
+      await load();
+      const ups = [];
+      for (let lv = beforeLv + 1; lv <= (ME?.level ?? beforeLv); lv++) {
+        const rr = CFG.ranks[lv];
+        if (rr) ups.push({ level: lv, name: rr.name, reward: rr.reward, coins: rr.coins || 0 });
+      }
+      if (ups.length) { beep(); levelupModal(ups); }
+      return;
+    }
+    const retry = tries < 12;
     if (!retry || tries === 0) toast(r.error);
     // 网络抖动、或本机时钟比服务器快时会「还没到时间」：按服务端给的剩余时间再提交，别把计时器停死
     if (retry) setTimeout(() => finishFocus(tries + 1), Math.min(60000, Math.max(1500, (r.wait || 0) + 500)));
@@ -471,10 +488,8 @@ async function finishFocus(tries = 0) {
   if (document.fullscreenElement) document.exitFullscreen();
   wake?.release?.();
   await load();
-  if (r.levelups?.length) {
-    const last = r.levelups[r.levelups.length - 1];
-    modal(`<div class="note">升级了</div><h3>Lv.${last.level} ${esc(last.name)}</h3><p class="note" style="margin:10px 0 18px">${r.levelups.map((u) => `${esc(u.reward)}，+${u.coins} 金币`).join("<br>")}</p><button class="btn" onclick="closeModal()">好</button>`);
-  } else toast(`完成，+${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
+  if (r.levelups?.length) levelupModal(r.levelups);
+  else toast(`完成，+${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
 }
 function startTick() {
   clearInterval(tick);

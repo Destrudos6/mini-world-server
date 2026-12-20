@@ -1,0 +1,5 @@
+# Shell 脚本必须用 LF：面板用 dash 执行，CRLF 会导致 `: not found` 等错误
+*.sh text eol=lf
+deploy.sh text eol=lf
+start.sh text eol=lf
+scripts/test/run.sh text eol=lf

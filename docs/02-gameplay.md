@@ -110,10 +110,9 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 - 规则（`worker.js` `buy`）：一次 1–64 份；等级不够提示「需要 Lv.X」；每天下单次数 = 20 + 等级奖励（Lv9 +5、Lv22 +10，Lv33 翻倍）；折扣 Lv16 9 折、Lv28 8 折、Lv36 7 折（单价四舍五入、最低 1）。
 - 发货：网页和游戏下单都走 `give` 事件；背包放不下就「先帮你存着」，空出位置后几秒内补发；玩家不在线的等上线再发。
 - 界面：
-  - MCGUI 商店（`WebGui.shop`）：点商品选中 → 底部购买栏选份数（−/+、1/8/16/64）→ 购买；每页 16 件；有搜索（对话框输入）。
-  - 箱子商店（`ShopGui`，没装资源包时）：第一排分类、中间四排商品、最后一排翻页和余额。
+  - 箱子商店（`ShopGui`）：第一排分类、中间四排商品、最后一排翻页和余额；右键商品用原生对话框选份数，也可以左键买 1 份、Shift+左键买 8 份；搜索框由 `ShopDialogs.openSearch` 打开。
   - 网页商店：有搜索框。
-- 图标：`scripts/build_assets.py` 从客户端 jar 渲染，存 `icons` 分支，网页 `/icons/<id>.png` 代理；MCGUI 菜单里的图标由插件从网页拉到 `plugins/MCGUI/pages/jh/icons/`。
+- 图标：`scripts/build_assets.py` 从客户端 jar 渲染，存 `icons` 分支，网页 `/icons/<id>.png` 代理；网页商店图标由 Worker/网页端加载；游戏内箱子使用原版物品图标。
 
 ---
 
@@ -324,9 +323,8 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 14. 菜单与界面
 
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
-- 有资源包且 MCGUI 可用 → MCGUI 网页式界面（鼠标点，像网页，`WebGui`，页面：菜单、商店、领地、家、玩家、等级、暮色说明，管理模式下多出管理各页）。没装资源包 → 箱子界面（`MenuGui`、`ShopGui`）。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）用原版对话框（`ShopDialogs`）。
-- MCGUI 页面可以往下滚（滚轮或 W/S）：长列表直接滚动展示，商店每页 40 件可滚，顶部标签按数字键 1–7 切换；管理页仍分 6 个标签方便找。
-- 确认：MCGUI 里可能误操作的按钮「再点一次确认」（`WebGui.sensitive`，10 秒内有效）；箱子菜单弹确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
+- 主菜单和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）；商品、精灵、等级、玩家列表和管理员高密度页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）。ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）。
+- 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
 
 ---
 
@@ -352,7 +350,7 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 - 定位：单人陪伴 + 轻度辅助 + 图鉴收集，不做抽卡、繁殖、随机词条，也不替代专注等级和装备。玩家可见统一叫「精灵」，代码/文档新增功能也统一用精灵；数据键放在 `miniworld:` 命名空间（旧 `jianghu:` 只留给旧道具/存档兼容）。
 - 获取：用现有月相道具「抓宠球」右键收服猫、狼、鹦鹉、美西螈、狐狸、兔子之一，再拿球打开菜单「精灵」或 `/spirit` 点「结契」；结契后抓宠球会清空并留下，可继续抓下一只。第一次打开精灵界面且没有精灵/抓宠球时赠送一个空抓宠球（config `spirit.starter-ball`）。每种精灵只能结契一次，共 6 只。
 - 同时只召唤 1 只，自动跟随/远距离传送/跨世界跟随；精灵不会受伤、不会掉东西、不会被别人用抓宠球收走；退出游戏/server 关闭时自动收回，再上线自动召唤当前精灵。数据存 `plugins/MiniWorld/spirits.yml`（旧目录迁移后）。
-- 技能界面：`/spirit`（别名 `/精灵`）打开；MCGUI 菜单顶部「精灵」页（按钮动作 `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall`），没资源包时箱子菜单主菜单第 42 格「精灵」也有同样入口。命令备用：`/spirit bind`、`/spirit summon <id>`、`/spirit skill`、`/spirit recall`、`/spirit help`。
+- 技能界面：`/spirit`（别名 `/精灵`）打开；主菜单的「精灵伙伴」按钮（按钮动作 `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall`），没资源包时箱子菜单主菜单第 42 格「精灵」也有同样入口。命令备用：`/spirit bind`、`/spirit summon <id>`、`/spirit skill`、`/spirit recall`、`/spirit help`。
 - 专注解锁：所有精灵共享累计专注时长的技能阶位——初始 1 阶；累计 10 小时（Lv.3）2 阶；累计 55 小时（Lv.9）3 阶。阶位提升时聊天提示并播放音效；只改技能范围/时长/冷却或护盾等级，不需要为每只精灵单独刷经验。
 
 | 精灵 | id | 基础属性偏向 | 天生被动（召唤即生效） | 主动技能（随专注解锁 1→3 阶） |
@@ -365,5 +363,5 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 | 兔子 | `rabbit` | 速度 快 · 弹跳 高 | 玩家持续获得跳跃提升 I | 连跳：跳跃提升 II/III/IV + 速度 I 8/12/16 秒，冷却 60/50/40 秒 |
 
 - 数值在 config `spirit.*`（`enabled`、`tier2-hours` 10、`tier3-hours` 55、`starter-ball` true、`cat-speed-percent` 5、`wolf-assist-percent` 10、`fox-fall-reduce-percent` 25、`parrot-warn-radius` 12）。
-- 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`、`WebGui.spirit`；抓宠球监听 `MoonPowers.onUseEntity` 额外阻止收走精灵实体。测试剧本 `15-spirits`。
+- 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`；抓宠球监听 `MoonPowers.onUseEntity` 额外阻止收走精灵实体。测试剧本 `15-spirits`。
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-生成道具外观（资源包的一部分），写进江湖插件的 resources/pack/，开服时和 BetterModel、MCGUI 的包合成一个包。
+生成道具外观（资源包的一部分），写进江湖插件的 resources/pack/，开服时和 BetterModel 的包合成一个包。
 
 做法：道具本身仍是原版物品（item_model 不变），另外带一个 custom_model_data 字符串 "jianghu:<道具id>"；
 包里覆盖这些原版物品的「物品定义」（assets/minecraft/items/<物品>.json）：

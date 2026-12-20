@@ -60,7 +60,6 @@
 
 - `server/` = **仓库说了算**，每次开服覆盖。放这里的文件在面板上手改会被下次开服冲掉。当前内容：
   - `server/plugins/LuckPerms/yaml-storage/groups/*.yml`、`tracks/jianghu.yml`：41 个等级分组（`default`、`lv01`…`lv40`），由 `scripts/gen_ranks.py` 生成。
-  - `server/plugins/MCGUI/config.yml`：MCGUI 配置（`resource-pack.mode: external`、`public-url: ""`、关遥测/更新检查/`allow-web`、关 `/gui` `/ui` 别名）。
   - `server/plugins/BetterModel/config.yml` + `models/tw_naga|tw_lich|tw_hydra.bbmodel`：模型引擎配置和三个首领模型。
   - `server/world/datapacks/zhuanzhu-menu/`：数据包，给原版「快捷操作」（默认 G 键）和 Esc 暂停菜单加一个对话框（打开菜单/随身背包/工作台/末影箱/铁砧）。
 - `server-init/` = **只放一次**，之后可以在面板上改。当前只有 `server-init/plugins/LuckPerms/config.yml`（`storage-method: yaml`）。另外 `patches.txt` 也会把 `storage-method: h2` 改成 `yaml`，双保险。
@@ -146,7 +145,6 @@
 | `plugins/MiniWorld/twilight-portals.yml` | 暮色之门两头坐标 | 删世界时一起删 |
 | `plugins/MiniWorld/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
 | `plugins/MiniWorld/spirits.yml` | 精灵结契/召唤记录（每种精灵的抓宠球实体数据、名字、当前召唤） | 删了就清空所有精灵 |
-| `plugins/MCGUI/pages/jh/u-<UUID前8位>/*.html` | 每个玩家的菜单页面，插件随数据重写 | 开服时清掉旧的 |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |
 | `whitelist.json`、`ops.json` | 原版白名单/OP | 离线 UUID，见 docs/06 |

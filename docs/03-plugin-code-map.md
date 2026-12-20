@@ -1,11 +1,11 @@
 # 03 自写插件 MiniWorld（custom/jianghu）代码地图
 
 - 路径：`custom/jianghu/`，Gradle Kotlin DSL，`compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")`，Java 25（`options.release = 25`），产物固定叫 `jianghu.jar`。
-- `plugin.yml`：`name: MiniWorld`（数据目录 `plugins/MiniWorld`，旧目录 `plugins/JiangHu` 由 `deploy.sh` 自动迁移；jar 仍叫 `jianghu.jar`，权限节点仍是 `jianghu.*`）、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]`。
+- `plugin.yml`：`name: MiniWorld`（数据目录 `plugins/MiniWorld`，旧目录 `plugins/JiangHu` 由 `deploy.sh` 自动迁移；jar 仍叫 `jianghu.jar`，权限节点仍是 `jianghu.*`）、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials]`。
 - 命令：`/web`、`/menu`（别名 `菜单`、`cd`）、`/jh`、`/shop`（别名 `商店`）、`/spirit`（别名 `精灵`，精灵图鉴/结契/召唤/技能）。
 - 权限：`jianghu.use`（默认所有人）、`jianghu.admin`（默认 OP）、`jianghu.tpcd.75`、`jianghu.tpcd.50`、`jianghu.trail.basic`、`jianghu.trail.advanced`、`jianghu.fly.claim`、`jianghu.title`（都默认 false，由等级分组给）。
-- 资源：`config.yml`、`fonts/NotoSansSC-400.ttf`、`NotoSansSC-700.ttf`（MCGUI 中文字体）、`gui/jh.css`（MCGUI 页面样式）、`pack/`（道具外观，`files.txt` 是清单，`credits.txt` 是署名）。
-- **对其他插件一律用反射**（GriefPrevention、Essentials、MCGUI、BetterModel），不加编译依赖；对方没装或接口变了就降级（打一行警告，不报错退出）。改这些地方时保持这个风格。
+- 资源：`config.yml`、`pack/`（道具外观，`files.txt` 是清单，`credits.txt` 是署名）。
+- **对其他插件一律用反射**（GriefPrevention、Essentials、BetterModel），不加编译依赖；对方没装或接口变了就降级（打一行警告，不报错退出）。改这些地方时保持这个风格。
 
 ## 1. 类一览
 
@@ -23,8 +23,8 @@
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
-| `LookPack` | 资源包：合成（MCGUI 包 + BetterModel 包 + 道具外观）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
-| `WebGui` | MCGUI 网页式界面：每个玩家写一套 HTML，处理点击（`data-do`），二次确认，处理 MCGUI 改模式的坑 | `tryCreate`、`setup`、`open`、`close`、`isOpen`、`usable`、`handle`、`sensitive`、`isArmed`/`arm`、`selfState`、`rememberFlight`/`restoreFlight`/`forgetFlight`、`onSync`、`refreshCurrent`、`render`、`writeAll`/`writePage`/`writeOne`、各页面生成方法 `menu/shop/levels/players/claims/homes/twilightPage/admin*/moonItems`、`abandon`、`buy` |
+| `LookPack` | 资源包：合成（BetterModel 包 + 道具外观；检测到旧 MCGUI 插件时才并入旧菜单包）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
+| `DialogMenus` | Paper 原生 Dialog 主菜单和二次确认；旧客户端/Via 测试环境由 `MenuGui` 箱子界面兜底 | `supported`、`openMain`、`confirm` |
 | `MenuGui` | 箱子界面菜单（主菜单、等级、传送、管理 6 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openLevels`、`openTpa`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
 | `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
 | `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |
@@ -33,11 +33,11 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new LookPack`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、附加世界性能检查（5 秒）、读网页配置（30 分钟）。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、读网页配置（30 分钟）。
 
 ### 模块之间的引用
 
-所有模块都持有 `JiangHu plugin`，通过 `plugin.cache`（在线玩家的网页数据）、`plugin.ranks`、`plugin.shop`、`plugin.api`、`plugin.gameplay.moon()`、`plugin.twilight.is(world)`、`plugin.levelBonus.dropMultiplier(p)`、`plugin.lookPack.has(p)`、`plugin.webGui`（可能为 null）等互相访问。`plugin.cache` 的字段：`coins, level, hours, today, streak, fly_claim, fly_global, running（结束时间戳）, running_total, next{name,hours}, discount, limit, orders, claim_given`。
+所有模块都持有 `JiangHu plugin`，通过 `plugin.cache`（在线玩家的网页数据）、`plugin.ranks`、`plugin.shop`、`plugin.api`、`plugin.gameplay.moon()`、`plugin.twilight.is(world)`、`plugin.levelBonus.dropMultiplier(p)`、`plugin.lookPack.has(p)`等互相访问。`plugin.cache` 的字段：`coins, level, hours, today, streak, fly_claim, fly_global, running（结束时间戳）, running_total, next{name,hours}, discount, limit, orders, claim_given`。
 
 ## 2. 事件监听汇总
 
@@ -52,7 +52,6 @@
 | Twilight | `PlayerChangedWorldEvent`、`PlayerJoinEvent`、`PlayerTeleportEvent`、`PlayerDropItemEvent`（扔钻石）、`EntityInsideBlockEvent`、`PlayerMoveEvent`、`PlayerPortalEvent`/`EntityPortalEvent`/`EntityPortalEnterEvent`（拦原版末地传送）、门保护（`BlockBreakEvent`、活塞、`BlockFromToEvent`、两种爆炸、`EntityChangeBlockEvent`）、`CreatureSpawnEvent`、`EntityCombustEvent`、`EntityDeathEvent`、`PlayerBedEnterEvent` |
 | TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent` |
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
-| WebGui | 反射注册 MCGUI `ai.resourcepack.ui.event.PageClickEvent`（只处理页面路径以 `jh/` 开头的） |
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
 | AdminMode | `PlayerJoinEvent`(LOWEST)、`PlayerQuitEvent`(MONITOR) |
@@ -167,22 +166,11 @@
 | `spirit.starter-ball` | true | 首次打开精灵界面且无精灵/抓宠球时赠送空抓宠球 |
 | `spirit.cat-speed-percent` / `wolf-assist-percent` / `fox-fall-reduce-percent` / `parrot-warn-radius` | 5 / 10 / 25 / 12 | 猫移动速度加成、狼助战伤害加成、狐狸摔落减伤、鹦鹉警戒半径 |
 
-## 5. 菜单动作（WebGui `data-do`）
+## 5. 菜单动作
 
-页面里的按钮写 `data-do="<动作>"`，`WebGui.handle` 解析：
+现代客户端的主菜单和确认框由 `DialogMenus` 用 Paper Dialog API 构建：按钮回调直接调用既有命令或 `MenuGui`/`ShopGui` 页面。商品、精灵、管理员玩家/道具等高密度列表仍使用原版箱子界面；ViaVersion 后的旧协议客户端和自动化机器人也自动走箱子界面。
 
-| 动作 | 含义 |
-|---|---|
-| `cmd:<命令,空格写成+>` | 先关界面，3 tick 后以玩家身份执行（走 `plugin.run`：未解锁提示、收费、冷却） |
-| `here:<命令>` | 不关界面执行，结果看聊天栏；若是改自己模式/飞行/隐身则先关界面 |
-| `confirm\|<键>\|<动作>` | 点两次才执行 |
-| `sel:<商品>`、`qty:+1/-1/=8`、`buy:<商品>:<份数>`、`shopcat:`、`shoppg:`、`search` | 商店 |
-| `fly:claim\|global`、`title`、`mail`、`web`、`adminmode` | 专注栏 |
-| `pick:<玩家>`、`adm:<玩家>:<动作>:<数量>:<set\|add>[:1]`、`admdata`、`moongive:<id>`、`twboss:<id>`、`moonwither:<1-3>` | 管理 |
-| `tpa:<玩家>`、`tpahere:<玩家>`、`msg:<玩家>`、`abandon:one\|all` | 玩家/领地页 |
-| `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall` | 精灵页：结契/召唤/释放主动技能/召回 |
-
-新增需要确认的动作：在 `WebGui.sensitive()` 里返回提示文字。
+输入类表单（网页密码、商店搜索、写信、称号、管理员数值、购买数量）在 `ShopDialogs`。需要新增主菜单按钮时，在 `DialogMenus.openMain` 加按钮；权限未解锁时沿用 `MenuGui.unlockLevel` 显示等级提示。
 
 ## 6. 网页 Worker 代码（`web/worker.js`）
 

@@ -93,6 +93,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     SpiritManager spirits;
     WorldTune worldTune;
     WorldEvents worldEvents;
+    ReviveManager revives;
 
     /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
@@ -150,6 +151,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         worldTune = new WorldTune(this);
         worldTune.start();
         worldEvents = new WorldEvents(this);
+        revives = new ReviveManager(this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -168,6 +170,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(twilight, this);
         Bukkit.getPluginManager().registerEvents(twilightBoss, this);
         Bukkit.getPluginManager().registerEvents(worldEvents, this);
+        Bukkit.getPluginManager().registerEvents(revives, this);
         WhitelistFix wlFix = new WhitelistFix(this);
         Bukkit.getPluginManager().registerEvents(wlFix, this);
         wlFix.start();
@@ -194,6 +197,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         if (worldEvents != null) worldEvents.shutdown();
+        if (revives != null) revives.shutdown();
         if (worldTune != null) worldTune.stop();
         if (spirits != null) spirits.shutdown();
         if (moonPowers != null) moonPowers.shutdown();
@@ -307,6 +311,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
         if (levelBonus != null) levelBonus.refreshAll();
         if (spirits != null) spirits.onSync();
+        if (revives != null) revives.onSync(r);
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();
@@ -404,8 +409,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "focus" -> {
+                // 玩家不在线也要记下今日番茄（被每日复活踢出后在网页专注的情况）
+                int left = revives == null ? 0 : revives.onFocus(uuid, p != null ? p.getName() : null, d);
                 if (p != null) {
-                    msg(p, "&a完成一个 " + d.get("minutes").getAsInt() + " 分钟的番茄，获得 &e" + d.get("coins").getAsInt() + " 金币");
+                    int tom = d.has("tomatoes") ? d.get("tomatoes").getAsInt() : 1;
+                    msg(p, "&a完成一个 " + d.get("minutes").getAsInt() + " 分钟的番茄，获得 &e" + tom + " 个番茄、"
+                            + d.get("coins").getAsInt() + " 金币" + (revives == null ? "" : "（今日复活还剩 " + left + " 次）"));
                     p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
                 }
                 return true;
@@ -1102,9 +1111,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player p)) {
-            if (command.getName().equals("jh") && worldEvents != null && args.length > 0
-                    && (args[0].equalsIgnoreCase("event") || args[0].equals("事件"))) {
-                return worldEvents.command(sender, args);
+            if (command.getName().equals("jh") && args.length > 0) {
+                if (worldEvents != null && (args[0].equalsIgnoreCase("event") || args[0].equals("事件")))
+                    return worldEvents.command(sender, args);
+                if (revives != null && (args[0].equalsIgnoreCase("revive") || args[0].equals("复活")))
+                    return revives.command(sender, args);
             }
             sender.sendMessage("只能在游戏里用");
             return true;
@@ -1229,6 +1240,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&f等级：" + rn + " &7(第 " + c.get("level").getAsInt() + " 级)");
                 msg(p, String.format("&f累计专注 &e%.1f&f 小时 · 今日 &e%d&f 分钟 · 连续 &e%d&f 天", c.get("hours").getAsDouble(), c.get("today").getAsInt(), c.get("streak").getAsInt()));
                 msg(p, "&f金币 &e" + c.get("coins").getAsInt() + " &f· 领地飞行券 &e" + c.get("fly_claim").getAsInt() + " &f· 全图飞行券 &e" + c.get("fly_global").getAsInt());
+                if (revives != null) msg(p, revives.statusLine(p.getUniqueId(), p.getName()));
                 if (c.has("next") && !c.get("next").isJsonNull()) {
                     JsonObject n = c.getAsJsonObject("next");
                     msg(p, String.format("&7距「%s」还差 %.1f 小时", n.get("name").getAsString(), n.get("hours").getAsDouble() - c.get("hours").getAsDouble()));
@@ -1238,6 +1250,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                         .append(Component.text("  ")).append(Component.text("[全部用法]", NamedTextColor.GRAY).clickEvent(ClickEvent.runCommand("/jh help"))));
             }
             case "event", "事件" -> worldEvents.command(p, args);
+            case "revive", "复活" -> revives.command(p, args);
             case "help" -> {
                 msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
                 msg(p, "&e/web &7网页登录链接");
@@ -1249,6 +1262,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/jh 暮色 &7暮色世界怎么去（建门方法，菜单「常用 → 暮色世界」里也有）");
                 msg(p, "&e/spirit &7打开精灵界面，或用 /spirit bind 结契抓宠球里的动物");
                 msg(p, "&e/jh event &7查看世界事件（战争/饥荒/瘟疫/死亡）；管理员可加事件名和天数开启");
+                msg(p, "&e/jh revive &7查看今天还剩几次复活（每天 5 次，网页每得 1 个番茄当天多 1 次）");
                 if (AdminMode.listed(p.getName()))
                     msg(p, "&e/jh adminmode &7开关管理模式（开了才是 OP、有管理栏；菜单里也有按钮）");
             }
@@ -1315,11 +1329,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (command.getName().equals("spirit")) return spirits == null ? List.of() : spirits.tab(args);
         if (!command.getName().equals("jh")) return List.of();
         if (args.length == 1 && sender instanceof Player sp && AdminMode.listed(sp.getName())) {
-            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event") : List.of("help", "info", "fly", "trail", "title", "twilight", "event"));
+            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive"));
             l.add("adminmode");
             return l;
         }
-        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event") : List.of("help", "info", "fly", "trail", "title", "twilight", "event");
+        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("give")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
@@ -1329,6 +1343,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (args.length == 3 && args[0].equals("twilight") && args[1].equals("summon")) return List.copyOf(TwilightBoss.TYPES.keySet());
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         if (args.length >= 2 && (args[0].equals("event") || args[0].equals("事件"))) return worldEvents == null ? List.of() : worldEvents.tab(args);
+        if (args.length >= 2 && (args[0].equals("revive") || args[0].equals("复活"))) return revives == null ? List.of() : revives.tab(args);
         return List.of();
     }
 

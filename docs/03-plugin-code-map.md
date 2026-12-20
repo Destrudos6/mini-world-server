@@ -21,6 +21,7 @@
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
 | `WorldEvents` | 主世界世界事件：战争/饥荒/瘟疫/死亡，按游戏内天数（20 分钟 = 1 天）调度，持续 10–30 天，无事件日 5–50 天（最多 50 天），事件期间固定天气，`world-events.yml` 持久化，管理员命令/菜单 | `Event`、`start`、`end`、`tick`、`command`/`status`/`tab`、`absoluteDamage`（绝对伤害，尊重取消/图腾/幽灵外套）、`onAttack`/`tickRage`/`onDeath`、`onExhaustion`/`onHurtForFamine`、`onCreatureSpawn`/`tickPlague`/`spawnPlagueGroup`/`cleanupPlague`/`enforcePlagueLoaded`、`onPlayerDeath`/`onLogin`、`applyWeather`/`releaseWeather`、`ruleLines`/`remainingDays`/`nextEventDays`、`shutdown` |
+| `ReviveManager` | 每日复活：基础 5 次/天 + 网页番茄（25/45/60/90 分钟 = 1/2/3/4 个）各加 1 次；用完后再死踢出并锁定，拿到新番茄重登自动扣 1 个进服；北京时间 0 点刷新；`revives.yml` 持久化，`/jh revive` 命令 | `today`、`dailyLives`、`remaining`、`state`、`applyTomatoes`、`onSync`、`onFocus`、`checkDayRollover`、`onPreLogin`/`onLogin`/`onJoin`/`onQuit`、`onDeath`、`statusLine`、`command`/`tab`、`shutdown` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
@@ -34,7 +35,7 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`、`new WorldEvents`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、世界事件（1 秒，含天数计时/天气/Boss 血条/战争记仇/瘟疫刷村民）、读网页配置（30 分钟）。`WorldEvents.shutdown()` 在关服时保存状态、解除天气锁定、隐藏血条。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`DialogMenus`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`、`new WorldEvents`、`new ReviveManager`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start`、`new LookPack` → 下一 tick：`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、世界事件（1 秒，含天数计时/天气/Boss 血条/战争记仇/瘟疫刷村民）、读网页配置（30 分钟）。`WorldEvents.shutdown()` 在关服时保存状态、解除天气锁定、隐藏血条；`ReviveManager.shutdown()` 保存 `revives.yml`。
 
 ### 模块之间的引用
 
@@ -53,6 +54,7 @@
 | Twilight | `PlayerChangedWorldEvent`、`PlayerJoinEvent`、`PlayerTeleportEvent`、`PlayerDropItemEvent`（扔钻石）、`EntityInsideBlockEvent`、`PlayerMoveEvent`、`PlayerPortalEvent`/`EntityPortalEvent`/`EntityPortalEnterEvent`（拦原版末地传送）、门保护（`BlockBreakEvent`、活塞、`BlockFromToEvent`、两种爆炸、`EntityChangeBlockEvent`）、`CreatureSpawnEvent`、`EntityCombustEvent`、`EntityDeathEvent`、`PlayerBedEnterEvent` |
 | TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent` |
 | WorldEvents | `CreatureSpawnEvent`(LOWEST 战争变苦力怕/瘟疫变女巫，跳过 CUSTOM 等非自然刷新)、`EntityDamageByEntityEvent`(MONITOR 战争记仇)、`EntityDeathEvent`(MONITOR 战争反噬)、`EntityExhaustionEvent`(HIGH 饥荒疲劳 ×2)、`EntityDamageEvent`(MONITOR 饥荒掉血挂饥饿 + 绝对伤害检测)、`EntityResurrectEvent`(MONITOR 绝对伤害时识别图腾)、`PlayerDeathEvent`(MONITOR 死亡事件记录并踢出)、`PlayerLoginEvent`(HIGHEST 死亡事件挡住阵亡玩家)、`PlayerJoinEvent`、`EntitiesLoadEvent`（瘟疫僵尸村民恢复不怕太阳/清理残留）。监听器不碰月相计时 |
+| ReviveManager | `AsyncPlayerPreLoginEvent`(NORMAL，锁定时立刻查 `/api/server/revive` 番茄数)、`PlayerLoginEvent`(HIGH，锁定有番茄自动扣 1 个放行/没有就拒绝)、`PlayerJoinEvent`(MONITOR，进服提示)、`PlayerQuitEvent`、`PlayerDeathEvent`(MONITOR，跳过世界事件「死亡」进行时；扣复活次数/用完再死踢出并锁定) |
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
@@ -178,6 +180,8 @@
 | `world-events.plague.witch-replace-chance` | 0.25 | 主世界自然刷新敌对怪变女巫的概率 |
 | `world-events.plague.group-interval-seconds` / `group-chance` / `group-min` / `group-max` / `group-radius` / `max-nearby` | 90 / 0.4 / 2 / 4 / 16 / 12 | 僵尸村民群判定间隔、触发概率、每次数量、刷新半径、玩家附近上限（32 格内） |
 
+| `revive.daily-lives` | 5 | 每日基础复活次数（≥0；网页番茄当天每个再 +1） |
+
 ## 5. 菜单动作
 
 现代客户端的主菜单、子页和确认框由 `DialogMenus` 用 Paper Dialog API 构建：按钮回调直接调用既有命令或 `MenuGui`/`ShopGui` 页面。主菜单入口：专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界，以及管理模式/管理员面板。商品、精灵、等级、世界事件和管理员页面继续使用箱子界面；ViaVersion 后的旧协议客户端和自动化机器人自动走 `MenuGui` 箱子界面（主菜单同样有我的家/我的领地/在线玩家/消息与设置入口，以及多 home、多领地及子领地、玩家操作子页）。
@@ -192,7 +196,7 @@
 ## 6. 网页 Worker 代码（`web/worker.js`）
 
 - 顶部常量：`TZ`（北京时间）、`COIN_PER_MIN`、`BASE_DAILY_LIMIT`、`SESSION_DAYS`、`SCALE`（测试环境把专注时长放大 2000 倍）；底部：`PACK_CHUNK`、`PACK_MAX`、`MOB_DAILY_CAP`。
-- `class Hub extends DurableObject`：`constructor` 建表（新列用 `ALTER TABLE ... ADD COLUMN` 包 try，向后兼容，**加字段照这个写法，不要删表**）；`admin()`、`moveLevel()`、`ensurePlayer()`（同名迁移 UUID）、`profile()`、`focusStart/Cancel/Finish()`、`checkLevel()`、`buy()`、`useTicket()`、`setTitle()`、`board()`、`fetch()`（路由）。
+- `class Hub extends DurableObject`：`constructor` 建表（新列用 `ALTER TABLE ... ADD COLUMN` 包 try，向后兼容，**加字段照这个写法，不要删表**）；`admin()`、`moveLevel()`、`ensurePlayer()`（同名迁移 UUID）、`profile()`、`focusStart/Cancel/Finish()`（`tomatoesFor(minutes)`：≥90→4、≥60→3、≥45→2、否则 1；完成时 `daily.sessions` 累加番茄数、事件 `focus` 带 `tomatoes/today_tomatoes/day`；测试版可提前结算）、`checkLevel()`、`buy()`、`useTicket()`、`setTitle()`、`board()`、`fetch()`（路由；`/api/server/sync` 返回顶层 `day` 和每个玩家的 `today_tomatoes`，`/api/server/revive` 返回 `{ok, day, today_tomatoes}` 给插件登录时核对）。
 - 默认导出 `fetch`：`/` 返回 HTML，`/api/config`，`/map` 跳转，`/icons/*`，其余 `/api/*` 和 `/pack.*` 转给 Durable Object。
 - `web/app.html`：单页两个视图，底部固定按钮切换：`focus`（专注，默认：番茄钟、今日专注，底部等级进度/累计小时/连续天数）、`game`（游戏：标签 `shop` 商店、`board` 排行、`history` 记录、`levels` 等级、`guide` 攻略、`admin` 管理员可见；商店顶部显示飞行券「用一张」，底部显示今日下单次数和商店折扣）。`view` 由网址 hash 决定（`#game` 为游戏，其余为专注），`setView()` 改 hash，`hashchange` 监听切视图并关闭弹窗，刷新和浏览器前进后退都停在当前视图；登录默认回 `focus` 并清掉 hash，退出清 `page`/`shopQ`。专注沉浸模式（大倒计时、Wake Lock、点两下放弃）、103 句励志语录。`__BUILD__` 会被替换成配置哈希，防缓存。
 

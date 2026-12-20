@@ -640,11 +640,16 @@ final class WorldEvents implements Listener {
         }, ev == null ? 80L : 40L);
     }
 
+    /** 死亡事件阵亡、事件还没到期时，这个玩家现在不能进服（onLogin 和每日复活共用，免得复活系统抢着扣番茄） */
+    boolean deathBlocked(UUID u) {
+        if (!enabled || !"death".equals(active)) return false;
+        if (!dead.contains(u)) return false;
+        return !(endTick > 0 && clockTicks >= endTick);
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onLogin(PlayerLoginEvent e) {
-        if (!enabled || !"death".equals(active)) return;
-        if (!dead.contains(e.getPlayer().getUniqueId())) return;
-        if (endTick > 0 && clockTicks >= endTick) return; // 事件已经到期，等下一秒 tick 结束它
+        if (!deathBlocked(e.getPlayer().getUniqueId())) return;
         int left = Math.max(1, displayRemaining);
         e.disallow(PlayerLoginEvent.Result.KICK_OTHER, Component.text("[迷你世界] 死亡事件进行中：你已阵亡，事件结束（还剩 "
                 + left + " 天）后才能再进服", NamedTextColor.RED));

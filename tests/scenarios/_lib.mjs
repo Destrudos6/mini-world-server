@@ -117,9 +117,13 @@ export async function resetWorld(t) {
   await S.cmd("minecraft:gamerule advance_time false").catch(() => {});
   await S.cmd("minecraft:gamerule advance_weather false").catch(() => {});
   await S.cmd("minecraft:gamerule mob_griefing true").catch(() => {});
+  await S.cmd("minecraft:gamerule doMobSpawning true").catch(() => {});
   await S.cmd("minecraft:gamerule send_command_feedback true").catch(() => {});
   // 世界事件（战争/饥荒/瘟疫/死亡）会锁天气、记状态，剧本之间要先结束它并清掉状态
   await S.cmd("jh event end").catch(() => {});
+  // 每日复活：19 号剧本会把人踢出去锁住、模拟跨日，剧本之间清回默认（今天、5 次）
+  await S.cmd("jh revive day auto").catch(() => {});
+  await S.cmd("jh revive reset all").catch(() => {});
   await S.cmd("minecraft:time set 1000").catch(() => {});
   await S.cmd("minecraft:weather clear").catch(() => {});
   // 主世界和暮色世界分开清：维度之间实体和 gamerule 都不共享

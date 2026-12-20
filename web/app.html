@@ -39,6 +39,7 @@ body.zidle .zctl,body.zidle .zhint{opacity:0}body.zidle .zen{cursor:none}
 .seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px;margin:24px 0 14px}
 .seg button{padding:6px 16px;border-radius:8px;font-size:14px;color:var(--dim)}
 .seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 3px #0001}
+.tnote{margin:-4px 0 14px}
 .inp{width:100%;max-width:300px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:center;outline:none}
 .inp:focus{border-color:var(--dim)}
 .btn{display:inline-block;padding:10px 28px;border-radius:10px;background:var(--acc);color:var(--acc-fg);font-weight:500}
@@ -178,9 +179,16 @@ function guide() {
     <li>在网页上开始专注计时，专注完的时间会变成等级和金币。</li></ol>`)}
   ${sec("专注、等级和金币", `<ul>
     <li>专注 25 分钟 = 10 金币；每天第一次专注双倍；连续专注 3 / 7 / 30 天分别多给 10% / 20% / 30%。</li>
+    <li>番茄按时长算：25 分钟 = 1 个番茄，45 分钟 = 2 个，60 分钟 = 3 个，90 分钟 = 4 个；番茄当天有效，每个番茄当天在游戏里多 1 次复活。</li>
     <li>累计专注时长决定等级，一共 ${(CFG.ranks || []).length - 1} 级，满级要 ${(CFG.ranks || []).at(-1)?.hours || 985} 小时。每升一级另送 等级×20 金币和奖励，详细看「等级」页。</li>
     <li>金币在「商店」买东西，几秒内送进游戏背包；背包满了会先存着，空出位置后自动送到。打怪也能拿一点零花（普通怪平均 5 只 1 个，每天最多 20；Boss 另算）。</li>
     <li>修理手上的东西、吃饱、回血要花金币（修理按损耗算），满级免费。</li></ul>`)}
+  ${sec("每日复活", `<ul>
+    <li>每天默认可以复活 5 次；在网页每获得 1 个番茄，当天就多 1 次复活。</li>
+    <li>每次死亡消耗 1 次复活。今天的复活次数用完后再死，会被踢出服务器，也进不来。</li>
+    <li>被踢出后可以继续在网页专注换番茄：拿到新番茄后再进服，会自动扣掉 1 个番茄并让你进来。</li>
+    <li>复活次数和当天没用完的番茄每天凌晨 0 点（北京时间）刷新，没用完的番茄作废。</li>
+    <li>世界事件「死亡」期间按事件自己的规则（阵亡后事件结束前进不来），不消耗这里的复活次数；不死图腾、幽灵外套等保命效果挡下的死亡不算。</li></ul>`)}
   ${sec("等级解锁的便利功能", `<ul>
     <li>随身背包：${L("simplebackpack.use")}，等级越高格子越多。</li>
     <li>随身工作台 ${L("essentials.workbench")}；随身末影箱 ${L("essentials.enderchest")}；随身铁砧 ${L("essentials.anvil")}。</li>
@@ -311,7 +319,8 @@ function timer() {
     <div class="clabel">${run ? esc(run.label || "专注中") : `今天 ${ME.today.minutes} 分钟 · ${ME.today.sessions} 个番茄`}</div>
     ${run ? `<div class="track"><i id="prog" style="width:0"></i></div>
       <div class="actions"><button class="btn line" onclick="cancelFocus()">放弃</button><div class="note">关掉网页也会继续计时</div></div>`
-    : `<div class="seg">${[25, 45, 60, 90].map((m) => `<button class="${m === preset ? "on" : ""}" onclick="setPreset(${m})">${m}</button>`).join("")}</div>
+    : `<div class="seg">${[25, 45, 60, 90].map((m) => `<button class="${m === preset ? "on" : ""}" onclick="setPreset(${m})" title="${m} 分钟 = ${m >= 90 ? 4 : m >= 60 ? 3 : m >= 45 ? 2 : 1} 个番茄">${m}</button>`).join("")}</div>
+      <div class="note tnote">25 分钟 = 1 个番茄 · 45 = 2 · 60 = 3 · 90 = 4（每个番茄今天多 1 次复活）</div>
       <div class="actions"><input class="inp" id="lbl" maxlength="30" placeholder="在做什么（可不填）"><button class="btn" onclick="startFocus()">开始</button></div>`}
   </div>`;
 }
@@ -486,12 +495,12 @@ async function finishFocus(tries = 0) {
     return;
   }
   beep();
-  if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.coins} 金币` });
+  if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.tomatoes} 个番茄、+${r.coins} 金币` });
   if (document.fullscreenElement) document.exitFullscreen();
   wake?.release?.();
   await load();
   if (r.levelups?.length) levelupModal(r.levelups);
-  else toast(`完成，+${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
+  else toast(`完成，获得 ${r.tomatoes} 个番茄、+${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
 }
 function startTick() {
   clearInterval(tick);

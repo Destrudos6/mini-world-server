@@ -13,6 +13,8 @@ const SESSION_DAYS = 180;
 const SCALE = DATA.test ? 2000 : 1; // 测试环境：专注时长放大，方便测升级
 
 const day = (t = Date.now()) => new Date(t + TZ).toISOString().slice(0, 10);
+// 一个番茄钟算几个「番茄」：25/45/60/90 分钟 = 1/2/3/4 个；其它时长按 45/60/90 分钟分四档
+const tomatoesFor = (minutes) => (minutes >= 90 ? 4 : minutes >= 60 ? 3 : minutes >= 45 ? 2 : 1);
 const json = (o, status = 200, headers = {}) =>
   new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
 const rand = (n = 24) => {
@@ -258,13 +260,17 @@ export class Hub extends DurableObject {
     const f = this.one("SELECT * FROM focus WHERE uuid = ? AND status = 'running'", uuid);
     if (!f) return { error: "没有进行中的番茄" };
     const now = Date.now();
-    const endAt = f.start + f.minutes * 60000; // 按结束那一刻算日期（关掉页面第二天才打开也不会算错天）
+    const scheduled = f.start + f.minutes * 60000; // 正常按结束那一刻算日期（关掉页面第二天才打开也不会算错天）
     // 客户端时钟可能比服务器快：把还差多久告诉网页，让它等一会儿再提交，而不是一直报错
-    if (now < endAt - 5000) return { error: "还没到时间", wait: endAt - now };
+    if (!DATA.test && now < scheduled - 5000) return { error: "还没到时间", wait: scheduled - now };
+    // 测试版（JH_TEST=1）允许提前结算，方便自动测试 25/45/60/90 分钟档位；结束时间按实际结算时刻算
+    const endAt = DATA.test ? Math.min(scheduled, now) : scheduled;
     const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     const d = day(endAt);
     const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, d);
-    const firstToday = !today || today.sessions === 0;
+    const firstToday = !today || today.sessions === 0; // sessions 就是今日番茄数，>0 表示今天已经专注过
+    const tomatoes = tomatoesFor(f.minutes);
+    const totalToday = (today?.sessions || 0) + tomatoes;
 
     // 连续打卡：昨天有专注就 +1，断了从 1 开始
     let streak = p.streak;
@@ -275,13 +281,13 @@ export class Hub extends DurableObject {
     if (firstToday) gain *= 2;
 
     this.run("UPDATE focus SET status = 'done', finished = ?, coins = ? WHERE id = ?", now, gain, f.id);
-    this.run(`INSERT INTO daily(uuid,day,focus_sec,sessions) VALUES(?,?,?,1)
-      ON CONFLICT(uuid,day) DO UPDATE SET focus_sec = focus_sec + excluded.focus_sec, sessions = sessions + 1`, uuid, d, Math.round(f.minutes * 60 * SCALE));
+    this.run(`INSERT INTO daily(uuid,day,focus_sec,sessions) VALUES(?,?,?,?)
+      ON CONFLICT(uuid,day) DO UPDATE SET focus_sec = focus_sec + excluded.focus_sec, sessions = sessions + excluded.sessions`, uuid, d, Math.round(f.minutes * 60 * SCALE), tomatoes);
     this.run("UPDATE players SET focus_sec = focus_sec + ?, streak = ?, last_day = ? WHERE uuid = ?", Math.round(f.minutes * 60 * SCALE), streak, d, uuid);
     this.coins(uuid, gain, `专注 ${f.minutes} 分钟` + (firstToday ? "（今日首个双倍）" : ""));
-    this.event(uuid, "focus", { minutes: f.minutes, coins: gain });
+    this.event(uuid, "focus", { minutes: f.minutes, coins: gain, tomatoes, today_tomatoes: totalToday, day: d, name: p?.name || "" });
     const ups = this.checkLevel(uuid);
-    return { ok: true, coins: gain, firstToday, streak, levelups: ups };
+    return { ok: true, coins: gain, firstToday, streak, levelups: ups, tomatoes, today_tomatoes: totalToday, day: d };
   }
   checkLevel(uuid) {
     const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
@@ -425,17 +431,22 @@ export class Hub extends DurableObject {
         const players = {};
         for (const u of online) {
           const pr = this.profile(u);
-          if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, streak: pr.streak,
+          if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, today_tomatoes: pr.today.sessions, streak: pr.streak,
             fly_claim: pr.fly_claim, fly_global: pr.fly_global, running: pr.running ? pr.running.start + pr.running.minutes * 60000 : 0, running_total: pr.running ? pr.running.minutes * 60000 : 0,
             next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders,
             claim_given: this.one("SELECT claim_given FROM players WHERE uuid = ?", u)?.claim_given || 0 };
         }
-        return json({ events, players, now: Date.now() });
+        return json({ events, players, now: Date.now(), day: day() });
       }
       if (path === "/api/server/admin") return json(this.admin(body.by, body));
       const uuid = body.uuid;
       if (!uuid) return json({ error: "缺少玩家" }, 400);
       this.ensurePlayer(uuid, body.name);
+      if (path === "/api/server/revive") { // 每日复活：被锁的玩家登录时立刻核对今日番茄数（不用等 5 秒一轮的同步）
+        const d = day();
+        const row = this.one("SELECT sessions FROM daily WHERE uuid = ? AND day = ?", uuid, d);
+        return json({ ok: true, day: d, today_tomatoes: row?.sessions || 0 });
+      }
       if (path === "/api/server/setpw") { // 游戏里的对话框直接设网页密码
         const bad = pwProblem(body.password);
         if (bad) return json({ error: bad });

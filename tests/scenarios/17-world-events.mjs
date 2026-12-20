@@ -224,11 +224,18 @@ export default {
     await t.server.cmd("gamemode survival Hachimew");
 
     // ---------- 死亡 ----------
-    t.step("死亡：天气固定雷暴；不死图腾正常生效，第二次死亡被踢出且进不来");
+    t.step("死亡：天气固定雷暴；不死图腾正常生效，第二次死亡被踢出且进不来；不消耗每日复活");
     await t.server.cmd("minecraft:effect clear TestPlayer");
     await t.server.cmd("minecraft:effect give TestPlayer minecraft:instant_health 1 10 true");
     await t.sleep(400);
     await t.server.cmd("minecraft:effect clear TestPlayer");
+    await t.server.cmd("jh revive reset TestPlayer", /复活状态/, 8000);
+    // 网页上的今日番茄可能被前一个剧本（11-web）留下，剩余次数 = 基础 5 + 番茄 − 已用，只要求已用为 0
+    const reviveUntouched = (rv) => {
+      const m = rv.match(/今日剩余 (\d+) 次（基础 5 \+ 番茄 (\d+) − 已用 (\d+)）/);
+      return !!m && Number(m[1]) === 5 + Number(m[2]) - Number(m[3]) && Number(m[3]) === 0;
+    };
+    const mDeath = p.mark();
     mEv = p.mark();
     await startEvent(t, "death", 2);
     await p.waitMsg(/世界事件「死亡」/, 8000, mEv);
@@ -241,6 +248,8 @@ export default {
     t.check(!p.bot.ended && !p.kicked, "有不死图腾时致命伤被救活，没有被踢");
     const hpTotem = await entityNumber(t, "TestPlayer", "Health");
     t.check(hpTotem > 0, `图腾后玩家还活着（生命 ${hpTotem}）`);
+    let rv = await t.server.cmd("jh revive status TestPlayer", /每日复活 TestPlayer/, 8000);
+    t.check(reviveUntouched(rv), `图腾保命不消耗每日复活（${rv}）`);
     await t.server.cmd("minecraft:damage TestPlayer 100 minecraft:generic");
     let kickedMsg = "";
     for (let i = 0; i < 40 && !kickedMsg; i++) {
@@ -248,11 +257,17 @@ export default {
       if (p.kicked) kickedMsg = p.kicked;
     }
     t.check(/阵亡/.test(kickedMsg) && /死亡事件/.test(kickedMsg), `第二次死亡被踢出：${kickedMsg}`);
+    t.check(!p.msgs.slice(mDeath).some((x) => /消耗 1 次复活|复活次数/.test(x.text)), "死亡事件期间阵亡没有消耗每日复活次数");
+    rv = await t.server.cmd("jh revive status TestPlayer", /每日复活 TestPlayer/, 8000);
+    t.check(reviveUntouched(rv) && !/已用完锁定/.test(rv), `死亡事件阵亡不扣复活也不锁定（${rv}）`);
     const blocked = await t.kicked("TestPlayer");
     t.check(/阵亡/.test(blocked) && /死亡事件/.test(blocked), `事件结束前重新进服被挡住：${blocked}`);
+    t.check(!/复活次数用完了/.test(blocked), "被挡在门外时用的是死亡事件提示，不是复活用尽提示");
     await endEvent(t);
     const p2 = await t.bot("TestPlayer");
     t.check(!p2.bot.ended, "事件结束后阵亡玩家可以重新进服");
+    rv = await t.server.cmd("jh revive status TestPlayer", /每日复活 TestPlayer/, 8000);
+    t.check(reviveUntouched(rv), `死亡事件结束后复活状态正常（${rv}）`);
 
     // ---------- 天数调度 ----------
     t.step("天数调度：1 天的饥荒过完自动结束，无事件日后自动开启 10–30 天的事件");

@@ -1,9 +1,11 @@
 // 精灵系统：首次打开送空抓宠球 → 收服猫/狼 → 结契召唤 → 专属被动 → 专注时长解锁三阶技能
 import fs from "node:fs";
+import vec3 from "vec3";
 import { offlineUuid } from "../harness/util.mjs";
 import { resetPlayer, setLevel, tp, arena, adminOn, adminOff } from "./_lib.mjs";
 
 const X = -240, Y = 130, Z = 200;
+const { Vec3 } = vec3;
 
 export default {
   title: "精灵：结契、召唤跟随、被动与专注技能进阶",
@@ -104,6 +106,68 @@ export default {
     const eff = await t.server.cmd("data get entity @e[tag=mwt_spirit_zombie,limit=1] active_effects", /active_effects|has the following entity data|Found no elements|No entity/, 5000).catch((e) => String(e));
     t.check(/slowness/i.test(eff), `僵尸被挂上缓慢效果（${eff.slice(0, 200)}）`);
 
+    t.step("低矮兔子：点到实体后紧跟的 use_item 不会把刚抓到的兔子放出来");
+    // 真实客户端点到动物后，若本地预测不是 Success，会紧接着再发一个 use_item 兜底；
+    // 兔子很矮时玩家瞄得低，服务端会把兜底包判成右键地面，触发刚抓到的动物被放出来。
+    const useOnEntityWithFallback = async (target, gap = 0) => {
+      await p.bot.lookAt(target.position.offset(0, 0.2, 0), true);
+      const yaw = 180 - (p.bot.entity.yaw * 180) / Math.PI;
+      const pitch = -(p.bot.entity.pitch * 180) / Math.PI;
+      p.bot._client.write("use_entity", { target: target.id, mouse: 0, sneaking: false, hand: 0, location: new Vec3(0, 0, 0) });
+      if (gap) await t.sleep(gap);
+      p.bot._client.write("use_item", { hand: 0, sequence: p.bot._nextSequence(), rotation: { x: yaw, y: pitch } });
+    };
+    await p.hold(/抓宠球/);
+    await t.server.cmd(`minecraft:summon rabbit ${X + 2.5} ${Y} ${Z - 1.5} {NoAI:1b,Tags:["mwt_ball_low"]}`);
+    await t.sleep(800);
+    const r1 = Object.values(p.bot.entities).find((e) => e.name === "rabbit" && e.position.distanceTo(p.pos) < 6);
+    t.check(r1, "机器人看到了低矮兔子");
+    await useOnEntityWithFallback(r1);
+    await t.sleep(600);
+    p.cmd("spirit");
+    await p.waitWindow(/^精灵$/);
+    t.check(p.findSlot(/^结契手上的兔子$/), `同一击补发的 use_item 没有放走兔子（实际：${p.slots().map((s) => s.name).join("、")}）`);
+    p.closeWindow();
+    const r1Gone = await t.server.cmd('execute if entity @e[type=minecraft:rabbit,tag=mwt_ball_low]', /Test passed|Test failed/, 5000);
+    t.check(/failed/.test(r1Gone), "兔子已经被收进球里，不在世界上");
+
+    t.step("球里已有兔子时再点动物：既不放出兔子，也不抓第二只");
+    await t.server.cmd(`minecraft:summon rabbit ${X + 2.5} ${Y} ${Z + 1.5} {NoAI:1b,Tags:["mwt_ball_second"]}`);
+    await t.sleep(800);
+    const r2 = Object.values(p.bot.entities).find((e) => e.name === "rabbit" && Math.abs(e.position.x - (X + 2.5)) < 1 && Math.abs(e.position.z - (Z + 1.5)) < 1);
+    t.check(r2, "机器人看到了第二只兔子");
+    await useOnEntityWithFallback(r2);
+    await t.sleep(600);
+    p.cmd("spirit");
+    await p.waitWindow(/^精灵$/);
+    t.check(p.findSlot(/^结契手上的兔子$/), "满球点动物后兔子仍在球里");
+    p.closeWindow();
+    const r2Alive = await t.server.cmd('execute if entity @e[type=minecraft:rabbit,tag=mwt_ball_second]', /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(r2Alive), "满球时第二只兔子没有被抓走");
+
+    t.step("保护窗口过后右键地面照常放出兔子");
+    const ground = p.bot.blockAt(new Vec3(Math.floor(p.pos.x) + 1, Y - 1, Math.floor(p.pos.z)));
+    t.check(ground, "找到了旁边的地面方块");
+    await p.bot.activateBlock(ground);
+    await t.sleep(700);
+    p.cmd("spirit");
+    await p.waitWindow(/^精灵$/);
+    t.check(!p.findSlot(/^结契手上的兔子$/) && p.findSlot(/^结契抓宠球$/), `保护窗口过后右键地面放出兔子，球变空（实际：${p.slots().map((s) => s.name).join("、")}）`);
+    p.closeWindow();
+    const r1Back = await t.server.cmd('execute if entity @e[type=minecraft:rabbit,tag=mwt_ball_low]', /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(r1Back), "兔子被正常放回世界");
+
+    t.step("网络延迟导致两个包隔 80ms 到达时也能正常抓取");
+    // 80ms > 1 个服务端 tick（50ms），保证跨 tick 到达；又明显小于 150ms 保护窗口
+    await useOnEntityWithFallback(r2, 80);
+    await t.sleep(600);
+    p.cmd("spirit");
+    await p.waitWindow(/^精灵$/);
+    t.check(p.findSlot(/^结契手上的兔子$/), "两个包隔 80ms 到达，兔子仍被抓进球里");
+    p.closeWindow();
+
+    await t.server.cmd("minecraft:kill @e[tag=mwt_ball_low]");
+    await t.server.cmd("minecraft:kill @e[tag=mwt_ball_second]");
     await t.server.cmd("minecraft:kill @e[tag=mwt_spirit_zombie]");
     await t.server.cmd("minecraft:kill @e[tag=mwt_spirit_wolf]");
     await t.server.cmd("minecraft:kill @e[tag=mwt_spirit_cat]");

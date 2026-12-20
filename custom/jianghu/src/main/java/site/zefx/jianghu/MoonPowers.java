@@ -117,6 +117,7 @@ final class MoonPowers implements Listener {
     private final Set<UUID> dj = new HashSet<>();                 // 浮空护腿接管了 allowFlight 的玩家
     private final Map<UUID, Boom> booms = new HashMap<>();
     private final Map<UUID, String> lastUse = new HashMap<>();
+    private final Map<UUID, Long> ballGuard = new HashMap<>();    // 玩家 → 忽略补发 use_item 的截止时间
     private boolean reflecting;
     private long tick;
 
@@ -691,6 +692,8 @@ final class MoonPowers implements Listener {
             }
             case "pet_ball" -> {
                 e.setCancelled(true);
+                Long guard = ballGuard.remove(p.getUniqueId());
+                if (guard != null && guard > System.currentTimeMillis()) break;
                 if (b != null && it.getItemMeta().getPersistentDataContainer().has(ballData)) ballRelease(p, it, b, face);
             }
             case "pocket_bench" -> {
@@ -1108,6 +1111,11 @@ final class MoonPowers implements Listener {
     // ---------- 抓宠球、骑怪缰绳 ----------
     @EventHandler(priority = EventPriority.HIGH)
     public void onUseEntity(PlayerInteractEntityEvent e) {
+        Player p = e.getPlayer();
+        if (e.getHand() == EquipmentSlot.HAND && "pet_ball".equals(id(p.getInventory().getItemInMainHand()))) {
+            // 客户端点到实体后会再补发一个 use_item；低矮实体瞄得低时服务端会把它判成右键地面，忽略紧接着的这次放宠
+            ballGuard.put(p.getUniqueId(), System.currentTimeMillis() + 150);
+        }
         Entity en = e.getRightClicked();
         if (en.getPersistentDataContainer().has(mi.key("morph"))) {
             e.setCancelled(true);
@@ -1116,10 +1124,9 @@ final class MoonPowers implements Listener {
         if (e.getHand() != EquipmentSlot.HAND) return;
         if (en.getPersistentDataContainer().has(spiritOwnerKey, PersistentDataType.STRING)) {
             e.setCancelled(true);
-            MoonItems.bar(e.getPlayer(), "这是精灵伙伴，不能收进球里", NamedTextColor.YELLOW);
+            MoonItems.bar(p, "这是精灵伙伴，不能收进球里", NamedTextColor.YELLOW);
             return;
         }
-        Player p = e.getPlayer();
         ItemStack it = p.getInventory().getItemInMainHand();
         String id = id(it);
         if (id == null) return;
@@ -1642,6 +1649,7 @@ final class MoonPowers implements Listener {
             p.setAllowFlight(false);
         }
         lastUse.remove(p.getUniqueId());
+        ballGuard.remove(p.getUniqueId());
     }
 
     @EventHandler

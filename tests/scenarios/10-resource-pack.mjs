@@ -7,10 +7,10 @@ export default {
   title: "资源包下发流程（地址、哈希、可选）",
   async run(t) {
     t.step("插件合成的包已经传到网页");
-    const local = fs.readFileSync(t.server.file("plugins/JiangHu/pack.zip"));
+    const local = fs.readFileSync(t.server.file("plugins/MiniWorld/pack.zip"));
     const localSha = sha1(local);
     const webSha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
-    t.eq(webSha, localSha, "网页 /pack.sha1 = 服务器 plugins/JiangHu/pack.zip 的 sha1");
+    t.eq(webSha, localSha, "网页 /pack.sha1 = 服务器 plugins/MiniWorld/pack.zip 的 sha1");
     t.note(`资源包大小 ${(local.length / 1024).toFixed(0)} KB`);
     t.check(local.length < 20e6, "资源包小于网页上限 20 MB");
 

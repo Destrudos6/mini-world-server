@@ -65,9 +65,9 @@ class Gameplay implements Listener {
 
     Gameplay(JiangHu plugin) {
         this.plugin = plugin;
-        speedKey = new NamespacedKey(plugin, "fly_speed");
-        bloodKey = new NamespacedKey(plugin, "blood");
-        hpKey = new NamespacedKey(plugin, "hp_boost");
+        speedKey = JiangHu.key("fly_speed");
+        bloodKey = JiangHu.key("blood");
+        hpKey = JiangHu.key("hp_boost");
         Bukkit.getScheduler().runTaskTimer(plugin, this::deathTick, 60L, 10L);
         for (World w : Bukkit.getWorlds()) // 一个人睡觉就能跳过夜晚（朋友服不用等所有人）
             if (w.getEnvironment() == World.Environment.NORMAL) w.setGameRule(GameRule.PLAYERS_SLEEPING_PERCENTAGE, 1);
@@ -250,7 +250,7 @@ class Gameplay implements Listener {
         int n = broken.size();
         broken.clear();
         lastBreak.clear();
-        if (n > 0) Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text("死月里被拆掉的 " + n + " 个方块已经复原。", NamedTextColor.GRAY)));
+        if (n > 0) Bukkit.broadcast(Component.text("[迷你世界] ", NamedTextColor.GRAY).append(Component.text("死月里被拆掉的 " + n + " 个方块已经复原。", NamedTextColor.GRAY)));
     }
 
     void endBlood() {
@@ -260,7 +260,7 @@ class Gameplay implements Listener {
     void endMoon() {
         String name = moon == 3 ? "死月" : moon == 2 ? "黑月" : "血月";
         endMoonQuiet();
-        Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text(name + "退去，天亮了。", NamedTextColor.GOLD)));
+        Bukkit.broadcast(Component.text("[迷你世界] ", NamedTextColor.GRAY).append(Component.text(name + "退去，天亮了。", NamedTextColor.GOLD)));
     }
 
     boolean isBloodMoon() {
@@ -416,7 +416,7 @@ class Gameplay implements Listener {
         if (coins <= 0) return;
         if (BOSSES.contains(m.getType())) { // Boss 不占每日上限，直接发
             plugin.api.post("/api/server/earn", Map.of("uuid", k.getUniqueId().toString(), "amount", coins, "kind", "boss"));
-            Bukkit.broadcast(Component.text("[专注] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
+            Bukkit.broadcast(Component.text("[迷你世界] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
         } else pendingCoins.merge(k.getUniqueId(), coins, Integer::sum);
         k.sendActionBar(Component.text("+" + coins + " 金币" + (kind == 3 ? "（死月 10 倍！）" : kind == 2 ? "（黑月 4 倍）" : blood ? "（血月翻倍）" : ""), NamedTextColor.GOLD));
         k.playSound(k.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.3f, 1.6f);

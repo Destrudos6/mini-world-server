@@ -39,3 +39,62 @@ plugins/GriefPreventionData/config.yml|  BlockSurfaceOtherExplosions: true|  Blo
 # 领地插件：退出后 60 秒内不能再进（防刷屏）改成 0。白名单小服不怕刷屏；而外观包提示让玩家「重新进服点『是』」，
 # 有冷却就会被挡 60 秒（2026-12-19 自动测试发现，见 docs/06）
 plugins/GriefPreventionData/config.yml|    LoginCooldownSeconds: 60|    LoginCooldownSeconds: 0
+# 领地插件：刷屏警告/封禁提示用中文
+plugins/GriefPreventionData/config.yml|    WarningMessage: Please reduce your noise level.  Spammers will be banned.|    WarningMessage: 请降低刷屏速度，刷屏玩家会被封禁。
+plugins/GriefPreventionData/config.yml|    BanMessage: Banned for spam.|    BanMessage: 因刷屏已被封禁。
+
+# ===== 中文与通知清理 =====
+# Essentials：屏蔽进退服广播、首次进服欢迎、改名提示、进服 MOTD、无新邮件提示和进服飞行提示（与游戏内容无关）
+plugins/Essentials/config.yml|custom-join-message: "none"|custom-join-message: ""
+plugins/Essentials/config.yml|custom-quit-message: "none"|custom-quit-message: ""
+plugins/Essentials/config.yml|custom-new-username-message: "none"|custom-new-username-message: ""
+plugins/Essentials/config.yml|send-fly-enable-on-join: true|send-fly-enable-on-join: false
+plugins/Essentials/config.yml|delay-motd: 0|delay-motd: -1
+plugins/Essentials/config.yml|notify-no-new-mail: true|notify-no-new-mail: false
+plugins/Essentials/config.yml|  announce-format: '&dWelcome {DISPLAYNAME}&d to the server!'|  announce-format: ''
+# SkinsRestorer 用 server/plugins/SkinsRestorer/config.yml 整份静态覆盖（中文、关客户端语言切换、关离线警告、关自动更新）
+
+# 技能插件 AuraSkills：关闭更新检查
+plugins/AuraSkills/config.yml|check_for_updates: true|check_for_updates: false
+
+# GSit：中文、跟随客户端语言关闭、关闭更新检查
+plugins/GSit/config.yml|  lang: en_us|  lang: zh_cn
+plugins/GSit/config.yml|  client-lang: true|  client-lang: false
+plugins/GSit/config.yml|  check-for-update: true|  check-for-update: false
+
+
+# CoreProtect：中文 language.yml 覆盖 + 关闭更新检查
+plugins/CoreProtect/config.yml|check-updates: true|check-updates: false
+
+# AxGraves：中文前缀、关闭进服检查更新提示
+plugins/AxGraves/config.yml|prefix: '<gradient:#FF00FF:#DD00FF><b>AxGraves</b></gradient> &7» '|prefix: '<gradient:#FF00FF:#DD00FF><b>迷你世界</b></gradient> &7» '
+plugins/AxGraves/config.yml|  on-join: true|  on-join: false
+
+# ClickVillagers：使用仓库里的中文 en_US.json 覆盖 + 关闭更新检查
+plugins/ClickVillagers/config.yml|check_updates: true|check_updates: false
+
+# SimpleBackpack：中文背包名、关闭首次进服欢迎和更新提示
+plugins/SimpleBackpack/config.yml|  name: "<aqua>Simple Backpack" # Inventory title (MiniMessage or legacy § codes)|  name: "<aqua>随身背包" # Inventory title (MiniMessage or legacy § codes)
+plugins/SimpleBackpack/config.yml|  first-join-message: true    # Send new players a one-time welcome message about /backpack|  first-join-message: false    # Send new players a one-time welcome message about /backpack
+plugins/SimpleBackpack/config.yml|  enabled: true              # Master switch; if false, no update check is performed at all|  enabled: false              # Master switch; if false, no update check is performed at all
+plugins/SimpleBackpack/config.yml|  notify-chat: true          # Send update notifications in chat|  notify-chat: false          # Send update notifications in chat
+
+# Timber：中文前缀和消息、关闭版本通知
+plugins/Timber/config.yml|plugin-prefix: '&e[&aTreeTimber&e] '|plugin-prefix: '&e[&a迷你世界&e] '
+plugins/Timber/config.yml|  reloadplugin: '&bPlugin reloaded'|  reloadplugin: '&b插件已重新加载'
+plugins/Timber/config.yml|  noright: '&eYou need rights "&btimber.capitate" &eor disable needperms in config'|  noright: '&e你需要权限 "&btimber.capitate" &e才能使用一键砍树'
+plugins/Timber/dev.yml|version-notifier: true|version-notifier: false
+
+# TAB：中文、默认页眉页脚中文化并换上服务器名和官网
+plugins/TAB/config.yml|  locale: en-US|  locale: zh-CN
+plugins/TAB/config.yml|  date-format: "dd.MM.yyyy"|  date-format: "yyyy-MM-dd"
+plugins/TAB/config.yml|        - "Test header in world 'test'"|        - "测试世界的页眉"
+plugins/TAB/config.yml|        - "Test footer in world 'test'"|        - "测试世界的页脚"
+plugins/TAB/config.yml|        - "&3&lServer name"|        - "&3&l迷你世界"
+plugins/TAB/config.yml|        - "&r&7&l>> %animation:Welcome%&3 &l%player%&7&l! &7&l<<"|        - "&r&7&l>> &3&l欢迎 %player% &7&l<<"
+plugins/TAB/config.yml|        - "&r&7Online players: &f%online%"|        - "&r&7在线玩家：&f%online%"
+plugins/TAB/config.yml|        - "&6Online staff: &e%staffonline%"|        - "&6在线管理：&e%staffonline%"
+plugins/TAB/config.yml|        - "%animation:time%"|        - "&7时间 &b%time% &7· &7日期 &b%date%"
+plugins/TAB/config.yml|        - "&2Ping: %ping%"|        - "&2延迟：%ping%"
+plugins/TAB/config.yml|        - "&7&l Used memory: %memory-used% MB / %memory-max% MB"|        - "&7已用内存：%memory-used% MB / %memory-max% MB"
+plugins/TAB/config.yml|        - "&r&7Visit our webpage %animation:web%"|        - "&r&7访问网站：&bmc.zefx.site"

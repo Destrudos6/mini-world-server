@@ -58,7 +58,7 @@ export default {
       const anon = await browser.newPage({ viewport: { width: 1280, height: 860 } });
       await anon.goto(t.worker.url + "/");
       await anon.waitForSelector("#au-name");
-      await anon.screenshot({ path: t.screen("web-01-login", "未登录首页：标题「专注换金币」、游戏 ID/密码输入框、登录按钮、新手攻略链接；黑白简洁，中文正常显示") });
+      await anon.screenshot({ path: t.screen("web-01-login", "未登录首页：标题「迷你世界」、游戏 ID/密码输入框、登录按钮、新手攻略链接；黑白简洁，中文正常显示") });
       await anon.close();
 
       t.step("TestPlayer 在网页注册 → 游戏里确认 → 登录");

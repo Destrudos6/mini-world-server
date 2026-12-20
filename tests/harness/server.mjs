@@ -96,7 +96,7 @@ export class TestServer {
 
   /** JiangHu 配置：网页地址指向本地，密钥清空（重新向本地网页注册）；加测试需要的少量改动 */
   writeJiangHuConfig(dir, api) {
-    const f = path.join(dir, "plugins", "JiangHu", "config.yml");
+    const f = path.join(dir, "plugins", "MiniWorld", "config.yml");
     fs.mkdirSync(path.dirname(f), { recursive: true });
     let y = readText(f);
     const set = (k, v) => {
@@ -159,7 +159,7 @@ export class TestServer {
     await sleep(25000);
     await this.stop();
     for (const d of ["logs", "crash-reports"]) rmrf(path.join(tmp, d));
-    for (const f of ["usercache.json", "plugins/JiangHu/pack.zip"]) rmrf(path.join(tmp, f));
+    for (const f of ["usercache.json", "plugins/MiniWorld/pack.zip"]) rmrf(path.join(tmp, f));
     fs.writeFileSync(path.join(tmp, "READY"), new Date().toISOString());
     fs.renameSync(tmp, base);
     this.lines = [];
@@ -172,8 +172,8 @@ export class TestServer {
     rmrf(this.dir);
     copyDir(base, this.dir, (rel) => rel !== "READY");
     this.writeProps(this.dir);
+    await this.deploy(this.dir); // 先部署（会同步配置并把旧 plugins/JiangHu 迁到 plugins/MiniWorld），再写测试配置
     this.writeJiangHuConfig(this.dir, apiUrl);
-    await this.deploy(this.dir); // 和正式服第二次开服一样：铺 server/、properties.txt、patches.txt、白名单
     this.applyOverrides(this.dir);
     await this.testPlugins(this.dir);
     for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"], [this.ctx.uitestJar, "uitest.jar"]])

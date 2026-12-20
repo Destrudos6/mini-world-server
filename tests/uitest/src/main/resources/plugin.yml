@@ -2,7 +2,7 @@ name: UITest
 version: 1.0.0
 main: site.zefx.test.UITest
 api-version: '26.3'
-depend: [JiangHu]
+depend: [MiniWorld]
 commands:
   uitest:
     description: 模拟 MCGUI 页面按钮点击（只给自动测试服用，不进正式服）

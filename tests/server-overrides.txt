@@ -3,9 +3,9 @@
 #
 # （GriefPrevention 的 60 秒登录冷却以前在这里改成 0；2026-12-19 起正式服的 patches.txt 也改成 0 了，这里不用再写）
 # 月相每晚随机出现：测试里不要随机，要测的时候用管理命令开
-plugins/JiangHu/config.yml|blood-moon-chance: 0.14|blood-moon-chance: 0
-plugins/JiangHu/config.yml|black-moon-chance: 0.04|black-moon-chance: 0
-plugins/JiangHu/config.yml|death-moon-chance: 0.015|death-moon-chance: 0
-plugins/JiangHu/config.yml|moon-wither-chance-blood: 0.15|moon-wither-chance-blood: 0
-plugins/JiangHu/config.yml|moon-wither-chance-black: 0.35|moon-wither-chance-black: 0
-plugins/JiangHu/config.yml|moon-wither-chance-death: 0.6|moon-wither-chance-death: 0
+plugins/MiniWorld/config.yml|blood-moon-chance: 0.14|blood-moon-chance: 0
+plugins/MiniWorld/config.yml|black-moon-chance: 0.04|black-moon-chance: 0
+plugins/MiniWorld/config.yml|death-moon-chance: 0.015|death-moon-chance: 0
+plugins/MiniWorld/config.yml|moon-wither-chance-blood: 0.15|moon-wither-chance-blood: 0
+plugins/MiniWorld/config.yml|moon-wither-chance-black: 0.35|moon-wither-chance-black: 0
+plugins/MiniWorld/config.yml|moon-wither-chance-death: 0.6|moon-wither-chance-death: 0

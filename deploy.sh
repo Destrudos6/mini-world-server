@@ -52,6 +52,10 @@ echo "[部署] 仓库版本：$(cat "$SRC/.version" 2>/dev/null || echo 未知)"
 if [ -d "$SRC/server" ]; then
   cp -R "$SRC/server/." "$ROOT/" && echo "[部署] 已同步 server/ 配置"
 fi
+# 插件显示名从 JiangHu 改为 MiniWorld，Paper 的数据目录会跟着改名；旧目录自动迁移，保留密钥和存档数据
+if [ -d plugins/JiangHu ] && [ ! -d plugins/MiniWorld ]; then
+  mv plugins/JiangHu plugins/MiniWorld && echo "[部署] 已迁移插件数据目录 plugins/JiangHu -> plugins/MiniWorld"
+fi
 if [ -d "$SRC/server-init" ]; then
   ( cd "$SRC/server-init" && find . -type f ) | while read -r f; do
     if [ ! -e "$ROOT/$f" ]; then

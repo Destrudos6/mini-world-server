@@ -1,7 +1,7 @@
-# 03 自写插件 JiangHu 代码地图
+# 03 自写插件 MiniWorld（custom/jianghu）代码地图
 
 - 路径：`custom/jianghu/`，Gradle Kotlin DSL，`compileOnly("io.papermc.paper:paper-api:26.3.build.277-stable")`，Java 25（`options.release = 25`），产物固定叫 `jianghu.jar`。
-- `plugin.yml`：`name: JiangHu`、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]`。
+- `plugin.yml`：`name: MiniWorld`（数据目录 `plugins/MiniWorld`，旧目录 `plugins/JiangHu` 由 `deploy.sh` 自动迁移；jar 仍叫 `jianghu.jar`，权限节点仍是 `jianghu.*`）、`main: site.zefx.jianghu.JiangHu`、`api-version: '26.3'`、`softdepend: [LuckPerms, GriefPrevention, Essentials, MCGUI]`。
 - 命令：`/web`、`/menu`（别名 `菜单`、`cd`）、`/jh`、`/shop`（别名 `商店`）。
 - 权限：`jianghu.use`（默认所有人）、`jianghu.admin`（默认 OP）、`jianghu.tpcd.75`、`jianghu.tpcd.50`、`jianghu.trail.basic`、`jianghu.trail.advanced`、`jianghu.fly.claim`、`jianghu.title`（都默认 false，由等级分组给）。
 - 资源：`config.yml`、`fonts/NotoSansSC-400.ttf`、`NotoSansSC-700.ttf`（MCGUI 中文字体）、`gui/jh.css`（MCGUI 页面样式）、`pack/`（道具外观，`files.txt` 是清单，`credits.txt` 是署名）。
@@ -57,7 +57,7 @@
 
 **约定**：插件自己发出的「模拟事件」（领地预检）期间 `MoonItems.checking = true`，自己的监听器看到它要直接 return（见 `MoonWither.onHurt` 等）。新写的伤害/方块监听器也要加这个判断。
 
-## 3. PDC 键（命名空间都是 `jianghu:`）
+## 3. PDC 键（命名空间固定为 `jianghu:`，用 `JiangHu.key(...)` 构造；改插件显示名也不能变，否则旧存档不认）
 
 | 键 | 挂在 | 类型 | 含义 |
 |---|---|---|---|
@@ -91,7 +91,7 @@
 
 ## 4. config.yml 全部配置项
 
-（仓库默认值：`custom/jianghu/src/main/resources/config.yml`；线上：服务器 `plugins/JiangHu/config.yml`。）
+（仓库默认值：`custom/jianghu/src/main/resources/config.yml`；线上：服务器 `plugins/MiniWorld/config.yml`。）
 
 | 键 | 默认 | 含义 |
 |---|---|---|

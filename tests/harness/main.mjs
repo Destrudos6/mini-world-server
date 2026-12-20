@@ -178,7 +178,7 @@ async function main() {
   if (ATTACH) {
     // 接到 run.sh serve 开着的环境：不编译、不开服
     worker = new LocalWorker({ root: ROOT, work: ctx.work, cache: ctx.cache, port: Number(process.env.MWT_WEB_PORT || 8787), logDir: ctx.logDir });
-    worker.key = (readText(path.join(ctx.work, "server", "plugins/JiangHu/config.yml")).match(/^key:\s*'?([0-9a-f]{64})'?/m) || [])[1];
+    worker.key = (readText(path.join(ctx.work, "server", "plugins/MiniWorld/config.yml")).match(/^key:\s*'?([0-9a-f]{64})'?/m) || [])[1];
     worker.stop = async () => {};
     server = new AttachedServer(ctx, path.join(ROOT, "test-report-serve", "logs", "server.log"));
     if (!worker.key || !server.running) { ctx.say("没找到开着的测试环境（先另开一个终端跑 sh scripts/test/run.sh serve）"); return 2; }
@@ -231,12 +231,12 @@ async function main() {
       env.server = server;
       // 插件向本地网页注册
       for (let i = 0; i < 60; i++) {
-        const key = (readText(server.file("plugins/JiangHu/config.yml")).match(/^key:\s*'?([0-9a-f]{64})'?/m) || [])[1];
+        const key = (readText(server.file("plugins/MiniWorld/config.yml")).match(/^key:\s*'?([0-9a-f]{64})'?/m) || [])[1];
         const st = await worker.get("/api/status");
         if (key && st.registered) { worker.key = key; break; }
         await sleep(1000);
       }
-      if (!worker.key) throw new Error("插件 60 秒内没有向本地网页注册（看 server.log 里 [JiangHu] 的行）");
+      if (!worker.key) throw new Error("插件 60 秒内没有向本地网页注册（看 server.log 里 [MiniWorld] 的行）");
       // 固定在白天、晴天，剧本自己需要夜晚时再改
       await server.cmd("minecraft:gamerule advance_time false"); // 26.x 的规则名（旧名 doDaylightCycle）
       await server.cmd("minecraft:gamerule advance_weather false");
@@ -251,7 +251,7 @@ async function main() {
     // 排查用：只把环境搭起来，不跑剧本。服务器控制台命令写进 <MWT_WORK>/console.txt（一行一条）
     const cf = path.join(ctx.work, "console.txt");
     fs.writeFileSync(cf, "");
-    ctx.say(`环境已就绪：游戏 127.0.0.1:${ctx.port}，网页 ${worker.url}，服务器密钥 ${worker.key.slice(0, 6)}…（在 ${server.file("plugins/JiangHu/config.yml")}）`);
+    ctx.say(`环境已就绪：游戏 127.0.0.1:${ctx.port}，网页 ${worker.url}，服务器密钥 ${worker.key.slice(0, 6)}…（在 ${server.file("plugins/MiniWorld/config.yml")}）`);
     ctx.say(`控制台：echo "命令" >> ${cf}；日志：test-report-serve/logs/server.log；另开终端 MWT_ATTACH=1 sh scripts/test/run.sh quick <剧本> 直接在这个环境上跑剧本；Ctrl+C 结束`);
     let pos = 0;
     let stop = false;

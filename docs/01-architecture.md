@@ -9,7 +9,7 @@
                           │   │                    ▼
  简幻欢面板容器 ─────────────┘   └──── 玩家客户端下载资源包
    start.sh → .deploy/src/deploy.sh → java -jar paper.jar
-   plugins/JiangHu（自写插件）每 5 秒同步一次
+   plugins/MiniWorld（自写插件）每 5 秒同步一次
 
  GitHub 仓库（本仓库，公开）
    ├─ main 分支：配置 + 源码
@@ -130,7 +130,7 @@
 
 ## 6. 数据流（插件 ↔ 网页）
 
-1. **开服**：插件读 `plugins/JiangHu/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
+1. **开服**：插件读 `plugins/MiniWorld/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
 2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
 3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly` 事件留着等上线。处理完的事件 id 在下次同步时确认。
 4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量）、道具发放、设称号、用飞行券。
@@ -141,10 +141,10 @@
 
 | 路径 | 内容 | 注意 |
 |---|---|---|
-| `plugins/JiangHu/config.yml` | 插件配置，含 **`key` 服务器密钥** | 绝不进仓库；迁移服务器时要带走，否则要在网页重置密钥 |
-| `plugins/JiangHu/pack.zip` | 合成好的资源包 | 自动生成 |
-| `plugins/JiangHu/twilight-portals.yml` | 暮色之门两头坐标 | 删世界时一起删 |
-| `plugins/JiangHu/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
+| `plugins/MiniWorld/config.yml` | 插件配置，含 **`key` 服务器密钥**（旧版目录 `plugins/JiangHu` 会由 `deploy.sh` 自动迁移） | 绝不进仓库；迁移服务器时要带走，否则要在网页重置密钥 |
+| `plugins/MiniWorld/pack.zip` | 合成好的资源包 | 自动生成 |
+| `plugins/MiniWorld/twilight-portals.yml` | 暮色之门两头坐标 | 删世界时一起删 |
+| `plugins/MiniWorld/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
 | `plugins/MCGUI/pages/jh/u-<UUID前8位>/*.html` | 每个玩家的菜单页面，插件随数据重写 | 开服时清掉旧的 |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |

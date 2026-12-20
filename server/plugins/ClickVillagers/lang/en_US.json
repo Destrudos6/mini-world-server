@@ -1,0 +1,118 @@
+{
+  "_version": 8,
+  "credit": [
+    "Clickism"
+  ],
+  "update": "ClickVillagers：&a&l有可用新版本：&f{version}",
+  "no_permission": "你没有权限这么做。",
+  "anchor_add": "你把这个村民固定在这里了",
+  "anchor_remove": "你取消了这个村民的固定位置",
+  "villager_hopper_place": "你放置了村民漏斗",
+  "villager_hopper_break": "你拆掉了村民漏斗",
+  "pick_up_villager": "你抱走了一个村民",
+  "enter_partner": "你可以在 &l10 秒&e 内在聊天栏输入要添加/移除的交易伙伴名字&l&n：",
+  "enter_partner_timeout": "已取消选择交易伙伴。",
+  "claim_villager": "你认领了这个村民。&f&nShift + 右键&a 点击村民可以编辑。",
+  "unclaim_villager": "你取消了认领这个村民。",
+  "invalid_partner": "请输入有效的玩家。",
+  "partner_add": "已把 &l{partner}&a 加入你的交易伙伴。",
+  "partner_remove": "已把 &l{partner}&e 从你的交易伙伴中移除。",
+  "partner_limit_reached": "交易伙伴数量已达上限：&6&l{limit}",
+  "hopper_limit_reached": "这个区块的村民漏斗数量已达上限：&6&l{limit}",
+  "belongs_to": "这个村民属于：&6🔑 {owner}",
+  "biome_changed": "已把这个村民的生物群系改为 &l{biome}。",
+  "write_error": "写入村民数据失败：{error}",
+  "read_error": "读取村民数据失败：{error}",
+  "trades_reset": "你重置了这个村民的交易。",
+  "info_owner": "主人",
+  "info_anchored": "已固定",
+  "info_trade_closed": "交易已关闭",
+  "info_trades": "交易",
+  "villager": "村民",
+  "baby_villager": "小村民",
+  "zombie_villager": "僵尸村民",
+  "baby_zombie_villager": "小僵尸村民",
+  "villager_with_profession": "{profession}村民",
+  "villager.lore": [
+    "&8右键点击把这个村民放回去。"
+  ],
+  "villager_hopper": "村民漏斗",
+  "villager_hopper.lore": [
+    "&8用它自动捡起村民。"
+  ],
+  "title_claim_villager": "认领村民",
+  "title_edit": "&l{owner}&2 的村民",
+  "title_change_biome": "选择村民的生物群系",
+  "button_claim_villager": "&6🔒 &l认领村民",
+  "button_claim_villager.lore": [
+    "&e&l点击认领这个村民。",
+    "&e被认领的村民只能被主人抱走。"
+  ],
+  "button_unclaim_villager": "&4🔓 &l取消认领村民",
+  "button_unclaim_villager.lore": [
+    "&c&l点击取消认领这个村民。",
+    "&c未认领的村民任何人都可以抱走。"
+  ],
+  "button_pick_up_villager": "&6&l↑ &l抱起村民 &6&l↑",
+  "button_pick_up_villager.lore": [
+    "&e点击抱起这个村民。"
+  ],
+  "button_partner": "&6✍ &f&l添加交易伙伴",
+  "button_partner.lore": [
+    "&7点击添加/移除交易伙伴。",
+    "&7交易伙伴可以和你的所有村民交易。"
+  ],
+  "button_trade_open": "&2$ &l交易开放",
+  "button_trade_open.lore": [
+    "&a所有人都可以和这个村民交易。"
+  ],
+  "button_trade_closed": "&4❌ &l交易关闭",
+  "button_trade_closed.lore": [
+    "&c只有你和你的交易伙伴",
+    "&c可以和这个村民交易。"
+  ],
+  "button_redirect_change_biome_menu": "&6🌲 &l切换生物群系",
+  "button_redirect_change_biome_menu.lore": [
+    "&e点击切换这个村民的生物群系。"
+  ],
+  "button_change_biome.lore": [
+    "&a点击切换这个村民的生物群系。"
+  ],
+  "button_back": "&f◀ &l返回",
+  "button_back.lore": [
+    "&7返回上一级菜单。"
+  ],
+  "button_reset_trades": "&4♻ &l重置交易",
+  "button_reset_trades.lore": [
+    "&c点击这个配方重置交易。",
+    "&c&l此操作无法撤销。"
+  ],
+  "biome.desert": "沙漠",
+  "biome.jungle": "丛林",
+  "biome.plains": "平原",
+  "biome.savanna": "热带草原",
+  "biome.snow": "雪地",
+  "biome.swamp": "沼泽",
+  "biome.taiga": "针叶林",
+  "profession.armorer": "盔甲匠",
+  "profession.butcher": "屠夫",
+  "profession.cartographer": "制图师",
+  "profession.cleric": "牧师",
+  "profession.farmer": "农民",
+  "profession.fisherman": "渔夫",
+  "profession.fletcher": "制箭师",
+  "profession.leatherworker": "皮匠",
+  "profession.librarian": "图书管理员",
+  "profession.mason": "石匠",
+  "profession.nitwit": "傻子",
+  "profession.shepherd": "牧羊人",
+  "profession.toolsmith": "工具匠",
+  "profession.weaponsmith": "武器匠",
+  "usage": "&c用法：{usage}",
+  "pick_up_cooldown": "请等 &l{seconds} 秒 &c再抱走这个村民",
+  "claim_cooldown": "请等 &l{seconds} 秒 &c再认领这个村民",
+  "config_set": "配置项“&l{option}&a”已设为 &l{value}。",
+  "config_get": "配置项“&l{option}&a”的值是 &l{value}。",
+  "config_path": "配置文件位置：&f{path}",
+  "config_reload": "配置文件已重新加载。"
+}

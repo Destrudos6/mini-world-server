@@ -77,5 +77,52 @@ export default {
       await p.click(locked.slot);
       await p.waitMsg(/等级不够，Lv\.\d+ 解锁/, 5000, m);
     }
+
+    t.step("分类翻组：找到附魔书分类并购买");
+    p.closeWindow();
+    p.cmd("shop");
+    await p.waitWindow(/^商店 · /);
+    const nextCat = p.findSlot(/^下一组分类$/);
+    t.check(!!nextCat, "分类超过 9 个时有「下一组分类」按钮");
+    if (nextCat) {
+      await p.click(nextCat.slot);
+      let tabs = [];
+      for (let i = 0; i < 20; i++) {
+        tabs = p.slots().filter((s) => s.slot < 9).map((s) => s.name);
+        if (tabs.includes("附魔书")) break;
+        await t.sleep(150);
+      }
+      t.check(tabs.includes("附魔书"), `翻组后能看到「附魔书」分类（当前：${tabs.join("、")}）`);
+      const bookTab = p.findSlot(/^附魔书$/);
+      t.check(bookTab && bookTab.item === "enchanted_book", `附魔书分类图标是附魔书（实际 ${bookTab && bookTab.item}）`);
+      if (bookTab) {
+        await p.click(bookTab.slot);
+        const bw = await p.waitWindow(/^商店 · 附魔书/);
+        const books = p.slots(bw).filter((s) => s.slot >= 9 && s.slot < 45);
+        t.check(books.length > 0, `附魔书分类里有 ${books.length} 件商品`);
+        t.check(books.length > 0 && books.every((b) => b.item === "enchanted_book"),
+          "附魔书商品都用附魔书图标（不是屏障）");
+        t.check(!!p.findSlot(/^上一组分类$/), "附魔书页能翻回上一组分类");
+        const book = books.find((b) => /^附魔书·效率 I$/.test(b.name))
+          || books.find((b) => /左键：买 1 份/.test(b.lore));
+        t.check(!!book, "附魔书分类里有 Lv.0 可买商品");
+        if (book) {
+          const price2 = Number((book.lore.match(/(\d+) 金币/) || [])[1]);
+          const beforeCoins = (await t.worker.player("TestPlayer")).coins;
+          const beforeBooks = p.inventory().filter((i) => i.item === "enchanted_book").length;
+          m = p.mark();
+          await p.click(book.slot);
+          await p.waitWindow(new RegExp(`^花 ${price2} 金币买`));
+          await p.click(/^确定$/);
+          await p.waitMsg(/已下单/, 8000, m);
+          await p.waitMsg(/商城到货/, 15000, m);
+          await t.sleep(800);
+          const afterBooks = p.inventory().filter((i) => i.item === "enchanted_book").length;
+          t.eq(afterBooks - beforeBooks, 1, "背包里多了一本附魔书");
+          const web2 = await t.worker.player("TestPlayer");
+          t.eq(web2.coins, beforeCoins - price2, "附魔书扣金币正确");
+        }
+      }
+    }
   },
 };

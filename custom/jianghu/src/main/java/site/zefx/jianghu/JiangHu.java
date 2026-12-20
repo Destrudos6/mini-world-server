@@ -1046,7 +1046,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     msg(p, "&e/jh admin fly_claim|fly_global <玩家> <张数> &7加减飞行券");
                     msg(p, "&e/jh admin level <玩家> <等级> [reward] &7直接设等级，加 reward 往上调时发奖励");
                     msg(p, "&e/jh admin reset <玩家> 0 &7清零这个玩家");
-                    msg(p, "&7网页上也有管理员面板（OP 登录后在页面最下面）");
+                    msg(p, "&7网页上也有「管理」页（admins.txt 名单里的人、或当前是 OP 的人登录后能看到）");
                     return true;
                 }
                 String act = args[1].toLowerCase(Locale.ROOT);

@@ -91,12 +91,10 @@
 
 ## 已知但没修的小问题（代码层面）
 
-- `WebGui.sensitive()` 里 `act.startsWith("buy:") && !act.contains(":")` 永远为 false（死代码）；实际效果是购买不需要再点两次，正好符合注释意图，但写法是错的。
-- `web/worker.js` 里 `findPlayer` 定义了两次（后一个覆盖前一个，内容相同）。
-- `Gameplay` 顶部注释「平时：怪物血 +20%」已过时，血量现在统一由 `mob-health-hostile`（1.5）控制。
-- `/jh admin` 帮助里写「网页上也有管理员面板（OP 登录后在页面最下面）」、worker 403 提示「在游戏里是 OP 才行」：实际网页管理员是 admins.txt 名单 + 当前 OP。
-- `WebGui` 类注释写页面在 `pages/jh/<玩家>/`，实际是 `pages/jh/u-<UUID前8位>/`。
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。
+- `Gameplay.hpBoost()` 里 `mob-health-friendly` 的默认值写成了 1.5（`m instanceof Enemy ? 1.5 : 1.5`），配置里缺这个键时友好生物也会被 ×1.5。现在 config 里两个键都写了，暂时看不出问题。
+
+> 2026-12-19 顺手修掉的（原先也列在这里）：`WebGui.sensitive()` 的死分支、`web/worker.js` 里 `findPlayer` 重复定义、`Gameplay` 顶部「怪物血 +20%」旧注释、`/jh admin` 帮助和 worker 403 里关于网页管理员的说法、`WebGui` 类注释里的页面路径。
 
 ## 未实测清单（截至 2026-12-19 晚，需要真客户端 / 真人确认；打勾的是自动测试已覆盖的）
 

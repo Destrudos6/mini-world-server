@@ -90,10 +90,6 @@ export class Hub extends DurableObject {
     }
   }
 
-  // ---------- 管理员（服务器 OP 自动成为网页管理员） ----------
-  findPlayer(who) {
-    return this.one("SELECT * FROM players WHERE uuid = ? OR lower(name) = lower(?)", who || "", who || "");
-  }
   // 把玩家改到指定等级。rewards=true 时往上走会发升级奖励（金币、物品、领地格、飞行券）
   moveLevel(uuid, target, rewards) {
     const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
@@ -262,9 +258,10 @@ export class Hub extends DurableObject {
     const f = this.one("SELECT * FROM focus WHERE uuid = ? AND status = 'running'", uuid);
     if (!f) return { error: "没有进行中的番茄" };
     const now = Date.now();
-    if (now < f.start + f.minutes * 60000 - 5000) return { error: "还没到时间" };
-    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     const endAt = f.start + f.minutes * 60000; // 按结束那一刻算日期（关掉页面第二天才打开也不会算错天）
+    // 客户端时钟可能比服务器快：把还差多久告诉网页，让它等一会儿再提交，而不是一直报错
+    if (now < endAt - 5000) return { error: "还没到时间", wait: endAt - now };
+    const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     const d = day(endAt);
     const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, d);
     const firstToday = !today || today.sessions === 0;
@@ -572,7 +569,7 @@ export class Hub extends DurableObject {
     if (path === "/api/title") return json(this.setTitle(uuid, body.text));
     if (path.startsWith("/api/admin")) {
       const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
-      if (!me || !(me.admin || (DATA.admins || []).includes((me.name || "").toLowerCase()))) return json({ error: "不是管理员（在游戏里是 OP 才行）" }, 403);
+      if (!me || !(me.admin || (DATA.admins || []).includes((me.name || "").toLowerCase()))) return json({ error: "不是管理员（要在 admins.txt 名单里，或开着管理模式/是 OP）" }, 403);
       if (body.action === "resetkey") { // 服务器重装后密钥变了：清掉旧的，插件会自动重新注册
         this.run("DELETE FROM meta WHERE k = 'server_key'");
         return json({ ok: true });

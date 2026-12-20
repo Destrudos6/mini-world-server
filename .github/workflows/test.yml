@@ -1,7 +1,9 @@
 name: 自动测试
 
-# quick：推送 / PR 时跑（编译 + 机器人剧本 + 网页剧本，约 15 分钟）
-# full ：每天定时 + 手动跑（quick 的全部 + 官方客户端截图，约 30~40 分钟）
+# quick：推送 / PR 时跑（编译 + 机器人剧本 + 网页剧本，约 10~15 分钟）
+# full ：quick 的全部 + 官方客户端截图（约 20~40 分钟）。以下情况跑 full：
+#   · 每天定时、手动选 full
+#   · 推送 / PR 改到了「外观」文件（列表见下面 plan 这一步的 FULL_PATHS，说明见 docs/10-testing.md 第 7 节）
 # 说明见 docs/10-testing.md。这个工作流只在 GitHub 的临时机器上开测试服，不碰正式服务器、面板和正式网页。
 
 on:
@@ -28,17 +30,103 @@ on:
 permissions:
   contents: read
 
+# 同一分支：新推送 / PR 新提交会取消还在跑的旧一轮（不管旧的是 quick 还是 full）；定时和手动各自一组，互不取消
 concurrency:
-  group: test-${{ github.ref }}-${{ github.event_name == 'schedule' && 'full' || github.event.inputs.mode || 'quick' }}
+  group: test-${{ github.ref }}-${{ github.event_name == 'schedule' && 'cron' || github.event_name == 'workflow_dispatch' && format('manual-{0}', github.event.inputs.mode) || 'auto' }}
   cancel-in-progress: true
 
 jobs:
+  # 先看这次改了哪些文件，决定跑 quick 还是 full
+  plan:
+    name: 决定测试模式
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 看改动文件
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MODE: ${{ github.event.inputs.mode }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # 外观相关路径（git pathspec，glob 语法）：改到任何一个就跑 full。
+          # 只列真客户端截图（剧本 12）看得到的东西：首领模型、资源包/道具外观、MCGUI 菜单页面、截图剧本本身。
+          # 改这个列表要同步 docs/10-testing.md 第 7 节。
+          FULL_PATHS='
+          server/plugins/BetterModel/**
+          server/plugins/MCGUI/**
+          custom/jianghu/src/main/resources/pack/**
+          custom/jianghu/src/main/resources/gui/**
+          custom/jianghu/src/main/resources/fonts/**
+          custom/jianghu/src/main/java/site/zefx/jianghu/WebGui.java
+          custom/jianghu/src/main/java/site/zefx/jianghu/LookPack.java
+          custom/jianghu/src/main/java/site/zefx/jianghu/TwilightModels.java
+          custom/jianghu/src/main/java/site/zefx/jianghu/MoonItems.java
+          scripts/gen_item_looks.py
+          scripts/gen_tw_models.py
+          tests/scenarios/12-client-screens.mjs
+          tests/harness/client.mjs
+          .github/workflows/test.yml
+          '
+          mode=quick
+          range=""
+          hits=""
+          case "$EVENT" in
+            schedule) mode=full; why="每天定时" ;;
+            workflow_dispatch)
+              if [ "$INPUT_MODE" = "quick" ]; then why="手动选 quick"; else mode=full; why="手动选 full"; fi ;;
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push)
+              if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+                # 新分支或强推后旧提交找不到：只和上一个提交比
+                range="HEAD~1...HEAD"
+              else
+                range="$PUSH_BEFORE...HEAD"
+              fi ;;
+          esac
+          if [ -n "$range" ]; then
+            # 用 :(glob) 让 ** 能跨目录
+            set --
+            for p in $FULL_PATHS; do set -- "$@" ":(glob)$p"; done
+            hits=$(git diff --name-only "$range" -- "$@" 2>/dev/null) || { hits="（git diff $range 失败，保险起见跑 full）"; }
+            if [ -n "$hits" ]; then
+              mode=full; why="改到了外观相关文件"
+            else
+              why="没改外观相关文件"
+            fi
+            echo "比较范围：$range"
+            echo "改动文件："; git diff --name-only "$range" 2>/dev/null | sed 's/^/  /'
+          fi
+          echo "模式：$mode（$why）"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 测试模式：$mode"
+            echo ""
+            echo "原因：$why"
+            if [ -n "$hits" ]; then
+              echo ""
+              echo "触发 full 的文件："
+              echo '```'
+              echo "$hits" | head -40
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   test:
-    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full（含真客户端截图）' || 'quick' }}
+    needs: plan
+    name: ${{ needs.plan.outputs.mode == 'full' && 'full（含真客户端截图）' || 'quick' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full' || 'quick' }}
+      MODE: ${{ needs.plan.outputs.mode }}
       ONLY: ${{ github.event.inputs.only }}
       MWT_CACHE: ${{ github.workspace }}/../mwt-cache
       MWT_HEAP: "2048"

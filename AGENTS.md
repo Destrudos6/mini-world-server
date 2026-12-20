@@ -36,7 +36,7 @@
 | `web/worker.js`、`web/app.html` | 网页后端（Worker + Durable Object）和前端单页 | 人 |
 | `scripts/` | 生成/构建脚本（见 docs/03、docs/04） | 人 |
 | `scripts/test/run.sh`、`tests/` | 自动测试：一键入口、测试框架（`tests/harness/`）、剧本（`tests/scenarios/`）、MCGUI 点击模拟插件（`tests/uitest/`，只装测试服）、只给测试服的插件/配置（见 docs/10） | 人 |
-| `.github/workflows/test.yml` | 自动测试：push/PR 跑 quick；每天 05:30（北京时间）+ 手动跑 full（含真客户端截图） | 人 |
+| `.github/workflows/test.yml` | 自动测试：push/PR 先看改动文件，改到外观（模型、资源包、MCGUI 页面、截图剧本，清单见 docs/10 第 7 节）跑 full（含真客户端截图），否则 quick；每天 05:30（北京时间）+ 手动跑 full | 人 |
 | `.github/workflows/update.yml` | 每天 04:00（北京时间）+ 推送时：编译 custom 插件、更新 lock、生成分组、生成网页图标、（有密钥时）部署网页 | 人 |
 | `docs/` | 本套文档 | 人 |
 
@@ -58,7 +58,7 @@
 5. **GUI 优先**：新功能先做进菜单（MCGUI 页面 + 箱子界面兜底），命令只作备用。可能误操作的按钮要「点两次确认」。未解锁的功能要提示「Lv.X 解锁，还差 N 小时」，不要只说「没有权限」。
 6. **克制**：只做用户要求的东西，不顺手加系统、不起花哨名字，中文朴素。
 7. **验证再报告**：能编译的要编译通过；能在本地 Paper 测试服跑的要跑；做不到的（多人真实交互、面板国内网络等）在汇报里**列出未实测项**。
-8. **改功能必须加/改剧本并跑通 quick**：改了玩法、菜单、命令、网页、部署脚本或配置，就在 `tests/scenarios/` 加或改对应剧本，`sh scripts/test/run.sh` 全部通过再提交（推送后 Actions 也会跑一遍，看结果）。**外观改动**（资源包、首领模型、道具图标、MCGUI 页面）还要跑 full（本地 `sh scripts/test/run.sh full`，或 Actions 手动跑「自动测试」选 full），**逐张看截图**，在汇报里写看图结论。详见 [docs/10](docs/10-testing.md)。
+8. **改功能必须加/改剧本并跑通 quick**：改了玩法、菜单、命令、网页、部署脚本或配置，就在 `tests/scenarios/` 加或改对应剧本，`sh scripts/test/run.sh` 全部通过再提交（推送后 Actions 也会跑一遍，看结果）。**外观改动**（资源包、首领模型、道具图标、MCGUI 页面）还要过 full（推送/PR 改到外观路径时 Actions 会自动跑 full，清单见 docs/10 第 7 节；也可本地 `sh scripts/test/run.sh full` 或手动跑「自动测试」选 full），**下载 screenshots 逐张看截图**，在汇报里写看图结论。详见 [docs/10](docs/10-testing.md)。
 9. **提交身份**：`git -c user.name=Hark -c user.email=hark@users.noreply.github.com commit ...`（或其他 Agent 用自己的身份，但要统一、可辨认）。推送前 `git pull --rebase`，Actions 会自动往 main 推 lock 提交，经常冲突。
 10. **素材授权**：只用开放授权且允许本服使用方式的素材，署名写进 `credits.txt`。暮色森林只能用 1.21.x 分支（CC BY-NC-SA 4.0），26.x 分支已改为保留所有权利。详见 docs/05。
 11. **改了 `MoonItems` 的道具表**就要同时改 `scripts/gen_item_looks.py` 的 `LOOKS`（脚本会 assert 检查）并重新生成 `pack/`。

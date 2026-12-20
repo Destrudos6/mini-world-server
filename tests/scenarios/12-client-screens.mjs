@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { offlineUuid } from "../harness/util.mjs";
+import { resetPlayer, arena, tp } from "./_lib.mjs";
 
 const BOSSES = [
   { id: "naga", name: "娜迦", type: "silverfish", cam: [6, 22, 14], expect: "娜迦：暮色森林风格的绿色大蛇头 + 后面一节节身体（BetterModel 模型），不是一只放大的蠹虫；上方有「娜迦」Boss 血条" },
@@ -34,6 +35,37 @@ export default {
     };
     const S = t.server;
     const NAME = "Hachimew";
+
+    // 精灵：真客户端没法稳定地「拿球右键动物」，先让同名机器人 Hachimew 抓一只猫结契（数据存在 spirits.yml），
+    // 召回后下线；客户端进服后再召唤出来拍照，并拍 MCGUI 精灵页（有一只已结契的猫）
+    t.step("准备精灵：机器人 Hachimew 先抓一只猫并结契，然后召回、下线");
+    const SX = -240, SY = 130, SZ = 260;
+    await arena(t, SX, SY, SZ, 8, "grass_block", 8);
+    {
+      const hb = await t.bot(NAME);
+      await resetPlayer(t, NAME);
+      await tp(t, hb, SX + 0.5, SY, SZ + 0.5);
+      const m0 = hb.cmd("spirit");
+      await hb.waitMsg(/精灵：送你一个抓宠球/, 8000, m0).catch(() => {});
+      await hb.waitWindow(/^精灵$/).catch(() => {});
+      hb.closeWindow();
+      await hb.waitItem(/抓宠球/);
+      await S.cmd(`minecraft:summon cat ${SX + 2.5} ${SY} ${SZ + 0.5} {NoAI:1b,Tags:["mwt_shot_cat"]}`);
+      await t.sleep(800);
+      const cat = Object.values(hb.bot.entities).find((e) => e.name === "cat" && e.position.distanceTo(hb.pos) < 6);
+      if (!cat) throw new Error("机器人没看到要收服的猫");
+      await hb.hold(/抓宠球/);
+      await hb.bot.lookAt(cat.position.offset(0, 0.4, 0), true);
+      await hb.bot.activateEntity(cat);
+      await t.sleep(900);
+      const m1 = hb.cmd("spirit bind");
+      await hb.waitMsg(/已与精灵「猫」结契/, 8000, m1);
+      const m2 = hb.cmd("spirit recall");
+      await hb.waitMsg(/已召回精灵/, 5000, m2);
+      await S.cmd("minecraft:kill @e[tag=mwt_shot_cat]").catch(() => {});
+      await hb.quit();
+      await t.sleep(1500);
+    }
 
     t.step("官方客户端进服（离线账号 Hachimew），自动接受资源包");
     const c = await t.startClient(NAME);
@@ -112,6 +144,21 @@ export default {
     }
     await S.cmd(`clear ${NAME}`);
 
+    t.step("召唤精灵猫，对准它截图");
+    await S.cmd(`minecraft:tp ${NAME} ${SX + 0.5} ${SY} ${SZ + 0.5} -90 10`);
+    await t.sleep(2500);
+    await c.chat("spirit summon cat", 3000);
+    const catSel = `@e[type=minecraft:cat,limit=1,nbt={BukkitValues:{"miniworld:spirit_owner":"${offlineUuid(NAME)}"}}]`;
+    const hasCat = await S.cmd(`execute if entity ${catSel}`, /Test passed|Test failed/, 5000).catch((e) => String(e));
+    if (!/passed/.test(hasCat)) bad.push("精灵猫没召唤出来");
+    else {
+      await S.cmd(`data merge entity ${catSel} {NoAI:1b}`).catch(() => {});
+      await S.cmd(`minecraft:tp ${catSel} ${SX + 3.5} ${SY} ${SZ + 0.5} 90 0`).catch(() => {});
+      await S.cmd(`minecraft:tp ${NAME} ${SX + 0.5} ${SY} ${SZ + 0.5} facing ${SX + 3.5} ${SY + 0.3} ${SZ + 0.5}`);
+      await t.sleep(3000);
+      await shot("c045-spirit-cat", "精灵猫：玩家正前方一只猫，头上有精灵名字；画面正常没有紫黑方块", { region: CENTER, regionName: "画面中间（精灵）" });
+    }
+
     t.step("打开 MCGUI 菜单，逐页截图");
     await c.chat("menu", 7000); // MCGUI 用地图画界面，软件渲染下要几秒
     await shot("c05-menu", "MCGUI 网页式主菜单：深色面板、中文按钮（商店、领地、家、玩家、等级、暮色、管理员…）带图标，排版整齐不重叠", { region: CENTER, regionName: "菜单" });
@@ -122,6 +169,7 @@ export default {
       ["players", "玩家页：在线玩家列表（头像/名字）和传送请求等按钮"],
       ["claims", "领地页：领地说明和按钮"],
       ["homes", "家页：家列表（没有家时有提示）和设家按钮"],
+      ["spirit", "精灵页：已结契 1/6，猫一行显示「已召唤」和技能、召回按钮，写明专注解锁二阶/三阶的小时数；中文正常不截断"],
       ["twilight", "暮色说明页：建门方法、解锁条件、三个首领介绍"],
       ["admin", "管理首页：管理模式开关和各分类标签（玩家、世界、月相、暮色、系统）"],
       ["admin-players", "管理 · 玩家：选择玩家、改等级/金币等按钮"],
@@ -144,6 +192,7 @@ export default {
       await shot(`c06-page-${pg}`, expect, { region: CENTER, regionName: "页面" });
     }
     await S.cmd(`mcgui close ${NAME}`).catch(() => {});
+    await c.chat("spirit recall", 1000);
     await c.chat("jh adminmode off", 1000);
     if (bad.length) throw new Error(`有 ${bad.length} 张截图没过像素检查：\n` + bad.join("\n"));
   },

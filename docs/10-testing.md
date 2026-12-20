@@ -53,7 +53,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
   - 预先写好 `servers.dat`，把测试服的「服务器资源包」设成「启用」→ 进服自动接受资源包，不弹确认框。
   - 预先写好 `options.txt`：中文界面、关声音、跳过第一次启动引导和多人游戏警告、GUI 缩放 2、1280×720。
   - 在 Xvfb 虚拟屏幕上用 Mesa llvmpipe 软件渲染（**必须 `SDL_VIDEO_FORCE_EGL=1`**，见第 8 节）；`xdotool` 按键打字；ImageMagick `import` 截全屏。
-  - 剧本：进服 → 开管理模式 → 去暮色世界 → 在高空铺一块平台当摄影棚 → 依次召唤三个首领（定住 NoAI）、换角度对准截图 → 回主世界 → 用 `/jh give` 把全部月相道具分两批放进背包、按 E 截图 → `/menu` 打开 MCGUI 主菜单 → 控制台 `mcgui open jh/u-<uuid前8位>/<页面> Hachimew` 逐页截图（商店、等级、领地、家、玩家、暮色、管理各标签、月相道具 4 页）。
+  - 剧本：（机器人 Hachimew 先抓一只猫结契、召回、下线）→ 进服 → 开管理模式 → 去暮色世界 → 在高空铺一块平台当摄影棚 → 依次召唤三个首领（定住 NoAI）、换角度对准截图 → 回主世界 → 用 `/jh give` 把全部月相道具分两批放进背包、按 E 截图 → 召唤精灵猫对准截图 → `/menu` 打开 MCGUI 主菜单 → 控制台 `mcgui open jh/u-<uuid前8位>/<页面> Hachimew` 逐页截图（商店、等级、领地、家、精灵、玩家、暮色、管理各标签、月相道具 4 页）。
   - **像素规则**（`checkPixels`）：品红缺贴图像素（R、B>230，G<30）超过 0.3% 失败；全黑/全一个颜色失败；指定区域（如画面中间）颜色变化太小算「空的」失败。像素规则只抓明显问题，**模型长得对不对要人/Agent 看图判断**。
 
 ## 3. 剧本清单
@@ -71,7 +71,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 09-moon-items | 代表性月相道具：飞行券包、催熟粉、连锁斧、雷击箭等实际使用的效果 |
 | 10-resource-pack | 资源包合成 → 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
 | 11-web | 网页（见上） |
-| 12-client-screens | 真客户端截图（只在 full） |
+| 12-client-screens | 真客户端截图（只在 full）：暮色三首领、背包里全部月相道具、精灵猫（先由同名机器人抓猫结契）、MCGUI 主菜单和 17 个页面（含精灵页） |
 | 13-mcgui-click | MCGUI 按钮点击：商店购买链（选中→份数→扣金币到货）、敏感操作二次确认（设家/删家，第一次点不执行）、管理改数据、月相道具发放、召唤首领（用 `/uitest click`，quick 也跑） |
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、专注 55 小时解锁三阶狼技能 |
@@ -134,12 +134,41 @@ export default {
 
 ## 7. GitHub Actions（`.github/workflows/test.yml`）
 
-- **push 到 main / PR**：跑 quick（只改 docs 或 .md 的推送不跑）。
-- **每天北京时间 05:30**（「更新插件版本」04:00 之后）+ **手动**（Actions 页面 → 自动测试 → Run workflow，可选 full/quick、只跑某些剧本）：跑 full。
+工作流分两个 job：先跑「决定测试模式」（`plan`，几秒钟，用 `git diff` 看这次改了哪些文件），再跑 `quick` 或 `full（含真客户端截图）`。
+
+| 触发 | 跑什么 |
+|---|---|
+| push 到 main | 改到下表「外观相关路径」任何一个 → **full**；否则 quick。只改 `docs/**` 或 `*.md` 的推送不跑。比较范围是这次推送的 `before...after`（新分支/强推找不到旧提交时只看最后一个提交） |
+| PR（每次提交） | 和上面一样，比较范围是 `base...head`（整个 PR 的改动，所以 PR 里只要有一个提交碰过外观文件，后面每次都跑 full） |
+| 每天北京时间 05:30（「更新插件版本」04:00 之后） | full |
+| 手动（Actions → 自动测试 → Run workflow） | 自己选 full / quick，可只跑某些剧本 |
+
+**外观相关路径**（改到就跑 full；列表写在 `test.yml` 的 `FULL_PATHS`，两边要一起改）。只列真客户端截图（剧本 12）**看得到**的东西：
+
+| 路径 | 是什么 |
+|---|---|
+| `server/plugins/BetterModel/**` | 首领模型（`tw_*.bbmodel`）和 BetterModel 配置 |
+| `server/plugins/MCGUI/**` | MCGUI 配置 |
+| `custom/jianghu/src/main/resources/pack/**` | 资源包素材：道具外观、贴图、`files.txt`、`credits.txt` |
+| `custom/jianghu/src/main/resources/gui/**` | MCGUI 页面样式 `jh.css` |
+| `custom/jianghu/src/main/resources/fonts/**` | MCGUI 页面字体 |
+| `custom/jianghu/.../WebGui.java` | MCGUI 页面（全部菜单页面的 HTML） |
+| `custom/jianghu/.../LookPack.java` | 资源包合成与下发（合进 BetterModel/MCGUI 的包） |
+| `custom/jianghu/.../TwilightModels.java` | 首领绑 BetterModel 模型 |
+| `custom/jianghu/.../MoonItems.java` | 道具表（每件道具的外观 id；背包截图按它列道具） |
+| `scripts/gen_item_looks.py`、`scripts/gen_tw_models.py` | 生成道具外观 / 首领模型的脚本 |
+| `tests/scenarios/12-client-screens.mjs`、`tests/harness/client.mjs` | 截图剧本和真客户端启动器本身 |
+| `.github/workflows/test.yml` | 本工作流（改了要确认 full 那条路也还能走通） |
+
+**不算**外观（只跑 quick）：箱子菜单 `MenuGui.java`、对话框 `ShopDialogs.java`、暂停菜单数据包 `server/world/datapacks/zhuanzhu-menu/**`（截图剧本拍不到，机器人剧本 03/06 等已覆盖箱子菜单逻辑）、网页 `web/**`（11 号剧本在 quick 里就有网页截图）、其他玩法 Java、配置。插件升级（`plugins.lock`）由机器人提交，不触发本工作流，靠每天的 full 兜底。
+
+- **失败就是红**：full 的任何剧本失败（含截图像素检查不过）→ job 失败 → PR 检查显示红叉、main 上那次提交显示红叉。截图「长得对不对」像素规则判断不了，仍要人/Agent 看图。
 - 机器：`ubuntu-latest`（x86_64，4 核 16 GB）。full 额外 `apt-get install xvfb xdotool imagemagick mesa…`。
 - 缓存：底包、测试插件、客户端文件按 `plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt`、`tests/harness/server.mjs`（含底包格式版本号 `BASE_VERSION`）缓存；Gradle 和 npm 由各自的 setup 动作缓存。
 - 失败重试：第一次非 0 退出时等 60 秒原样重跑一次（下载抖动、外网超时常见），再失败才算失败；job 超时 90 分钟。
+- 并发：同一分支的新推送 / PR 新提交会取消还在跑的旧一轮（不管旧的是 quick 还是 full）；定时和手动各自一组，互不取消。被取消的运行显示灰色「cancelled」，不算失败。
 - 只读权限（`contents: read`），不部署任何东西，不需要任何密钥。
+- 摘要页最上面有「测试模式：full/quick」和原因，触发 full 时列出是哪些文件。
 
 ## 8. 已知局限
 

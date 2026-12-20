@@ -25,6 +25,7 @@ import java.util.Map;
 /** 箱子界面的商店：第一排分类，中间四排商品，最后一排翻页和余额 */
 final class ShopGui implements Listener {
     private static final int PER_PAGE = 36;
+    private static final int CATS_PER_PAGE = 9;
     private final JiangHu plugin;
     private final java.util.Map<java.util.UUID, String> searchQuery = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -35,13 +36,15 @@ final class ShopGui implements Listener {
     static final class Holder implements InventoryHolder {
         final String cat;
         final int page;
+        final int catPage;
         final Map<Integer, JsonObject> slots = new java.util.HashMap<>();
         final Map<Integer, String> tabs = new java.util.HashMap<>();
         Inventory inv;
 
-        Holder(String cat, int page) {
+        Holder(String cat, int page, int catPage) {
             this.cat = cat;
             this.page = page;
+            this.catPage = catPage;
         }
 
         @Override
@@ -67,12 +70,17 @@ final class ShopGui implements Listener {
 
     static Material iconOf(JsonObject it) {
         String id = it.get("id").getAsString();
-        Material m = id.equals("ticket:fly_claim") ? Material.FEATHER
+        Material m = id.startsWith("book:") ? Material.ENCHANTED_BOOK
+                : id.equals("ticket:fly_claim") ? Material.FEATHER
                 : id.equals("ticket:fly_global") ? Material.PHANTOM_MEMBRANE : Material.matchMaterial(id);
         return m == null || !m.isItem() ? Material.BARRIER : m;
     }
 
     void open(Player p, String cat, int page) {
+        open(p, cat, page, -1);
+    }
+
+    void open(Player p, String cat, int page, int catPage) {
         if (plugin.shop.isEmpty()) {
             JiangHu.msg(p, "&7商店数据还在加载，几秒后再试");
             plugin.loadConfig();
@@ -82,17 +90,21 @@ final class ShopGui implements Listener {
         boolean searching = query != null && !query.isBlank();
         List<String> cats = new ArrayList<>(plugin.categories());
         if (cat == null || !cats.contains(cat)) cat = cats.get(0);
+        int catPages = Math.max(1, (cats.size() + CATS_PER_PAGE - 1) / CATS_PER_PAGE);
+        if (catPage < 0) catPage = Math.max(0, cats.indexOf(cat)) / CATS_PER_PAGE;
+        catPage = Math.max(0, Math.min(catPage, catPages - 1));
         List<JsonObject> items = searching ? searchItems(query) : plugin.itemsOf(cat);
         int pages = Math.max(1, (items.size() + PER_PAGE - 1) / PER_PAGE);
         page = Math.max(0, Math.min(page, pages - 1));
 
-        Holder h = new Holder(cat, page);
+        Holder h = new Holder(cat, page, catPage);
         Inventory inv = Bukkit.createInventory(h, 54, Component.text((searching ? "搜索「" + query + "」" : "商店 · " + cat) + (pages > 1 ? "（" + (page + 1) + "/" + pages + "）" : "")));
         h.inv = inv;
 
-        // 第一排：分类
-        for (int i = 0; i < cats.size() && i < 9; i++) {
-            String c = cats.get(i);
+        // 第一排：分类（超过 9 个时用最后一排两侧翻组，原来的 9 格布局不变）
+        int catStart = catPage * CATS_PER_PAGE;
+        for (int i = 0; i < CATS_PER_PAGE && catStart + i < cats.size(); i++) {
+            String c = cats.get(catStart + i);
             List<JsonObject> first = plugin.itemsOf(c);
             Material m = first.isEmpty() ? Material.CHEST : iconOf(first.get(0));
             boolean on = c.equals(cat);
@@ -137,6 +149,10 @@ final class ShopGui implements Listener {
         for (int i = 45; i < 54; i++) inv.setItem(i, glass);
         if (page > 0) inv.setItem(45, named(Material.ARROW, plain("上一页", NamedTextColor.WHITE), null, false));
         if (page < pages - 1) inv.setItem(53, named(Material.ARROW, plain("下一页", NamedTextColor.WHITE), null, false));
+        if (catPage > 0) inv.setItem(46, named(Material.ARROW, plain("上一组分类", NamedTextColor.WHITE),
+                List.of(plain("第 " + (catPage + 1) + "/" + catPages + " 组", NamedTextColor.GRAY)), false));
+        if (catPage < catPages - 1) inv.setItem(51, named(Material.ARROW, plain("下一组分类", NamedTextColor.WHITE),
+                List.of(plain("第 " + (catPage + 1) + "/" + catPages + " 组", NamedTextColor.GRAY)), false));
         List<Component> info = new ArrayList<>();
         if (me != null) {
             info.add(plain("折扣：" + (discount < 1 ? Math.round(discount * 100) / 10.0 + " 折" : "无"), NamedTextColor.GRAY));
@@ -192,6 +208,8 @@ final class ShopGui implements Listener {
         }
         switch (s) {
             case 45 -> { if (h.page > 0) { open(p, h.cat, h.page - 1); click(p); } return; }
+            case 46 -> { if (h.catPage > 0) { open(p, h.cat, 0, h.catPage - 1); click(p); } return; }
+            case 51 -> { open(p, h.cat, 0, h.catPage + 1); click(p); return; }
             case 53 -> { open(p, h.cat, h.page + 1); click(p); return; }
             case 47 -> { p.closeInventory(); plugin.dialogs().openSearch(p, searchQuery.get(p.getUniqueId())); return; }
             case 48 -> { searchQuery.remove(p.getUniqueId()); p.closeInventory(); plugin.openMenu(p, "menu"); return; }

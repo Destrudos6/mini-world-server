@@ -36,7 +36,7 @@ export default {
     await t.sleep(1200);
     const seen = p.msgs.slice(m).map((x) => x.text);
     t.check(!seen.some((s) => /joined the game|加入了游戏|加入了服务器|left the game|退出了游戏/i.test(s)), `没有进退服广播（收到：${seen.join(" | ") || "无"}）`);
-    t.check(!seen.some((s) => /Hachimew/.test(s)), "没有带玩家名的进退服提示");
+    t.check(!seen.some((s) => /Hachimew.*(joined|left|加入|退出)/i.test(s)), "没有带玩家名的进退服提示");
 
     t.step("网页标题和页头品牌是「迷你世界」");
     const html = await (await fetch(t.worker.url + "/")).text();

@@ -181,8 +181,19 @@ export default {
 
     t.step("打开原生 Dialog 主菜单截图");
     await c.chat("menu", 2500);
-    await shot("c05-menu", "Paper 原生 Dialog 主菜单：标题「迷你世界菜单」、状态说明和整齐的中文按钮（专注/网页、商店、精灵、回城、回家等）", { region: CENTER, regionName: "原生菜单" });
+    await shot("c05-menu", "Paper 原生 Dialog 主菜单：标题「迷你世界菜单」、状态说明和整齐的中文按钮（专注/网页、商店、等级奖励、精灵伙伴、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置等）", { region: CENTER, regionName: "原生菜单" });
     await c.key("Escape", 500);
+    t.step("原生 Dialog 子页：我的家、我的领地、在线玩家");
+    const dialogPages = [
+      ["homes", "c06-homes", "原生 Dialog「我的家」页：写着最多几个家、已设 0 个，按钮有「在脚下新建家：home」「返回主菜单」"],
+      ["claims", "c07-claims", "原生 Dialog「我的领地」页：写着圈地方式、脚下状态、剩余格数、我的领地（0 块），按钮有谁有权限、爆炸开关、信任玩家…、放弃脚下这块、放弃全部领地、卡住了、返回主菜单"],
+      ["players", "c08-players", "原生 Dialog「在线玩家」页：说明在线玩家 0 人（不含自己），按钮有接受传送、拒绝传送、附近的人、返回主菜单"],
+    ];
+    for (const [page, name, expect] of dialogPages) {
+      await c.chat(`uitest dialog ${page}`, 2200);
+      await shot(name, expect, { region: CENTER, regionName: "原生菜单" });
+      await c.key("Escape", 500);
+    }
     await c.chat("spirit recall", 1000);
     await c.chat("jh adminmode off", 1000);
     if (bad.length) throw new Error(`有 ${bad.length} 张截图没过像素检查：\n` + bad.join("\n"));

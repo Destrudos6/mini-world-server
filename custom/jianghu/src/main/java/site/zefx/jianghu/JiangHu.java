@@ -20,6 +20,7 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Firework;
@@ -40,6 +41,7 @@ import org.bukkit.potion.PotionEffectType;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -504,30 +506,160 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     // ---------- 飞行：领地飞行只在自己领地；券到期自动落地 ----------
     private final Map<UUID, Long> claimGrace = new HashMap<>();
-    private java.lang.reflect.Method gpGetClaimAt, gpOwner;
+    private java.lang.reflect.Method gpGetClaimAt, gpOwner, gpClaimLesser, gpClaimGreater, gpGetClaims, gpRemaining;
     private Object gpStore;
     private boolean gpTried;
 
-    /** 脚下是不是自己的领地（GriefPrevention，用反射免得编译依赖） */
-    boolean inOwnClaim(Player p) {
+    record HomeInfo(String name, Location location) {}
+    record ClaimInfo(String world, String worldKey, int centerX, int centerZ, int width, int length, int area) {}
+    record ClaimOverview(int remaining, List<ClaimInfo> claims) {}
+
+    private boolean gpReady() {
+        if (gpTried) return gpStore != null;
+        gpTried = true;
         try {
-            if (!gpTried) {
-                gpTried = true;
-                Class<?> gp = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
-                Class<?> claim = Class.forName("me.ryanhamshire.GriefPrevention.Claim");
-                Object inst = gp.getField("instance").get(null);
-                gpStore = gp.getField("dataStore").get(inst);
-                gpGetClaimAt = gpStore.getClass().getMethod("getClaimAt", Location.class, boolean.class, claim);
-                gpOwner = claim.getMethod("getOwnerID");
-            }
-            if (gpStore == null) return false;
-            Object c = gpGetClaimAt.invoke(gpStore, p.getLocation(), true, null);
-            return c != null && p.getUniqueId().equals(gpOwner.invoke(c));
+            Class<?> gp = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
+            Class<?> claim = Class.forName("me.ryanhamshire.GriefPrevention.Claim");
+            Object inst = gp.getField("instance").get(null);
+            gpStore = gp.getField("dataStore").get(inst);
+            gpGetClaimAt = gpStore.getClass().getMethod("getClaimAt", Location.class, boolean.class, claim);
+            gpOwner = claim.getMethod("getOwnerID");
+            gpClaimLesser = claim.getMethod("getLesserBoundaryCorner");
+            gpClaimGreater = claim.getMethod("getGreaterBoundaryCorner");
+            Class<?> pd = Class.forName("me.ryanhamshire.GriefPrevention.PlayerData");
+            gpGetClaims = pd.getMethod("getClaims");
+            gpRemaining = pd.getMethod("getRemainingClaimBlocks");
+            return true;
         } catch (Throwable t) {
-            if (gpStore == null && gpTried) return false;
             getLogger().warning("读取领地失败：" + t);
             gpStore = null;
             return false;
+        }
+    }
+
+    private Object gpClaimAtRaw(Player p) {
+        if (!gpReady()) return null;
+        try {
+            return gpGetClaimAt.invoke(gpStore, p.getLocation(), true, null);
+        } catch (Throwable t) {
+            getLogger().warning("读取领地失败：" + t);
+            return null;
+        }
+    }
+
+    private Object gpPlayerData(Player p) {
+        if (!gpReady()) return null;
+        try {
+            return gpStore.getClass().getMethod("getPlayerData", UUID.class).invoke(gpStore, p.getUniqueId());
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 脚下是不是自己的领地（GriefPrevention，用反射免得编译依赖） */
+    boolean inOwnClaim(Player p) {
+        Object c = gpClaimAtRaw(p);
+        if (c == null) return false;
+        try {
+            return p.getUniqueId().equals(gpOwner.invoke(c));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static String worldLabel(World w) {
+        if (w == null) return "";
+        return switch (w.getName()) {
+            case "world" -> "主世界";
+            case "world_nether" -> "下界";
+            case "world_the_end" -> "末地";
+            case "world_twilight" -> "暮色世界";
+            default -> w.getName();
+        };
+    }
+
+    static String locText(Location l) {
+        if (l == null) return "位置未知";
+        return worldLabel(l.getWorld()) + " " + l.getBlockX() + ", " + l.getBlockY() + ", " + l.getBlockZ();
+    }
+
+    private int claimCount(Player p) {
+        Object pd = gpPlayerData(p);
+        if (pd == null) return -1;
+        try {
+            return ((Collection<?>) gpGetClaims.invoke(pd)).size();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    ClaimOverview claimOverview(Player p) {
+        Object pd = gpPlayerData(p);
+        if (pd == null) return new ClaimOverview(-1, List.of());
+        int remaining = -1;
+        try {
+            remaining = (int) gpRemaining.invoke(pd);
+        } catch (Throwable ignored) {}
+        List<ClaimInfo> list = new ArrayList<>();
+        try {
+            for (Object c : (Collection<?>) gpGetClaims.invoke(pd)) {
+                Location lo = (Location) gpClaimLesser.invoke(c);
+                Location hi = (Location) gpClaimGreater.invoke(c);
+                int width = Math.max(1, hi.getBlockX() - lo.getBlockX() + 1);
+                int length = Math.max(1, hi.getBlockZ() - lo.getBlockZ() + 1);
+                World w = lo.getWorld();
+                list.add(new ClaimInfo(worldLabel(w), w == null ? "" : w.getName(),
+                        lo.getBlockX() + width / 2, lo.getBlockZ() + length / 2, width, length, width * length));
+            }
+        } catch (Throwable t) {
+            getLogger().warning("读取领地列表失败：" + t);
+        }
+        return new ClaimOverview(remaining, list);
+    }
+
+    String claimStatus(Player p) {
+        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return "没有安装领地插件";
+        Object c = gpClaimAtRaw(p);
+        if (c == null) return "脚下不是领地";
+        try {
+            return p.getUniqueId().equals(gpOwner.invoke(c)) ? "脚下是你的领地" : "脚下是别人的领地";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 菜单放弃领地：和聊天栏命令一样有二次确认；返回结果提示，null 表示成功走命令提示 */
+    String abandonClaim(Player p, boolean all) {
+        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return "没有安装领地插件";
+        if (all) {
+            int before = claimCount(p);
+            if (before == 0) return "你还没有领地";
+            p.performCommand("abandonallclaims confirm");
+            int after = claimCount(p);
+            return after < 0 ? null : (after == 0 ? "已放弃全部领地" : "放弃失败，请稍后再试");
+        }
+        Object at = gpClaimAtRaw(p);
+        if (at == null) return "脚下不是领地";
+        try {
+            Object target = at;
+            Object parent = target.getClass().getField("parent").get(target);
+            while (parent != null) {
+                target = parent;
+                parent = target.getClass().getField("parent").get(target);
+            }
+            if (!p.getUniqueId().equals(gpOwner.invoke(target))) return "脚下不是你的领地";
+            Collection<?> children = (Collection<?>) target.getClass().getField("children").get(target);
+            boolean top = (children != null && !children.isEmpty()) || target.getClass().getField("parent").get(target) != null;
+            int before = claimCount(p);
+            p.performCommand(top ? "abandontoplevelclaim" : "abandonclaim");
+            if (gpClaimAtRaw(p) == null) {
+                int after = claimCount(p);
+                return (before >= 0 && after >= 0 && after < before) || before < 0 ? "已放弃脚下的领地" : "放弃失败，请稍后再试";
+            }
+            return "脚下还有领地（可能是子领地或别人的），没有放弃成功";
+        } catch (Throwable t) {
+            getLogger().warning("放弃领地失败：" + t);
+            return "放弃领地失败，请到聊天栏输入 /abandonclaim";
         }
     }
 
@@ -590,6 +722,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
     }
 
+    boolean trailOn(Player p) {
+        return p.getPersistentDataContainer().getOrDefault(trailKey, PersistentDataType.BYTE, (byte) 0).equals((byte) 1);
+    }
+
     // ---------- 传送冷却 ----------
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
@@ -610,15 +746,60 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 敏感操作二次确认（打字命令走聊天确认，菜单按钮各自确认） ----------
     private final Map<UUID, String[]> pendingConfirm = new HashMap<>();
 
-    List<String> homeNames(Player p) {
-        List<String> out = new ArrayList<>();
+    private static int homeIndex(String name) {
+        String l = name.toLowerCase(Locale.ROOT);
+        if (l.equals("home")) return 1;
+        if (l.startsWith("home")) {
+            try { return Integer.parseInt(l.substring(4)); } catch (NumberFormatException ignored) {}
+        }
+        return Integer.MAX_VALUE;
+    }
+
+    /** 玩家的所有家（Essentials），按 home1、home2……排序 */
+    List<HomeInfo> homes(Player p) {
+        List<HomeInfo> out = new ArrayList<>();
         try {
-            Object ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            Plugin ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            if (ess == null) return out;
             Object user = ess.getClass().getMethod("getUser", Player.class).invoke(ess, p);
-            for (Object n : (List<?>) user.getClass().getMethod("getHomes").invoke(user)) out.add(n.toString().toLowerCase(Locale.ROOT));
+            for (Object n : (List<?>) user.getClass().getMethod("getHomes").invoke(user)) {
+                String name = n.toString();
+                Location loc = null;
+                try { loc = (Location) user.getClass().getMethod("getHome", String.class).invoke(user, name); } catch (Throwable ignored) {}
+                out.add(new HomeInfo(name, loc));
+            }
+            out.sort((a, b) -> {
+                int ia = homeIndex(a.name), ib = homeIndex(b.name);
+                return ia != ib ? Integer.compare(ia, ib) : a.name.compareToIgnoreCase(b.name);
+            });
         } catch (Throwable ignored) {
         }
         return out;
+    }
+
+    List<String> homeNames(Player p) {
+        List<String> out = new ArrayList<>();
+        for (HomeInfo h : homes(p)) out.add(h.name.toLowerCase(Locale.ROOT));
+        return out;
+    }
+
+    int maxHomes(Player p) {
+        int max = 1;
+        for (int n = 2; n <= 20; n++) {
+            if (p.hasPermission("essentials.sethome.multiple.home" + n)) max = Math.max(max, n);
+        }
+        return max;
+    }
+
+    /** 下一个没用过的家名：优先 home1、home2……，都有就叫 home<数量+1> */
+    String nextHomeName(Player p) {
+        List<String> have = homeNames(p);
+        int max = Math.max(maxHomes(p), have.size() + 1);
+        for (int n = 1; n <= max; n++) {
+            String name = n == 1 ? "home" : "home" + n;
+            if (!have.contains(name)) return name;
+        }
+        return "home" + Math.max(2, have.size() + 1);
     }
 
     /** 这条命令是否需要确认；需要就返回说明 */

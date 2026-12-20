@@ -45,7 +45,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界]");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | dialog <main|homes|claims|players|travel|style|tools|misc>");
     }
 
     @Override
@@ -72,6 +72,40 @@ public final class UITest extends JavaPlugin {
                 sender.sendMessage("uitest spawn " + type + " -> " + (e == null ? "已替换/取消" : e.getType()));
             } catch (Exception ex) {
                 sender.sendMessage("uitest spawn 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("dialog")) {
+            if (!(sender instanceof Player p)) {
+                sender.sendMessage("只能在游戏里用");
+                return true;
+            }
+            String page = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "main";
+            String method = switch (page) {
+                case "main" -> "openMain";
+                case "homes" -> "openHomes";
+                case "claims" -> "openClaims";
+                case "players" -> "openPlayers";
+                case "travel" -> "openTravel";
+                case "style" -> "openStyle";
+                case "tools" -> "openTools";
+                case "misc" -> "openMisc";
+                default -> null;
+            };
+            if (method == null) {
+                sender.sendMessage("用法：/uitest dialog main|homes|claims|players|travel|style|tools|misc");
+                return true;
+            }
+            try { // 真客户端截图剧本用：直接打开 MiniWorld 的原生 Dialog 子页，绕过已有窗口
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                var dm = jh.getClass().getDeclaredMethod("dialogMenus");
+                dm.setAccessible(true);
+                Object menus = dm.invoke(jh);
+                var m = menus.getClass().getDeclaredMethod(method, Player.class);
+                m.setAccessible(true);
+                m.invoke(menus, p);
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest dialog 失败：" + ex);
             }
             return true;
         }

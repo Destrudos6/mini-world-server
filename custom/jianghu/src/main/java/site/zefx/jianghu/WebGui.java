@@ -1186,11 +1186,11 @@ final class WebGui implements Listener {
             String info = "基础：" + sp.baseStats + " · 被动「" + sp.passiveName + "」" + sp.passiveDesc
                     + " · 主动「" + sp.skillName + "」" + sp.skillDesc(tier) + " / 冷却 " + sp.skillCooldown(tier);
             if (!has) {
-                s.append("<div class=\"row\"><span class=\"lv\">").append(esc(sp.name.substring(0, 1))).append("</span><b>")
+                s.append("<div class=\"row sp\"><span class=\"lv\">").append(esc(sp.name.substring(0, 1))).append("</span><b>")
                         .append(esc(sp.name)).append(" · 未结契</b><small>").append(esc(info)).append("</small></div>");
                 continue;
             }
-            s.append("<div class=\"row").append(on ? " cur" : "").append("\"><span class=\"lv\">")
+            s.append("<div class=\"row sp").append(on ? " cur" : "").append("\"><span class=\"lv\">")
                     .append(esc(sp.name.substring(0, 1))).append("</span><b>").append(esc(sp.name)).append(on ? " · 已召唤" : "")
                     .append("</b><small>").append(esc(info)).append("</small>");
             if (on) s.append("<span class=\"buy\" data-event=\"jh\" data-do=\"spirit:skill\">技能</span>")

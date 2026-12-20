@@ -153,10 +153,19 @@ export default {
     if (!/passed/.test(hasCat)) bad.push("精灵猫没召唤出来");
     else {
       await S.cmd(`data merge entity ${catSel} {NoAI:1b}`).catch(() => {});
-      await S.cmd(`minecraft:tp ${catSel} ${SX + 3.5} ${SY} ${SZ + 0.5} 90 0`).catch(() => {});
-      await S.cmd(`minecraft:tp ${NAME} ${SX + 0.5} ${SY} ${SZ + 0.5} facing ${SX + 3.5} ${SY + 0.3} ${SZ + 0.5}`);
-      await t.sleep(3000);
-      await shot("c045-spirit-cat", "精灵猫：玩家正前方一只猫，头上有精灵名字；画面正常没有紫黑方块", { region: CENTER, regionName: "画面中间（精灵）" });
+      // 精灵会被插件拉回到玩家前方约 1.8 格，所以不去摆猫，而是读它现在的位置，把镜头退后一点、算好朝向对准它
+      // （2026-12-20 第一次用 tp … facing 时镜头没转过去，猫只露在画面最下面）
+      for (const wait of [2500, 2500]) {
+        const posLine = await S.cmd(`data get entity ${catSel} Pos`, /has the following entity data/, 8000);
+        const [x, y, z] = (posLine.match(/-?[\d.]+(?=d)/g) || []).map(Number);
+        const [cx, cy, cz] = [x - 3.2, y, z]; // 站在猫西边 3.2 格
+        const dx = x - cx, dz = z - cz, dy = (y + 0.35) - (cy + 1.62);
+        const yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
+        const pitch = (-Math.atan2(dy, Math.hypot(dx, dz)) * 180) / Math.PI;
+        await S.cmd(`minecraft:tp ${NAME} ${cx.toFixed(2)} ${cy.toFixed(2)} ${cz.toFixed(2)} ${yaw.toFixed(1)} ${pitch.toFixed(1)}`);
+        await t.sleep(wait);
+      }
+      await shot("c045-spirit-cat", "精灵猫：画面中间一只猫（原版猫模型），头上名字是中文「猫」（前面带主人的等级前缀，是原版宠物显示主人队伍前缀的行为）；画面正常没有紫黑方块", { region: CENTER, regionName: "画面中间（精灵）" });
     }
 
     t.step("打开 MCGUI 菜单，逐页截图");

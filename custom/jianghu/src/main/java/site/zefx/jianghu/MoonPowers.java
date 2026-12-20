@@ -1157,7 +1157,10 @@ final class MoonPowers implements Listener {
                 MoonItems.bar(p, "这只抓不了", NamedTextColor.YELLOW);
                 return;
             }
-            String name = en.customName() != null ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(en.customName()) : en.getName();
+            // 没起名字的动物用中文种类名（getName() 是服务端英文默认名，如 Cat），起过名字的保留名字
+            SpiritManager.Species sp = SpiritManager.Species.of(en.getType());
+            String name = en.customName() != null ? net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(en.customName())
+                    : sp != null ? sp.name : en.getName();
             m.getPersistentDataContainer().set(ballData, PersistentDataType.BYTE_ARRAY, data);
             m.getPersistentDataContainer().set(ballName, PersistentDataType.STRING, name);
             MoonItems.setLoreLine(m, "装着：", name);

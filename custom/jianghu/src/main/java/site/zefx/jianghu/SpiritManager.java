@@ -200,7 +200,12 @@ final class SpiritManager implements Listener {
 
     private String storedName(Player p, Species s) {
         String n = data.getString(path(p, "bound." + s.id + ".name"), s.name);
-        return n == null || n.isBlank() ? s.name : n;
+        return n == null || n.isBlank() || isDefaultName(n, s) ? s.name : n;
+    }
+
+    /** 没起过名字的动物，服务端 getName() 给的是英文默认名（Cat、Wolf…），这种不当作名字，显示中文种类名 */
+    static boolean isDefaultName(String n, Species s) {
+        return n != null && n.trim().replace(' ', '_').equalsIgnoreCase(s.type.getKey().getKey());
     }
 
     private byte[] storedData(Player p, Species s) {
@@ -297,7 +302,7 @@ final class SpiritManager implements Listener {
         if (sp == null) return new Result("这只生物还不能结契（支持：猫、狼、鹦鹉、美西螈、狐狸、兔子）", false);
         if (bound(p, sp)) return new Result("你已经和精灵「" + sp.name + "」结契了", false);
         String name = meta.getPersistentDataContainer().get(ballNameKey, PersistentDataType.STRING);
-        if (name == null || name.isBlank()) name = sp.name;
+        if (name == null || name.isBlank() || inspected.customName() == null || isDefaultName(name, sp)) name = sp.name;
         data.set(path(p, "bound." + sp.id + ".data"), Base64.getEncoder().encodeToString(raw));
         data.set(path(p, "bound." + sp.id + ".name"), name);
         data.set(path(p, "active"), sp.id);

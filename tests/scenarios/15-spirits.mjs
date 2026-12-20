@@ -54,6 +54,9 @@ export default {
     t.check(/passed/.test(hasCat), "世界里生成了带 miniworld:spirit_owner 的猫精灵");
     const yml = fs.readFileSync(t.server.file("plugins/MiniWorld/spirits.yml"), "utf8");
     t.check(/cat:/.test(yml) && /active: cat/.test(yml), "spirits.yml 保存了猫和当前召唤状态");
+    // 没起名字的猫，名字要显示中文「猫」，不能是服务端英文默认名 Cat（2026-12-20 截图发现）
+    const cname = await t.server.cmd(`data get entity ${catSel} CustomName`, /has the following entity data|Found no elements/, 5000).catch((e) => String(e));
+    t.check(/猫/.test(cname) && !/Cat/.test(cname), `猫精灵头上的名字是中文「猫」（${cname.slice(0, 160)}）`);
     const attr = await t.server.cmd("data get entity TestPlayer attributes", /attributes|has the following entity data|Found no elements/, 5000).catch(() => "");
     t.check(/miniworld:spirit_speed/.test(attr), `猫的被动给玩家添加了 miniworld:spirit_speed 修饰（${attr.slice(0, 160)}）`);
     p.closeWindow();

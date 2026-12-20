@@ -81,6 +81,7 @@ h3:first-child { margin-top: 4px; }
 .row { display: flex; align-items: center; gap: 12px; padding: 5px 12px; border-radius: 8px; background: #202020; min-height: 14px; }
 .row .lv { width: 44px; color: #8a8a8a; }
 .row b { width: 96px; }
+.row.sp b { width: 124px; white-space: nowrap; } /* 精灵页：「美西螈 · 未结契」7 个字，96px 会折成两行 */
 .row .h { width: 70px; color: #a3a3a3; }
 .row small { flex: 1; min-width: 0; }
 .row.done { color: #a3a3a3; }

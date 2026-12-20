@@ -271,7 +271,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 | `drop-per-level` | 0.015 | 月相/暮色掉落 ×1.6 |
 | `enabled` | true | 关掉就全部取消 |
 
-代码：`LevelBonus`（进服、重生、换模式时刷新；同步发现网页数据变化时刷新，管理面板直接改缓存后也立刻刷新）。
+代码：`LevelBonus`（进服、重生、换模式时刷新；同步发现网页数据变化或处理网页事件后刷新，管理面板直接改缓存后也立刻刷新）。
 
 ---
 

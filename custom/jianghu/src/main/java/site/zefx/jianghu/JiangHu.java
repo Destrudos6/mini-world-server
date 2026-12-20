@@ -129,6 +129,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onEnable() {
         runMainWarned.set(false);
         lastConfigWarn = 0;
+        syncing.set(false);
+        resyncRequested.set(false);
         saveDefaultConfig();
         getConfig().options().copyDefaults(true); // 新加的配置项补进 config.yml，方便调
         // 菜单改用原生 Dialog 后资源包不再包含 MCGUI 菜单界面；老服务器配置里的旧提示改掉
@@ -445,10 +447,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
-        if (changed) {
-            if (levelBonus != null) levelBonus.refreshAll();
-            if (spirits != null) spirits.onSync();
-        }
         // 复活每轮都要对账：跨日/改日期后玩家数据可能没变，也要把今天的番茄次数补回来
         if (revives != null) revives.onSync(r);
         boolean handledEvent = false;
@@ -466,11 +464,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (handled.size() > 2000) handled.remove(handled.iterator().next());
             }
         }
-        if (handledEvent) {
+        if (changed || handledEvent) {
             if (levelBonus != null) levelBonus.refreshAll();
             if (spirits != null) spirits.onSync();
+            if (hud != null) hud.tickAll();
         }
-        if ((changed || handledEvent) && hud != null) hud.tickAll();
     }
 
     private void cmd(String c) {

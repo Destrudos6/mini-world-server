@@ -34,14 +34,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
-import javax.net.ssl.SSLException;
-import javax.net.ssl.SSLHandshakeException;
-import java.net.ConnectException;
-import java.net.NoRouteToHostException;
-import java.net.PortUnreachableException;
-import java.net.UnknownHostException;
-import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
@@ -49,9 +41,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
 
 /** 玩法：等级飞行速度、打怪掉金币、血月/黑月、右键收割 */
 class Gameplay implements Listener {
@@ -492,12 +482,16 @@ class Gameplay implements Listener {
         if (q == null) return;
         q.inFlight = false;
         if (err != null) {
-            Throwable cause = err;
-            while ((cause instanceof CompletionException || cause instanceof ExecutionException) && cause.getCause() != null)
-                cause = cause.getCause();
-            String why = failureReason(cause);
-            if (notSent(cause)) retryLater(key, q, why);
+            String why = Api.failureReason(err);
+            if (Api.notSent(err)) retryLater(key, q, why);
             else giveUp(key, q, n, why); // 请求可能已经到网页，自动重试会重复加币
+            return;
+        }
+        // Api.post 把传输异常转成了 {error,_status:0,_not_sent,_why}，这里按同一套语义处理
+        if (r != null && r.has("_not_sent")) {
+            String why = r.has("_why") ? r.get("_why").getAsString() : "网络中断";
+            if (r.get("_not_sent").getAsBoolean()) retryLater(key, q, why);
+            else giveUp(key, q, n, why);
             return;
         }
         int status = r != null && r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
@@ -525,28 +519,6 @@ class Gameplay implements Listener {
                 JiangHu.msg(p, "&7今天打怪的金币已经拿满 " + r.get("cap").getAsInt() + " 了，明天再来（专注不受影响）");
             }
         }
-    }
-
-    /** 肯定没发到网页的失败才自动重试；连不上/域名/TLS 握手（含 HTTPS 连到明文端口）/连接超时都在发请求之前 */
-    private static boolean notSent(Throwable t) {
-        if (t instanceof HttpConnectTimeoutException || t instanceof ConnectException || t instanceof UnknownHostException
-                || t instanceof NoRouteToHostException || t instanceof PortUnreachableException
-                || t instanceof SSLHandshakeException) return true;
-        if (t instanceof SSLException) { // 例如 HTTPS 连到明文端口抛 SSLException: Unrecognized SSL message
-            String m = t.getMessage();
-            return m != null && (m.contains("SSL message") || m.contains("handshake") || m.contains("plaintext"));
-        }
-        return false;
-    }
-
-    private static String failureReason(Throwable t) {
-        if (t instanceof HttpConnectTimeoutException) return "连接超时";
-        if (t instanceof ConnectException) return "无法连接";
-        if (t instanceof UnknownHostException) return "域名解析失败";
-        if (t instanceof NoRouteToHostException || t instanceof PortUnreachableException) return "网络不可达";
-        if (t instanceof SSLException) return "TLS 握手失败";
-        if (t instanceof HttpTimeoutException) return "请求超时";
-        return "网络中断";
     }
 
     private void retryLater(EarnKey key, PendingCoins q, String why) {

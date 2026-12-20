@@ -29,7 +29,6 @@
 | 盔甲穿戴外观 | 只换了背包图标 | 需要 equippable 组件 + 自定义装备贴图；没装包的人会看到隐形盔甲，和「资源包可选」冲突，**除非用户接受，否则不做** | 中 |
 | 道具冷却重启清零 | 冷却存在内存 | 如果被利用（重启刷冷却），改存 PDC（`jh_ghost_cd` 这种键已经预留了一个没用上） | 低 |
 | 网页 workers.dev 地址、SRV 记录 | 未核实 | 需要时查 Cloudflare | — |
-| Noto Sans SC 许可原文 | 仓库没附 OFL 原文 | 在 `custom/jianghu/src/main/resources/fonts/` 放一份 `OFL.txt` | 低 |
 | 代码小问题 | 见 docs/06「已知但没修的小问题」 | 顺手修时一起修，别单独为它们打扰用户 | 低 |
 | README 精简后的维护 | README 只留概要并链接 docs | 改功能时优先改 docs，README 只改入口信息 | — |
 

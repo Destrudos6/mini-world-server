@@ -12,8 +12,6 @@
 | 自绘像素图（8 种箭、三枚月相印记、三叉戟、手套、马鞍、斗篷、王冠） | 同上 | 本仓库 `scripts/gen_item_looks.py` 里用代码画 | CC0 | |
 | 41 个原版物品定义 JSON 的改写版 | `pack/assets/minecraft/items/*.json` | 从 Minecraft 26.3 客户端 jar 读出后改写（加 select 分支） | Mojang 资产，按 Minecraft 使用条款随资源包分发（资源包修改原版定义是常规做法）；**不能把它们说成开放授权** | 不含 Mojang 贴图 |
 | 商店物品图标 | **只在 `icons` 分支**，不在 main | Actions 从 Mojang 客户端 jar 渲染 | Mojang 资产 | 故意不放进 main，避免把 Mojang 贴图混进开放授权内容 |
-| 中文字体 Noto Sans SC（400/700 子集） | `custom/jianghu/src/main/resources/fonts/` | Google Noto | SIL Open Font License 1.1（Noto 字体的通行许可） | 仓库里没有附 OFL 许可原文，建议补一份（docs/09） |
-| MCGUI 菜单包 | 运行时由 MCGUI 生成 | Hangar `ResourcePackAI/MCGUI` | 插件本身 AGPL（据插件页，未细核） | 我们只合并它生成的包，不改它 |
 | BetterModel | 插件 | https://github.com/toxicity188/BetterModel | MIT | |
 
 完整的「道具 → 贴图 → 许可」清单：`custom/jianghu/src/main/resources/pack/credits.txt`（**由 `gen_item_looks.py` 生成，也会进资源包**）。

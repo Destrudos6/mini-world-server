@@ -75,11 +75,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final Map<UUID, Location> lastLoc = new HashMap<>();
     private NamespacedKey trailKey;
     private ShopDialogs dialogs;
+    private DialogMenus dialogMenus;
     ShopGui shopGui;
     MenuGui menuGui;
     AdminMode adminMode;
     Gameplay gameplay;
-    WebGui webGui;
     MoonItems moonItems;
     MoonPowers moonPowers;
     MoonWither moonWither;
@@ -91,20 +91,25 @@ public final class JiangHu extends JavaPlugin implements Listener {
     SpiritManager spirits;
     WorldTune worldTune;
 
-    WebGui webGui() {
-        return webGui;
-    }
-
-    /** 打开菜单：优先 MCGUI 界面，用不了就箱子界面 */
+    /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
-        if (webGui != null && webGui.open(p, page)) return;
-        if (page.startsWith("shop")) shopGui.open(p, null, 0);
-        else if (page.startsWith("spirit")) menuGui.openSpirits(p);
-        else menuGui.open(p);
+        if (page.startsWith("shop")) {
+            shopGui.open(p, null, 0);
+        } else if (page.startsWith("spirit")) {
+            menuGui.openSpirits(p);
+        } else if (dialogMenus != null && dialogMenus.supported(p)) {
+            dialogMenus.openMain(p);
+        } else {
+            menuGui.open(p);
+        }
     }
 
     ShopDialogs dialogs() {
         return dialogs;
+    }
+
+    DialogMenus dialogMenus() {
+        return dialogMenus;
     }
     private boolean registered;
 
@@ -127,6 +132,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         api = new Api(getConfig().getString("api", "https://mc.zefx.site"), key);
         dialogs = new ShopDialogs(this);
+        dialogMenus = new DialogMenus(this);
         shopGui = new ShopGui(this);
         menuGui = new MenuGui(this);
         gameplay = new Gameplay(this);
@@ -163,7 +169,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
         adminMode = new AdminMode(this);
         Bukkit.getPluginManager().registerEvents(adminMode, this);
         adminMode.start();
-        Bukkit.getScheduler().runTask(this, () -> webGui = WebGui.tryCreate(this));
         lookPack = new LookPack(this);
         Bukkit.getPluginManager().registerEvents(lookPack, this);
         // BetterModel 比本插件晚启用：等开服完成再连
@@ -294,7 +299,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
-        if (webGui != null) webGui.onSync(changed);
         if (levelBonus != null) levelBonus.refreshAll();
         if (spirits != null) spirits.onSync();
         for (JsonElement el : r.getAsJsonArray("events")) {
@@ -826,7 +830,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 .append(Component.text("  "))
                 .append(Component.text("[拒绝]", NamedTextColor.RED).clickEvent(ClickEvent.runCommand("/tpdeny")))
                 .append(Component.text("  也可以在菜单里点「接受传送」", NamedTextColor.GRAY)));
-        if (webGui != null) webGui.tpaIncoming(to, from.getName(), here);
     }
 
     /** 传送类命令的冷却：返回 false 表示还在冷却 */
@@ -886,7 +889,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
         healed.remove(e.getPlayer().getUniqueId());
         bars.remove(e.getPlayer().getUniqueId());
         lastLoc.remove(e.getPlayer().getUniqueId());
-        if (webGui != null) webGui.quit(e.getPlayer());
     }
 
     // ---------- 命令 ----------

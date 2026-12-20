@@ -165,10 +165,10 @@ final class MenuGui implements Listener {
             set(g, 0, item(Material.CLOCK, "开始专注", NamedTextColor.AQUA, "专注计时在网页上开", "点我拿网页登录链接"), run(p, "web"));
         }
         set(g, 8, item(Material.GOLD_INGOT, (c == null ? "?" : c.get("coins").getAsInt()) + " 金币", NamedTextColor.GOLD, "点我打开商店"),
-                e -> plugin.shopGui.open(p, null, 0));
+                e -> plugin.shopGui.openDefault(p));
 
         // 第二排：专注相关
-        set(g, 10, item(Material.EMERALD, "商店", NamedTextColor.GREEN, "用金币换物资"), e -> plugin.shopGui.open(p, null, 0));
+        set(g, 10, item(Material.EMERALD, "商店", NamedTextColor.GREEN, "用金币换物资"), e -> plugin.shopGui.openDefault(p));
         set(g, 11, item(Material.COMPASS, "网页登录", NamedTextColor.WHITE, "专注计时、排行、记录"), run(p, "web"));
         int fc = c == null ? 0 : c.get("fly_claim").getAsInt(), fgl = c == null ? 0 : c.get("fly_global").getAsInt();
         set(g, 12, item(Material.FEATHER, "领地飞行券 ×" + fc, fc > 0 ? NamedTextColor.WHITE : NamedTextColor.DARK_GRAY, fc > 0 ? "点一下用一张：1 小时，只能在自己领地飞" : "没有了，可以在商店买"),
@@ -297,7 +297,7 @@ final class MenuGui implements Listener {
                     JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());
                     openSpirits(p);
                 });
-        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
+        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
     }
@@ -318,7 +318,7 @@ final class MenuGui implements Listener {
                     r.get("hours").getAsInt() + " 小时", r.get("reward").getAsString(), "另送 " + r.get("coins").getAsInt() + " 金币");
             set(g, slot++, it, null);
         }
-        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> open(p));
+        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
     }
@@ -331,7 +331,7 @@ final class MenuGui implements Listener {
             set(g, slot++, head(o, o.getName(), "点一下发送传送请求", "对方同意后传送过去"), run(p, "tpa " + o.getName()));
         }
         if (slot == 0) set(g, 22, item(Material.PAPER, "现在没有其他玩家在线", NamedTextColor.GRAY), null);
-        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> open(p));
+        set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
     }
@@ -424,7 +424,7 @@ final class MenuGui implements Listener {
             ItemStack it = item(on ? Material.LIME_STAINED_GLASS_PANE : ADMIN_TAB_ICONS[i], ADMIN_TABS[i][1], on ? NamedTextColor.GREEN : NamedTextColor.WHITE, on ? "当前" : "点击切换");
             set(g, 45 + i, it, on && !cur.contains(":") ? null : e -> openAdmin(p, key));
         }
-        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> open(p));
+        set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
     }
 
@@ -520,6 +520,14 @@ final class MenuGui implements Listener {
     }
 
     void confirm(Player p, String title, Runnable yes, Runnable no) {
+        if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p)) {
+            plugin.dialogMenus().confirm(p, title, yes, no);
+            return;
+        }
+        openChestConfirm(p, title, yes, no);
+    }
+
+    private void openChestConfirm(Player p, String title, Runnable yes, Runnable no) {
         Gui g = create("confirm", 3, title);
         set(g, 11, item(Material.LIME_WOOL, "确定", NamedTextColor.GREEN), e -> yes.run());
         set(g, 15, item(Material.RED_WOOL, "取消", NamedTextColor.RED), e -> no.run());

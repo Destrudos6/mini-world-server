@@ -33,7 +33,7 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 | 等级表、权限、升级奖励 | `ranks.txt`（格式见文件头；`-` 开头的权限是禁止） | 推送 → Actions 生成分组 → 重启；网页需要重新部署才会用新门槛（第 8 节） |
 | 商店价格 | `shop.txt` 手写区（标记行以上）；想批量重算跑 `scripts/gen_shop.py`（第 10 节） | 推送 → 重新部署网页（商品表打包在 Worker 里）；插件 30 分钟内自动拿到新表，或重启 |
 | MiniWorld 插件数值（模块 jianghu） | 线上：服务器 `plugins/MiniWorld/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
-| MCGUI / BetterModel 配置 | `server/plugins/MCGUI/config.yml`、`server/plugins/BetterModel/config.yml` | 重启 |
+| BetterModel 配置 | `server/plugins/BetterModel/config.yml` | 重启 |
 
 ### patches.txt 的坑
 
@@ -50,7 +50,6 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 ```
 luckperms                 Modrinth：写 modrinth.com/plugin/<slug> 的 slug
 jenkins:EssentialsX       EssentialsX 系列（ci.ender.zone 的 lastSuccessfulBuild 里文件名前缀）
-hangar:MCGUI              Hangar（hangar.papermc.io）项目名
 custom:jianghu            本仓库 custom/<模块名>/
 # 开头是注释
 ```
@@ -72,7 +71,7 @@ custom:jianghu            本仓库 custom/<模块名>/
    - 插件功能需要权限才能用 → 把权限加到 `ranks.txt` 对应等级的权限列。
    - 插件默认给所有人权限（`default: true`）→ 在 Lv0 那一行写 `-权限名` 禁掉，再在解锁等级写上。
    - 未解锁时想提示「Lv.X 解锁」：在 `JiangHu.LOCKED` 里加命令 → 权限 → 中文名。
-   - 想放进菜单：在 `WebGui.menu()`（和 `MenuGui.open()` 箱子版）加按钮，用 `locked(p, 权限, 名字, 说明, 动作)` 会自动显示「Lv.X 解锁」。
+   - 想放进菜单：在 `DialogMenus.openMain()`（和 `MenuGui.open()` 箱子兜底版）加按钮；`DialogMenus` 用 `feature(p, buttons, 权限, 名字, 命令)`，会自动显示「Lv.X 解锁」。
 8. 网页攻略页（`web/app.html` 的 `guide()`）加一句通俗说明，部署网页。
 9. 汇报：插件名、版本、做什么、几级解锁、需要重启几次、哪些没实测。
 
@@ -97,7 +96,7 @@ custom:jianghu            本仓库 custom/<模块名>/
    //   id      池  原版物品        item_model  每次掉几个 堆叠 名字 说明...
    ```
 
-   - 池：1 血月、2 黑月、3 死月（月相之夜随机掉）；4 死月凋零武器；5 暮色信物；6 暮色首领奖励。新开池子号要检查 `randomFrom(pool)` 的调用方和管理菜单（`WebGui.moonItems` 把 ≥5 的都放「暮色道具」页，`MenuGui.openAdminItems` 同理）。
+   - 池：1 血月、2 黑月、3 死月（月相之夜随机掉）；4 死月凋零武器；5 暮色信物；6 暮色首领奖励。新开池子号要检查 `randomFrom(pool)` 的调用方和管理菜单（`MenuGui.openAdminItems` 把 ≥5 的都放「暮色道具」页）。
    - 第 4 个参数：`null` = 用原版物品本身的样子；写一个原版物品名（如 `"lodestone"`）= 用 `PAPER` 当载体，`item_model` 指向那个原版物品（不能放置、不会被误用）。
    - 名字朴素、中文、直接说用途（用户反感花哨和怪名）。
 2. **效果**：在 `MoonPowers` 里按现有分段写（或新建类并在 `JiangHu.onEnable` 注册）。
@@ -189,38 +188,31 @@ custom:jianghu            本仓库 custom/<模块名>/
 5. 检查：`git diff --stat`；打开几张 png 看看；`credits.txt` 每个道具一行来源和许可。
 6. 编译、推送、重启。
 
-> 升级 Minecraft 版本时：被覆盖的 41 个原版物品定义是 26.3 的副本，新版本原版定义如果变了，没重新生成会让这些原版物品在装了包的客户端上显示异常。**换版本必须用新版客户端 jar 重新跑一遍**，并检查 `LookPack` 写的 `pack.mcmeta`（`min_format` 46、`max_format` 104，会取 MCGUI 包里更大的值）是否覆盖新版本。
+> 升级 Minecraft 版本时：被覆盖的 41 个原版物品定义是 26.3 的副本，新版本原版定义如果变了，没重新生成会让这些原版物品在装了包的客户端上显示异常。**换版本必须用新版客户端 jar 重新跑一遍**，并检查 `LookPack` 写的 `pack.mcmeta`（`min_format` 46、`max_format` 104）是否覆盖新版本。
 
 ---
 
 ## 6. 资源包合成与下发
 
 - 合成（`LookPack.check`，开服 8 秒后，之后每 30 秒检查）：
-  1. MCGUI 菜单包 `plugins/MCGUI/pack.zip`（保留它的 `overlays`，不同游戏版本用不同着色器）；
-  2. BetterModel 包 `plugins/BetterModel/build.zip`（或 `build/` 目录）；开服 3 分钟内等它生成；
-  3. 插件 jar 里 `pack/`（按 `files.txt` 清单）。
+  1. BetterModel 包 `plugins/BetterModel/build.zip`（或 `build/` 目录）；开服 3 分钟内等它生成；
+  2. 插件 jar 里 `pack/`（按 `files.txt` 清单）。
   - 同名文件：`atlases/*.json` 合并 `sources`，其他后来的覆盖前面的（会打日志）。
   - zip 里文件时间固定为 2000-01-01，内容不变哈希就不变（玩家不重复下载）。
   - 输出 `plugins/MiniWorld/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。
 - 上传：先 `GET /pack.sha1` 看网页上是不是同一个包，不是才 `POST /api/server/pack`（带服务器密钥）。网页分块存，**上限 20 MB**（目前约 330 KB）。
 - 下发：玩家进服 1 秒后，`sendResourcePacks`，地址 `https://mc.zefx.site/pack.zip?v=<sha1>`，带 sha1 校验，`required` 取 config（默认 false，可拒绝），提示文字取 `resource-pack.prompt` + 大小。包变了在线玩家会收到新包。
-- MCGUI 配置成 `resource-pack.mode: external`、`public-url: ""`：它自己不开端口发包（面板没有 25602 端口），由 LookPack 统一下发；MCGUI 通过 `UIFramework.hasPack(p)` 判断玩家有没有它的包——玩家装了合成包就算装了。**如果 MCGUI 升级后不认合成包了，菜单会退回箱子界面**（检查方法：装好包后 `/menu` 打开的是不是网页式界面）。
 - Cloudflare 人机验证：mc.zefx.site 对部分 IP 会出 Cloudflare 质询（Managed Challenge）。插件的 UA `JiangHu-Bridge/1.0` 在测试时没被拦；如果日志出现同步 403 / 资源包上传失败、或玩家一直下不来包，可能是被质询拦了。解决：在 Cloudflare 控制台 zefx.site → 安全 → WAF → 自定义规则，加一条「跳过（Skip）」规则，表达式如
   `(http.host eq "mc.zefx.site" and (starts_with(http.request.uri.path, "/api/server/") or http.request.uri.path in {"/pack.zip" "/pack.sha1"}))`，跳过托管质询/机器人防护。**这条规则目前没有建**（之前的令牌没有改 WAF 的权限），需要用户自己点或给有权限的令牌；具体菜单名以 Cloudflare 当时界面为准（未核实）。
 
 ---
 
-## 7. 改 MCGUI 菜单页面
+## 7. 改游戏内菜单
 
-- 页面 HTML 是 `WebGui` 里用 StringBuilder 拼出来的（`head()`、`top()`、`btn()`、`locked()` 等工具方法），样式在 `resources/gui/jh.css`，字体 Noto Sans SC（子集，插件内置，开服复制到 `plugins/MCGUI/pages/jh/fonts/`）。
-- 每个玩家一套：`plugins/MCGUI/pages/jh/u-<UUID前8位>/<页>.html`；第一次打开整套生成（`writeAll`），之后只重画变化的页（`writePage`），内存里对比上次内容，一样就不写文件，MCGUI `live-reload` 一秒内刷新。
-- 页面**可以往下滚**（`.body` 用 flex + overflow，滚轮或 W/S）；面板内容区高约 364 CSS px，界面视口 16×9、高 576。商店分类/购买栏固定，商品列表单独滚（`.itemscroll`）；小列表直接用 `.body` 滚动。
-- 商店支持排序（默认 / 价格↑ / 价格↓）和「只看买得起」；顶部标签带 `data-key` 数字键 1–7，商店翻页 `a`/`d`。
-- `ui:overlay` 不要加 `blur`：整屏模糊是 MCGUI 渲染最贵的效果（docs/06）。
-- 按钮 `data-do` 见 docs/03 第 5 节。改模式/飞行/隐身类按钮必须用 `cmd:`（先关界面），否则会被 MCGUI 关界面时改回去（docs/06）。
-- 每加一个 MCGUI 按钮，最好也给箱子界面 `MenuGui` 加对应按钮（没装资源包的人用箱子界面）。
-
----
+- 现代客户端主菜单是 `DialogMenus.openMain()` 构建的 Paper 原生 Dialog；按钮回调直接执行既有命令或打开 `MenuGui`/`ShopGui` 的密集列表页。
+- `DialogMenus.supported(player)` 为 false（当前配置关闭，或玩家经 ViaVersion 旧协议进入）时，`/menu` 和 Shift+F 打开 `MenuGui` 箱子菜单。自动化机器人走这条路径。
+- 文本、密码、搜索、数量等输入继续用 `ShopDialogs`。商品、精灵、管理员玩家/道具等大量条目仍使用原版箱子界面，不要硬塞进 Dialog 按钮列表。
+- 新增主菜单入口时同时考虑箱子兜底：在 `DialogMenus.openMain()` 和 `MenuGui.open()` 加同一操作；需要二次确认时调用 `MenuGui.confirm()`，它会按客户端能力选择 Dialog 或箱子确认页。
 
 ## 8. 改网页并部署 Worker
 
@@ -336,7 +328,7 @@ SERVER_MEMORY=4096 JAVA=$JAVA_HOME/bin/java sh /path/to/mws/deploy.sh /path/to/m
 - 它最后会 `exec java ... paper.jar`。要用自己刚编的插件：先跑一遍让它装好，停服，把 `build/libs/jianghu.jar` 覆盖到 `plugins/jianghu.jar` 再直接 `java -jar paper.jar --nogui`（不要再跑 deploy.sh，否则 sha 不同会被换回 lock 里的版本）；或者在 `server.conf` 设 `AUTO_UPDATE=0`。
 - 测试服**不要连生产网页**：先把 `plugins/MiniWorld/config.yml` 的 `api` 改成测试 Worker 地址（第 8 节），否则会用一个新密钥去注册生产网页（会被拒，也可能污染数据）。
 - 测试时可以把 `server.properties` 的 `white-list` 改成 false，或把机器人名字加进白名单。
-- 机器人：之前用 Node 的 mineflayer 一类离线机器人进服测试（协议跟不上 26.3 时，测试服额外装 ViaVersion + ViaBackwards 让旧协议机器人能进；**只装在测试服，别写进 plugins.txt**；具体版本未核实）。机器人能测：进服、命令、权限、事件、掉落、首领生成、OP/模式切换；测不了：MCGUI 界面画面和点击、资源包显示、模型朝向、手感。
+- 机器人：之前用 Node 的 mineflayer 一类离线机器人进服测试（协议跟不上 26.3 时，测试服额外装 ViaVersion + ViaBackwards 让旧协议机器人能进；**只装在测试服，别写进 plugins.txt**；具体版本未核实）。机器人能测：进服、命令、权限、事件、掉落、首领生成、OP/模式切换；测不了：原生 Dialog 画面和物理点击（画面由 full 12 号剧本真客户端截图测）、资源包显示、模型朝向、手感。
 - 测完把要汇报的「已测 / 未测」分清楚。
 
 > 用户的面板和本地测试服不一样：面板是 x86（未核实）、国内网络（GitHub/Modrinth 可能连不上，靠加速和 plugins-mirror）、root 用户。

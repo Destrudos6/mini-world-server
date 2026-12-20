@@ -171,7 +171,6 @@ final class AdminMode implements Listener {
         p.updateCommands();
         if (p.getGameMode() == GameMode.CREATIVE || p.getGameMode() == GameMode.SPECTATOR) p.setGameMode(GameMode.SURVIVAL);
         essentialsOff(p);
-        if (plugin.webGui != null) plugin.webGui.forgetFlight(p);
         if (before != null) {
             for (PotionEffect e : p.getActivePotionEffects()) {
                 Integer amp = before.get(e.getType());
@@ -216,7 +215,6 @@ final class AdminMode implements Listener {
     }
 
     private void closeMenus(Player p) {
-        if (plugin.webGui != null && plugin.webGui.isOpen(p)) plugin.webGui.close(p);
         if (p.getOpenInventory().getTopInventory().getHolder() instanceof MenuGui.Gui) p.closeInventory();
     }
 

@@ -151,7 +151,7 @@ export class TestServer {
     this.writeJiangHuConfig(tmp, "http://127.0.0.1:9"); // 建底包时网页不可达：不会去连正式网页
     await this.deploy(tmp);
     await this.testPlugins(tmp);
-    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"], [this.ctx.uitestJar, "uitest.jar"]])
+    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"]])
       if (src) fs.copyFileSync(src, path.join(tmp, "plugins", name));
     this.dir = tmp;
     await this.start({ heap: this.ctx.heap, firstBoot: true });
@@ -176,7 +176,7 @@ export class TestServer {
     this.writeJiangHuConfig(this.dir, apiUrl);
     this.applyOverrides(this.dir);
     await this.testPlugins(this.dir);
-    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"], [this.ctx.uitestJar, "uitest.jar"]])
+    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"]])
       if (src) fs.copyFileSync(src, path.join(this.dir, "plugins", name));
   }
 

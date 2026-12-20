@@ -1,4 +1,4 @@
-# 能进服的游戏 ID，一行一个（admins.txt 里的人会自动加进来）
-# 改完提交，下次重启生效；也可以在面板控制台输入 whitelist add 名字，几秒内生效（插件会自动改成离线 UUID）
+# 能进服的游戏 ID（必须是正版账号），一行一个（admins.txt 里的人会自动加进来）
+# 改完提交，下次重启生效（插件按正版 UUID 写入 whitelist.json）；也可以在面板控制台输入 whitelist add 名字
 Hachimew
 aleusive

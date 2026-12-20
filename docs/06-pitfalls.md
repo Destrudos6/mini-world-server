@@ -26,14 +26,14 @@
 11. **沙箱是 aarch64**：JDK 要下 aarch64 版（Temurin），x64 的跑不起来。
 12. **Gradle 首次构建要下载依赖**，可能超过 2 分钟的命令时限——分步跑或放后台。
 
-## 离线模式 / 白名单 / OP
+## 正版验证 / 离线模式 / 白名单 / OP
 
 13. **离线模式 UUID 和正版 UUID 不同**
-    `online-mode=false` 后 UUID = `md5("OfflinePlayer:名字")`（第 3 版 UUID，**名字区分大小写**）。控制台 `whitelist add`、`op` 会去查正版 UUID，写进去的是正版 UUID → 人进不来、OP 不生效。处理：`deploy.sh` 按名字算离线 UUID 合并白名单；`WhitelistFix` 在命令后和每分钟把 whitelist.json 改成离线 UUID 并 reload，把内存里的 OP 记录换成离线 UUID（不改 ops.json 文件，改文件要重启）。
-14. **LuckPerms 里有旧（正版）UUID 的记录**
-    切离线模式后，LuckPerms 会提示某玩家从旧 UUID 切到新 UUID（日志里看到过 aleusive），是数据迁移提醒，可忽略。等级分组由插件进服时按网页等级补回（`JiangHu.heal`）。
-15. **切离线模式后背包、家、领地、Essentials 余额「丢了」**
-    这些按旧 UUID 存，新 UUID 是新的玩家数据。网页数据（等级、金币）按名字自动迁移（`worker.js ensurePlayer`）。
+    正式服现在是正版验证（`online-mode=true`），玩家 UUID 是 Mojang 正版 UUID；测试服仍强制 `online-mode=false`（离线机器人）。离线模式 UUID = `md5("OfflinePlayer:名字")`（第 3 版 UUID，**名字区分大小写**），和正版 UUID 不同。离线模式下控制台 `whitelist add`、`op` 会去查正版 UUID，写进去的是正版 UUID → 人进不来、OP 不生效；处理：`deploy.sh` 离线分支按名字算离线 UUID 合并白名单，`WhitelistFix` 在命令后和每分钟把 whitelist.json 改成离线 UUID 并 reload，把内存里的 OP 记录换成离线 UUID（不改 ops.json 文件，改文件要重启）。正版模式下 `deploy.sh` 跳过离线合并，`WhitelistFix` 反过来按 Mojang 正版 UUID 同步白名单（见 #66）。
+14. **LuckPerms 里有旧 UUID 的记录**
+    切离线模式后，LuckPerms 会提示某玩家从旧 UUID 切到新 UUID（日志里看到过 aleusive），是数据迁移提醒，可忽略。等级分组由插件进服时按网页等级补回（`JiangHu.heal`）。正版模式下同理：如果 LuckPerms 用户文件还是以前离线 UUID 的，正版 UUID 会提示换 UUID，等级分组同样由 `heal()` 按网页等级补回。
+15. **切换离线/正版后背包、家、领地、Essentials 余额「丢了」**
+    这些按 UUID 存，离线 UUID 和正版 UUID 是两份数据。网页数据（专注时长、等级、金币）按名字自动迁移（`worker.js ensurePlayer`）；插件 `heal()` 会补回 LuckPerms 等级分组和升级送的领地格（`claim_synced`），但背包/末影箱/家/领地/Essentials 余额/精灵/SimpleBackpack/AuraSkills 等**没有自动迁移**。从离线切正版前先在面板备份；需要保留旧数据时再单独人工迁移（本仓库目前不做自动迁移，避免覆盖或删错数据）。
 16. **OP 默认拥有所有权限，导致误以为等级特权生效了**
     用户（当时是 OP）发现自己能一斧砍树，其实 Timber 要 Lv12 的 `timber.capitate`。所以**测试等级特权时不要用 OP 账号**；这也是改成「管理模式」的起因之一。
 17. **deop 之后又被加回 OP**（12-19 下午出现）
@@ -101,6 +101,15 @@
 64. **测试服配置覆盖要在底包重建后才有新键**：`tests/server-overrides.txt` 在开服前按整行匹配配置，底包里的 `config.yml` 是上次建底包时的插件生成的，没有新加的 `world-events.*` 键就会对不上。这次把 `tests/harness/server.mjs` 的 `BASE_VERSION` 从 3 升到 4，强制重建底包。以后新增配置键需要覆盖时也要升这个版本号。
 65. **Paper 26.3 的 `setKeepSpawnInMemory` 已无实现**：`World` 接口里的 `get/setKeepSpawnInMemory` 变成默认空实现（编译还会报 removal warning），不能靠它关出生点常驻；新世界性能靠 `WorldTune` 的视距/模拟距离/刷怪上限/刷新间隔和可选的 `extra-border-radius` 控制，别再调用这个废弃方法。
 
+## 正版验证（2026-12-20）
+
+66. **正版模式下白名单要按 Mojang 正版 UUID，不能写离线 UUID**
+    线上 `properties.txt` 是 `online-mode=true`。`deploy.sh` 步骤 3b 看 `server.properties` 实际生效的 `online-mode`：正版模式跳过离线 UUID 合并；离线模式照旧。`WhitelistFix` 正版模式在异步任务里用 Paper 的 `Bukkit.createProfile(名字).complete(false)` 查 Mojang UUID，主线程写 `whitelist.json` 再 `Bukkit.reloadWhitelist()`；开服时把 `whitelist.txt` + `admins.txt` 里缺的人补上、把旧离线 UUID/坏 UUID 条目改掉，控制台 `whitelist add` 加的正版条目原样保留。查不到（名字错、国内连不上 Mojang）**不写离线 UUID**，日志警告一次并每分钟重试。旧离线 UUID 条目先保留（正版进服不匹配），查到后再改。控制台 `whitelist remove` 掉的人不会被自动加回（`whitelist.txt` 没删的话重启后会再加回来）。
+67. **测试服必须离线，但不要靠「部署后覆盖 server.properties」**
+    机器人是离线账号（mineflayer + 离线正式客户端），`online-mode=true` 进不来。`tests/harness/server.mjs` 的 `makeSrc()` 只把测试部署副本 `.deploy/src/properties.txt` 的 `online-mode` 改成 `false`，仓库 `properties.txt` 保持 `true`；这样 `deploy.sh` 仍走离线白名单合并（如果部署后再覆盖 `server.properties`，步骤 3b 已经按正版跳过合并，现有 01 剧本会挂）。`baseKey` 包含 `properties.txt`，改了它自动重建底包。
+68. **`WhitelistFix` 正版查询失败的名字会一直重试**
+    名字写错或网络失败时，名字留在待查集合里每分钟重试一次，日志只警告一次；修正 `whitelist.txt` 并重启后正常。`Bukkit.createProfile(name)` 在主线程建、`.complete(false)` 在异步任务里查，不要在同步代码里调 `complete`（会卡主线程）。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。
@@ -117,8 +126,10 @@
 - [x] 合成资源包在真客户端：MCGUI 认合成包（主菜单和 16 个页面都正常）；62 件道具在背包里都是各自的图标，没有紫黑缺贴图（2026-12-19 full 截图）。
 - [ ] 合成资源包：下载提示（测试里预设成自动接受，没看到真人会看到的确认框）、道具拿在手上的大小/朝向、弓拉弓动画、三叉戟手持。
 - [ ] Cloudflare 质询是否拦部分玩家下载资源包。
-- [ ] SkinsRestorer 皮肤是否显示。
-- [ ] 白名单：控制台 `whitelist add` 后几秒内能进。
+- [ ] SkinsRestorer 皮肤是否显示（正版模式下直接显示正版皮肤；离线模式按名字拉皮肤）。
+- [x] 白名单（离线模式测试服）：名单内能进、名单外被挡、`whitelist.json` 是离线 UUID（01 剧本）；`deploy.sh` 正版/离线分支（01 剧本轻量验证）。
+- [ ] 白名单：控制台 `whitelist add` 后几秒内能进（离线模式）；正版模式下控制台 `whitelist add` 直接按正版 UUID 记录。
+- [ ] 正版验证（线上 `online-mode=true`）：正版账号真实进服、正版模式下控制台 `whitelist add` 后直接能进（本地机器人是离线账号，测不了）。`WhitelistFix` 正版同步在临时正版模式测试服连 Mojang 手工验证过（2026-12-20：`whitelist.txt`/`admins.txt` 和旧离线 UUID 条目改成正版 UUID、控制台加的正版条目保留、查不到的名字警告一次且不写入、不写离线 UUID），失败后每分钟自动重试没有等满一分钟验证。
 
 玩法
 - [ ] 52 件月相道具逐件实际效果（尤其：浮空护腿与飞行券同时存在、搬运手套、抓宠球、不碎徽章、不死护符与 AxGraves 墓碑冲突、变身药水、回旋斧下线时归还）。

@@ -46,9 +46,9 @@
 |---|---|---|
 | 0 | 读 `server.conf`（`MC_VERSION`、`RESERVE`、`AUTO_UPDATE`） | `server.conf` |
 | 1 | `cp -R server/. 服务器根目录/`（**覆盖**）；`server-init/` 里的文件只在服务器上不存在时才复制 | `server/`、`server-init/` |
-| 2 | 把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加）。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**） | `properties.txt` |
+| 2 | 把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加）。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
 | 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换） | `patches.txt` |
-| 3b | 白名单：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`；控制台加的人保留 | `whitelist.txt`、`admins.txt` |
+| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留 | `whitelist.txt`、`admins.txt` |
 | 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
 | 4b | lock 里删掉的插件：删除之前由脚本装的 jar | |
 | 4c | 清理已停用的 BlueMap（jar、`plugins/BlueMap/`、`bluemap/` 缓存） | |
@@ -147,5 +147,5 @@
 | `plugins/MiniWorld/spirits.yml` | 精灵结契/召唤记录（每种精灵的抓宠球实体数据、名字、当前召唤） | 删了就清空所有精灵 |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |
-| `whitelist.json`、`ops.json` | 原版白名单/OP | 离线 UUID，见 docs/06 |
+| `whitelist.json`、`ops.json` | 原版白名单/OP | 线上正版模式是 Mojang 正版 UUID（旧离线 UUID 条目由 `WhitelistFix` 按名字改掉）；测试服离线模式是离线 UUID，见 docs/06 |
 | `world/`、`world_nether/`、`world_the_end/` | 世界存档；暮色世界在 `world/dimensions/minecraft/world_twilight` | 见 docs/04「删世界」 |

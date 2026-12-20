@@ -1,8 +1,8 @@
 # 每次启动强制写进 server.properties 的项，一行一个 key=value
 # 别写 server-port、server-ip，这些由面板管理
 motd=\u00a7b迷你世界 \u00a77| \u00a7f和朋友一起的生存服
-# 不验证正版（朋友没买正版也能进），靠白名单挡外人：名单在 whitelist.txt
-online-mode=false
+# 正版验证：进服需要正版账号（防止冒名）；白名单仍然启用，挡名单外的人（名单在 whitelist.txt）
+online-mode=true
 white-list=true
 enforce-whitelist=true
 # 难度：困难（饥饿会饿死、僵尸会破门、怪物更痛）

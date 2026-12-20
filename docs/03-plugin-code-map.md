@@ -30,7 +30,7 @@
 | `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
 | `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |
 | `AdminMode` | 管理模式（见 docs/02 第 11 节） | `active(p)`、`listed(name)`、`enable`、`disable`、`toggle`、`cleanup`、`tick`（每秒跟随 OP 状态）、`revokeAll`（开服） |
-| `WhitelistFix` | 离线模式下修正白名单/OP 的 UUID；读 admins.txt | `admins()`、`offline(name)`、`fixOps`（每分钟）、`check`（改 whitelist.json 并 reload）、`deopAll`、`onConsole`/`onPlayerCmd` |
+| `WhitelistFix` | 白名单/OP 的 UUID 修正：离线模式改离线 UUID；正版模式按 Mojang 正版 UUID 异步同步白名单；读 `whitelist.txt`/`admins.txt` | `whitelisted()`/`admins()`、`offline(name)`、`fixOps`（离线每分钟）、`check`（离线改 whitelist.json 并 reload）、`checkOnline`/`applyOnline`/`mergeOnline`（正版异步查询、主线程写 whitelist.json 并 reload，失败每分钟重试）、`deopAll`、`onConsole`/`onPlayerCmd` |
 
 ### 启动顺序（`JiangHu.onEnable`）
 

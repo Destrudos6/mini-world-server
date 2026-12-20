@@ -245,11 +245,15 @@ custom:jianghu            本仓库 custom/<模块名>/
 
 ### 加白名单玩家
 
-1. `whitelist.txt` 末尾加一行游戏 ID（大小写要和玩家实际用的一致，离线 UUID 区分大小写）。
-2. 提交推送（不触发 Actions，也不需要），让用户重启。
-3. 急用：用户在面板控制台 `whitelist add 名字`，几秒内生效（`WhitelistFix` 自动改成离线 UUID）。之后仍建议把名字写进 `whitelist.txt`，否则以后重建服务器会丢。
+线上是正版验证（`online-mode=true`），**只能加正版账号的游戏 ID**。
 
-删人：从 `whitelist.txt` 删掉**不会**从服务器的 `whitelist.json` 里删（deploy 只合并不删除），还要让用户在控制台 `whitelist remove 名字`。
+1. `whitelist.txt` 末尾加一行游戏 ID（和正版账号的名字一致，大小写不敏感），提交推送，让用户重启。开服后 `WhitelistFix` 会异步查 Mojang 正版 UUID 写入 `whitelist.json` 并重载白名单；查不到（名字写错或连不上 Mojang）时日志有警告，每分钟自动重试。
+2. 急用：用户在面板控制台 `whitelist add 名字`，正版模式下原版命令直接按正版 UUID 记录、马上生效。之后仍建议把名字写进 `whitelist.txt`，否则以后重建服务器会丢。
+3. 离线模式（本地测试服）：`deploy.sh` 按名字算离线 UUID 合并进 `whitelist.json`；控制台 `whitelist add` 后插件几秒内改成离线 UUID。
+
+删人：从 `whitelist.txt` 删掉**不会**从服务器的 `whitelist.json` 里删（deploy 只合并不删除；正版模式插件只补名单里缺的人），还要让用户在控制台 `whitelist remove 名字`。正版模式下控制台 remove 后不会立刻被加回，但 `whitelist.txt` 没删的话下次重启会再加回来。
+
+> 从离线模式切到正版验证后，旧离线 UUID 的玩家数据（背包、家、领地、余额等）和新正版 UUID 对不上，见 docs/02 §12 和 docs/06 #15。
 
 ### 加管理员
 
@@ -337,6 +341,7 @@ SERVER_MEMORY=4096 JAVA=$JAVA_HOME/bin/java sh /path/to/mws/deploy.sh /path/to/m
 - 它最后会 `exec java ... paper.jar`。要用自己刚编的插件：先跑一遍让它装好，停服，把 `build/libs/jianghu.jar` 覆盖到 `plugins/jianghu.jar` 再直接 `java -jar paper.jar --nogui`（不要再跑 deploy.sh，否则 sha 不同会被换回 lock 里的版本）；或者在 `server.conf` 设 `AUTO_UPDATE=0`。
 - 测试服**不要连生产网页**：先把 `plugins/MiniWorld/config.yml` 的 `api` 改成测试 Worker 地址（第 8 节），否则会用一个新密钥去注册生产网页（会被拒，也可能污染数据）。
 - 测试时可以把 `server.properties` 的 `white-list` 改成 false，或把机器人名字加进白名单。
+- **测试服必须离线模式**（机器人是离线账号）：自动测试的 `tests/harness/server.mjs` 会把测试部署副本的 `properties.txt` 改成 `online-mode=false`，仓库里的 `properties.txt` 保持正式服的 `online-mode=true`；手动搭测试服时记得把 `server.properties` 的 `online-mode` 设为 `false`，否则离线机器人进不来。
 - 机器人：之前用 Node 的 mineflayer 一类离线机器人进服测试（协议跟不上 26.3 时，测试服额外装 ViaVersion + ViaBackwards 让旧协议机器人能进；**只装在测试服，别写进 plugins.txt**；具体版本未核实）。机器人能测：进服、命令、权限、事件、掉落、首领生成、OP/模式切换；测不了：原生 Dialog 画面和物理点击（画面由 full 12 号剧本真客户端截图测）、资源包显示、模型朝向、手感。
 - 测完把要汇报的「已测 / 未测」分清楚。
 

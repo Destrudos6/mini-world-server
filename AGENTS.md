@@ -18,7 +18,7 @@
 | 路径 | 作用 | 谁改 |
 |---|---|---|
 | `start.sh` | 粘贴到面板的启动脚本，只负责拉仓库（POSIX sh） | 很少改；改了要让用户重新粘贴 |
-| `deploy.sh` | 真正干活：铺 `server/`、`server-init/`、改 `server.properties`、打补丁、合并白名单、按 lock 装插件、开服 | 人 |
+| `deploy.sh` | 真正干活：铺 `server/`、`server-init/`、改 `server.properties`、打补丁、合并白名单（离线模式；正版模式交给插件按正版 UUID 同步）、按 lock 装插件、开服 | 人 |
 | `server.conf` | `MC_VERSION`、`RESERVE`（给面板留的内存 MB）、`AUTO_UPDATE` | 人 |
 | `plugins.txt` | 插件清单（Modrinth slug / `jenkins:` / `hangar:` / `custom:`） | 人 |
 | `plugins.lock` | 每个插件的下载地址 + sha256 | **Actions 自动生成，别手改** |
@@ -28,7 +28,7 @@
 | `ranks.json`、`server/plugins/LuckPerms/yaml-storage/**` | 由 `ranks.txt` 生成 | **Actions 自动生成** |
 | `shop.txt` | 金币商店价格表（标记行以下由 `scripts/gen_shop.py` 生成） | 人 + 脚本 |
 | `admins.txt` | 管理员游戏 ID（平时不是 OP，开「管理模式」才是） | 人 |
-| `whitelist.txt` | 白名单游戏 ID（离线模式，按名字算 UUID） | 人 |
+| `whitelist.txt` | 白名单游戏 ID（正版模式按 Mojang 正版 UUID；测试服离线模式按名字算离线 UUID） | 人 |
 | `server/` | 每次开服**覆盖**到服务器根目录（BetterModel 配置、首领模型、LuckPerms 分组、菜单数据包） | 人 / 脚本 |
 | `server-init/` | 服务器上**没有**这个文件时才放一次 | 人 |
 | `custom/jianghu/` | 自写插件（Gradle 项目，Java 25） | 人 |
@@ -80,6 +80,6 @@
 
 ## 6. 最常见的三件事（速查）
 
-- **加白名单**：在 `whitelist.txt` 末尾加一行游戏 ID → 提交推送 → 重启服务器。（或让用户在面板控制台 `whitelist add 名字`，插件会自动改成离线 UUID。）
+- **加白名单**：在 `whitelist.txt` 末尾加一行游戏 ID（必须正版账号）→ 提交推送 → 重启服务器。（或让用户在面板控制台 `whitelist add 名字`；线上正版模式原版命令直接按正版 UUID 记录，离线测试服由插件改成离线 UUID。）
 - **加/删插件**：改 `plugins.txt` → 推送 → 等 Actions「更新插件版本」跑完（它会改 `plugins.lock`）→ 重启。新插件生成配置后若要打补丁，还要再重启一次。
 - **改插件代码**：改 `custom/jianghu/**` → 本地 `gradle build -x test` 通过 → 加/改剧本，`sh scripts/test/run.sh` 全过 → 推送 → Actions 编译并更新 lock → 重启。

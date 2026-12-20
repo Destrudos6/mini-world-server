@@ -1,4 +1,5 @@
 // 剧本共用的小步骤（文件名不以数字开头，不会被当成剧本）
+import fs from "node:fs";
 import { sleep } from "../harness/util.mjs";
 
 /** 等插件把这个玩家同步到网页 */
@@ -53,13 +54,31 @@ export function isOp(t, name) {
 /**
  * 在 (x, y, z) 周围搭一块测试场地：先 forceload（没人去过的区块 fill 不了），
  * y-1 层铺 floor，y 到 y+height 清空。返回后再把机器人传过去，免得掉下去摔死。
+ * forceload 刚加上时区块可能还没加载完，fill 会落空（人传过来直接从高空摔死），
+ * 所以填完验证一次，没成功就再等再填，最多三次。
  */
 export async function arena(t, x, y, z, r = 8, floor = "stone", height = 8) {
-  await t.server.cmd(`minecraft:forceload add ${x - r} ${z - r} ${x + r} ${z + r}`, /chunk|区块/i, 15000).catch(() => {});
-  await sleep(1500);
-  await t.server.cmd(`minecraft:fill ${x - r} ${y - 2} ${z - r} ${x + r} ${y - 2} ${z + r} stone`);
-  await t.server.cmd(`minecraft:fill ${x - r} ${y - 1} ${z - r} ${x + r} ${y - 1} ${z + r} ${floor}`);
-  await t.server.cmd(`minecraft:fill ${x - r} ${y} ${z - r} ${x + r} ${y + height} ${z + r} air`);
+  await t.server.cmd(`minecraft:forceload add ${x - r} ${z - r} ${x + r} ${z + r}`, /chunk|区块|force/i, 15000).catch(() => {});
+  // forceload 加上后区块是异步加载的，没加载完 fill 会落空（人传过来从高空摔死）。
+  // 轮询 fill 中心方块，fill 成功（返回匹配数或 "No blocks were filled"）就说明加载好了
+  for (let i = 0; i < 30; i++) {
+    const line = await t.server.cmd(`minecraft:fill ${x} ${y - 2} ${z} ${x} ${y - 2} ${z} stone`, /fill|blocks|No blocks/i, 5000).catch(() => "");
+    if (/fill|blocks/i.test(line)) break;
+    await sleep(500);
+  }
+  const fill = () => Promise.all([
+    t.server.cmd(`minecraft:fill ${x - r} ${y - 2} ${z - r} ${x + r} ${y - 2} ${z + r} stone`),
+    t.server.cmd(`minecraft:fill ${x - r} ${y - 1} ${z - r} ${x + r} ${y - 1} ${z + r} ${floor}`),
+    t.server.cmd(`minecraft:fill ${x - r} ${y} ${z - r} ${x + r} ${y + height} ${z + r} air`),
+  ]);
+  for (let i = 0; i < 3; i++) {
+    await fill();
+    // 用 fill 检测：把中心方块替换成 floor 再查匹配数（fill ... replace 会返回替换了几个）
+    const line = await t.server.cmd(`minecraft:fill ${x} ${y - 1} ${z} ${x} ${y - 1} ${z} ${floor}`, /fill|blocks|No blocks/i, 8000).catch(() => "");
+    if (/fill|blocks/i.test(line)) return;
+    await sleep(1500);
+  }
+  throw new Error(`搭测试场地失败：(${x},${y - 1},${z}) 不是 ${floor}（区块一直没加载？forceload 没生效？）`);
 }
 
 /** 把玩家传到某处并等落地（控制台 tp） */
@@ -84,6 +103,33 @@ export async function entityNumber(t, selector, pathExpr) {
   const line = await t.server.cmd(`data get entity ${selector} ${pathExpr}`, /has the following entity data|No entity was found|Found no elements/, 8000);
   const m = line.match(/entity data: (-?[\d.]+)/);
   return m ? Number(m[1]) : NaN;
+}
+
+/**
+ * 每个剧本开始前把「全局」的世界状态恢复成刚开服的样子，免得上一个剧本留下的东西影响下一个：
+ * 时间天气、gamerule、两个维度里的怪和掉落物、forceload 的测试平台、暮色的全服解锁记录和传送门连接。
+ * 玩家自己的状态（背包、模式、位置）由各剧本开头的 resetPlayer 负责。
+ */
+export async function resetWorld(t) {
+  const S = t.server;
+  if (!S || !S.running) return;
+  // 时间天气（月相、管理类剧本会改；08 号自己恢复过一部分，这里统一兜底）
+  await S.cmd("minecraft:gamerule advance_time false").catch(() => {});
+  await S.cmd("minecraft:gamerule advance_weather false").catch(() => {});
+  await S.cmd("minecraft:gamerule mob_griefing true").catch(() => {});
+  await S.cmd("minecraft:gamerule send_command_feedback true").catch(() => {});
+  await S.cmd("minecraft:time set 1000").catch(() => {});
+  await S.cmd("minecraft:weather clear").catch(() => {});
+  // 主世界和暮色世界分开清：维度之间实体和 gamerule 都不共享
+  for (const w of ["minecraft:overworld", "minecraft:world_twilight"]) {
+    await S.cmd(`execute in ${w} run minecraft:gamerule spawn_mobs true`).catch(() => {});
+    await S.cmd(`execute in ${w} run minecraft:kill @e[type=!player]`).catch(() => {});
+  }
+  await S.cmd("minecraft:forceload remove all").catch(() => {});
+  // 暮色的全服解锁记录和建好的门（04 号会建；下一个剧本从「没解锁、没门」开始）
+  for (const f of ["plugins/JiangHu/twilight-state.yml", "plugins/JiangHu/twilight-portals.yml"]) {
+    try { fs.rmSync(S.file(f), { force: true }); } catch {}
+  }
 }
 
 /** 清背包、回生存、回出生点，避免上一个剧本的状态带过来 */

@@ -1,0 +1,13 @@
+name: UITest
+version: 1.0.0
+main: site.zefx.test.UITest
+api-version: '26.3'
+depend: [JiangHu]
+commands:
+  uitest:
+    description: 模拟 MCGUI 页面按钮点击（只给自动测试服用，不进正式服）
+    usage: /uitest click <玩家> <动作>
+    permission: uitest.use
+permissions:
+  uitest.use:
+    default: op

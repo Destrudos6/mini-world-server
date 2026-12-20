@@ -5,7 +5,7 @@
 ## 1. 一条命令
 
 ```sh
-sh scripts/test/run.sh            # quick：编译插件 + 11 个剧本（机器人进服、网页），约 10 分钟
+sh scripts/test/run.sh            # quick：编译插件 + 13 个剧本（机器人进服、网页、MCGUI 点击），约 10~15 分钟
 sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截图（首领模型、道具图标、菜单），约 20~30 分钟
 sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
 sh scripts/test/run.sh list       # 列出全部剧本
@@ -15,6 +15,7 @@ sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查�
 - 退出码：`0` 全部通过，`1` 有剧本失败，`2` 测试环境本身没搭起来。
 - 报告：`test-report/report.md`（中文结论、失败原因、失败前的服务器日志、截图审阅清单）、`test-report/index.html`（截图一览）、`test-report/results.json`、`test-report/logs/`（`server.log` 测试服、`worker.log` 本地网页、`client.log` 真客户端、`scenarios/<剧本>.log` 每个剧本的详细过程）。
 - 需要：Linux（x86_64 或 aarch64）、Node.js 20+、Python 3、`curl`、`unzip`。JDK 25、Gradle 9.2.1、Playwright 浏览器第一次运行时自动下到缓存。full 还要 `Xvfb`、`xdotool`、ImageMagick（`import`）、Mesa（llvmpipe 软件渲染，含 EGL）。
+- Linux 本地跑 quick 还要装 Playwright chromium-headless-shell 的系统库（Actions 的 `npx playwright install --with-deps` 会自动装，本地手动跑要自己装）：`sudo apt-get install -y libnss3 libnspr4 libasound2t64`，否则 11-web 会报 `browserType.launch` 起不来。
 - 环境变量（都可不设）：
   | 变量 | 默认 | 作用 |
   |---|---|---|
@@ -42,6 +43,8 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 - **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
 - **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
+- **点击模拟**：MCGUI 页面是渲染在地图上的，真客户端靠像素坐标去点很脆，所以另做了一个只给测试服的小插件 `tests/uitest/`：它把控制台命令 `/uitest click <玩家> <动作>` 转成 JiangHu 的 `WebGui.handle(player, action)` 调用——和玩家在浏览器里点一下走的是同一份服务端逻辑。机器人不用装资源包也能验证按钮效果（见 13 号剧本）。**只在测试服装，不进 plugins.txt、不上正式服。**
+- **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责。
 - **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。机器人不装资源包，所以看到的是箱子菜单（`MenuGui`），不是 MCGUI。
 - **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录 → 专注（测试版网页可选 0.1 分钟）→ 升级 → 商店下单（游戏里到货）→ 管理员管理页 → 手机尺寸，每步截图。
 - **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
@@ -69,6 +72,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 10-resource-pack | 资源包合成 → 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
 | 11-web | 网页（见上） |
 | 12-client-screens | 真客户端截图（只在 full） |
+| 13-mcgui-click | MCGUI 按钮点击：商店购买链（选中→份数→扣金币到货）、敏感操作二次确认（设家/删家，第一次点不执行）、管理改数据、月相道具发放、召唤首领（用 `/uitest click`，quick 也跑） |
 
 ## 4. 写新剧本
 
@@ -103,7 +107,8 @@ export default {
 
 - **控制台命令用 26.x 写法**，带 `minecraft:` 前缀，免得被 Essentials 同名命令截走：gamerule 用蛇形新名（`advance_time`、`advance_weather`、`spawn_mobs`、`mob_griefing`、`send_command_feedback`），不是旧的 `doDaylightCycle` 等；效果时长用 `infinite`；在别的维度执行用 `execute in minecraft:world_twilight run …`。`t.server.cmd()` 会检查「未知命令/参数错误」并直接报错。
 - 等消息时先 `const m = p.mark()` 再操作，`waitMsg(re, 超时, m)` 只看之后的消息，避免匹配到旧消息。
-- 剧本之间共用一个测试服，**结束前把自己改过的东西改回去**（模式、gamerule、管理模式）。
+- **模拟 MCGUI 点击**：`await t.server.cmd(\`uitest click <玩家> <动作>\`)`，动作就是页面里的 `data-do`（`cmd:` 类动作里的空格写成 `+`），点完 `await t.sleep(800)` 再断言（有些动作会延迟几 tick 执行或走网页请求）。测试服怎么用 uitest 见 docs/10 第 2 节和 docs/06 第 52 条。
+- 剧本之间共用一个测试服：**全局世界状态不用管**（每个剧本开始前有 `resetWorld()`：时间天气、gamerule、怪和掉落物、forceload、暮色解锁记录）；**玩家自己的状态**（背包、模式、位置）要开头 `resetPlayer`；**内存里的状态**（管理模式、正在进行的月相）仍要自己在结尾关掉。
 - 要真客户端看画面的，加到剧本 12 或新写一个 `modes: ["full"]` 的剧本，用 `t.startClient(名字)`、`t.client.chat()`、`t.client.key()`、`t.client.shot(file, 规则)`，截图路径用 `t.screen(名字, 应该看到什么)` 取（会登记进报告和 index.html）。
 - 日志里新出现的报错默认算失败。确认无害才加进 `tests/log-ignore.txt`，**必须写原因**。
 - 只对测试服生效的配置改动写进 `tests/server-overrides.txt`（格式同 `patches.txt`），每条写清原因。
@@ -131,13 +136,14 @@ export default {
 - **push 到 main / PR**：跑 quick（只改 docs 或 .md 的推送不跑）。
 - **每天北京时间 05:30**（「更新插件版本」04:00 之后）+ **手动**（Actions 页面 → 自动测试 → Run workflow，可选 full/quick、只跑某些剧本）：跑 full。
 - 机器：`ubuntu-latest`（x86_64，4 核 16 GB）。full 额外 `apt-get install xvfb xdotool imagemagick mesa…`。
-- 缓存：底包、测试插件、客户端文件按 `plugins.lock` 等文件的哈希缓存；Gradle 和 npm 由各自的 setup 动作缓存。
+- 缓存：底包、测试插件、客户端文件按 `plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt`、`tests/harness/server.mjs`（含底包格式版本号 `BASE_VERSION`）缓存；Gradle 和 npm 由各自的 setup 动作缓存。
+- 失败重试：第一次非 0 退出时等 60 秒原样重跑一次（下载抖动、外网超时常见），再失败才算失败；job 超时 90 分钟。
 - 只读权限（`contents: read`），不部署任何东西，不需要任何密钥。
 
 ## 8. 已知局限
 
 - 机器人用 26.1 协议经 ViaVersion 转换，个别 26.2/26.3 新内容（新方块、新物品组件）机器人看到的可能是转换后的样子；物品自定义名字/说明能读到。
-- 机器人没有资源包，MCGUI 界面只能靠真客户端截图看，**点击 MCGUI 按钮没有自动化**（只用 `mcgui open` 直接打开各页截图）。
+- 机器人没有资源包，MCGUI 界面只能靠真客户端截图看；**MCGUI 按钮的服务端逻辑由 13 号剧本用 `/uitest click` 模拟覆盖（quick 可跑），但真客户端里的物理点击（手指点屏幕）仍然没有自动化**——地图画界面的点击坐标校准很脆，没做。
 - 真客户端是软件渲染：慢（每张图要等几秒）、画质设置低（视距 4），光影/高画质下的问题测不出来；也没有测 Windows/macOS 客户端的字体和排版差异（以前出过「Windows 上长名字挤出界面」）。
 - 首领在截图时是定住的（NoAI），攻击动画、技能特效没测；模型是否「像」只能看图判断。
 - 多人真实交互（两个真人同时开菜单、网络卡顿）、国内网络下下载资源包的速度、面板环境（root、dash、国内镜像）测不了。

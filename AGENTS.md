@@ -35,7 +35,7 @@
 | `custom/jianghu/src/main/resources/pack/` | 道具外观资源（由 `scripts/gen_item_looks.py` 生成） | 脚本 |
 | `web/worker.js`、`web/app.html` | 网页后端（Worker + Durable Object）和前端单页 | 人 |
 | `scripts/` | 生成/构建脚本（见 docs/03、docs/04） | 人 |
-| `scripts/test/run.sh`、`tests/` | 自动测试：一键入口、测试框架（`tests/harness/`）、剧本（`tests/scenarios/`）、只给测试服的插件/配置（见 docs/10） | 人 |
+| `scripts/test/run.sh`、`tests/` | 自动测试：一键入口、测试框架（`tests/harness/`）、剧本（`tests/scenarios/`）、MCGUI 点击模拟插件（`tests/uitest/`，只装测试服）、只给测试服的插件/配置（见 docs/10） | 人 |
 | `.github/workflows/test.yml` | 自动测试：push/PR 跑 quick；每天 05:30（北京时间）+ 手动跑 full（含真客户端截图） | 人 |
 | `.github/workflows/update.yml` | 每天 04:00（北京时间）+ 推送时：编译 custom 插件、更新 lock、生成分组、生成网页图标、（有密钥时）部署网页 | 人 |
 | `docs/` | 本套文档 | 人 |

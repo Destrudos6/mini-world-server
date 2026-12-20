@@ -151,7 +151,8 @@ export class TestServer {
     this.writeJiangHuConfig(tmp, "http://127.0.0.1:9"); // 建底包时网页不可达：不会去连正式网页
     await this.deploy(tmp);
     await this.testPlugins(tmp);
-    if (this.ctx.pluginJar) fs.copyFileSync(this.ctx.pluginJar, path.join(tmp, "plugins", "jianghu.jar"));
+    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"], [this.ctx.uitestJar, "uitest.jar"]])
+      if (src) fs.copyFileSync(src, path.join(tmp, "plugins", name));
     this.dir = tmp;
     await this.start({ heap: this.ctx.heap, firstBoot: true });
     // 等 BetterModel / MCGUI 等插件把运行库下完、资源包生成完
@@ -175,7 +176,8 @@ export class TestServer {
     await this.deploy(this.dir); // 和正式服第二次开服一样：铺 server/、properties.txt、patches.txt、白名单
     this.applyOverrides(this.dir);
     await this.testPlugins(this.dir);
-    if (this.ctx.pluginJar) fs.copyFileSync(this.ctx.pluginJar, path.join(this.dir, "plugins", "jianghu.jar"));
+    for (const [src, name] of [[this.ctx.pluginJar, "jianghu.jar"], [this.ctx.uitestJar, "uitest.jar"]])
+      if (src) fs.copyFileSync(src, path.join(this.dir, "plugins", name));
   }
 
   // ---------- 开服 / 关服 / 控制台 ----------

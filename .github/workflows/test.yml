@@ -36,7 +36,7 @@ jobs:
   test:
     name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full（含真客户端截图）' || 'quick' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       MODE: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.mode != 'quick')) && 'full' || 'quick' }}
       ONLY: ${{ github.event.inputs.only }}
@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ github.workspace }}/../mwt-cache
-          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt') }}
+          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt', 'tests/harness/server.mjs') }}
           restore-keys: |
             mwt-${{ env.MODE }}-
             mwt-
@@ -93,6 +93,13 @@ jobs:
           set +e
           sh scripts/test/run.sh "$MODE" $ONLY
           code=$?
+          if [ "$code" -ne 0 ]; then
+            # 第一次失败先等 60 秒原样重跑一次：插件/依赖下载抖动、外网超时是常见原因，重跑能省掉一轮手动
+            echo "第一次失败（退出码 $code），60 秒后重试一次"
+            sleep 60
+            sh scripts/test/run.sh "$MODE" $ONLY
+            code=$?
+          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit $code
 
@@ -130,4 +137,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/../mwt-cache
-          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt') }}
+          key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt', 'tests/harness/server.mjs') }}

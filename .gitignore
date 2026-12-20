@@ -8,3 +8,4 @@ test-report/
 tests/node_modules/
 test-report-serve/
 tests/*.tmp.mjs
+.probe/

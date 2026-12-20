@@ -10,6 +10,7 @@ import { Bot } from "./bot.mjs";
 import { GameClient } from "./client.mjs";
 import { loadIgnore, findProblems } from "./logcheck.mjs";
 import { writeReport, actionsSummary } from "./report.mjs";
+import { resetWorld } from "../scenarios/_lib.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
@@ -194,6 +195,17 @@ async function main() {
   }
   ctx.pluginJar = path.join(ctx.work, "jianghu.jar");
   fs.copyFileSync(jar, ctx.pluginJar);
+
+  // 1b. 编译只给测试服用的点击模拟插件（不进正式服，见 tests/uitest）
+  ctx.say("编译 tests/uitest");
+  const u = await run(process.env.GRADLE || "gradle", ["--no-daemon", "-q", "build", "-x", "test"], { cwd: path.join(ROOT, "tests", "uitest"), logFile: path.join(ctx.logDir, "gradle-uitest.log"), timeout: 15 * 60000 });
+  const ujar = path.join(ROOT, "tests", "uitest", "build", "libs", "uitest.jar");
+  if (u.code !== 0 || !fs.existsSync(ujar)) {
+    envFail("00-compile", "编译 tests/uitest", "gradle build 失败：\n" + u.out.slice(-4000));
+    return finish(1);
+  }
+  ctx.uitestJar = path.join(ctx.work, "uitest.jar");
+  fs.copyFileSync(ujar, ctx.uitestJar);
   results.push({ id: "00-compile", title: "编译插件", status: "pass", steps: [], notes: [], shots: [], ms: 0 });
 
   const needServer = mode === "serve" || scenarios.some((s) => s.needs.includes("server"));
@@ -269,6 +281,7 @@ async function runScenarios(scenarios, env, results, finish) {
   // 4. 剧本
   for (const sc of scenarios) {
     ctx.say(`▶ ${sc.id} ${sc.title}`);
+    await resetWorld(env); // 先把上一个剧本留下的全局状态清掉，再开始
     const t = makeT(sc, env);
     const mark = server ? server.mark() : 0;
     const t0 = Date.now();

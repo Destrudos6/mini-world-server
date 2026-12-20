@@ -4,4 +4,5 @@
 UnknownHostException: \(none\)  ##  沙箱/容器的主机名解析不了（Paper 下载依赖时查本机名），和我们的代码无关
 Could not pass event EntityDeathEvent to magnetic[\s\S]*Cannot measure distance between  ##  第三方插件 magnetic 的 bug：玩家被打死回到主世界后，另一个世界里的怪才死（击杀记在这个玩家头上）时，它算距离会抛异常。只影响那一次「掉落自动入包」，不影响游戏。2026-12-19 自动测试发现，见 docs/06
 
-\[PlaceholderAPI\] Failed to download anti malware hash check list[\s\S]*  ##  第三方 PlaceholderAPI 开服时联网检查更新，测试环境外网 503/522/超时导致，不影响游戏服和本插件。2026-12-20 自动测试发现
+\[PlaceholderAPI\] Failed to download anti malware hash check list[\s\S]*  ##  第三方 PlaceholderAPI 开服时联网检查更新，外网 503/522/524/超时导致，不影响游戏服和本插件。2026-12-20 自动测试发现
+\[PlaceholderAPI\] Failed to download expansion information[\s\S]*  ##  第三方 PlaceholderAPI 开服后异步拉取云端扩展列表（ecloud.placeholderapi.com），外网返回 524/超时；2026-12-20 正式服和 CI 日志都出现过，不影响已注册的占位符扩展和游戏

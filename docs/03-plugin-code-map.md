@@ -33,7 +33,7 @@
 
 ### 启动顺序（`JiangHu.onEnable`）
 
-`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、附加世界性能检查（5 秒）、读网页配置（30 分钟）。
+`saveDefaultConfig` + 补新配置项 → 生成/读取密钥 → `new Api` → 各模块构造（`ShopDialogs`、`ShopGui`、`MenuGui`、`Gameplay`、`LevelBonus`、`MoonItems`、`SpiritManager`、`MoonPowers`、`MoonWither`、`TwilightBoss`、`Twilight.start()`、`WorldTune.start()`）→ 新密钥就 `register` → 注册监听器 → `WhitelistFix.start`、`AdminMode.start` → 下一 tick：`WebGui.tryCreate`、`new LookPack`、`new TwilightModels` + `attachAll`（BetterModel 比本插件晚启用）、`hookTpa` → 定时任务：同步（`sync-seconds`）、进度条（1 秒）、飞行守卫（0.5 秒）、粒子（0.25 秒）、精灵（0.5 秒）、附加世界性能检查（5 秒）、读网页配置（30 分钟）。
 
 ### 模块之间的引用
 

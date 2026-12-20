@@ -22,7 +22,7 @@ plugins/auraskills.jar|https://cdn.modrinth.com/data/uDdZAVls/versions/SBBKhB53/
 plugins/chestsort.jar|https://cdn.modrinth.com/data/LDkz4P10/versions/zcgLnb9L/ChestSort-1.3.jar|3ec03860cd3e4605be11c718514a82c9eb0b86036211eefa7cc74e92ce506109|1.3|release
 plugins/farmprotect.jar|https://cdn.modrinth.com/data/8J9TtDyT/versions/olAChofR/FarmProtect-1.1.jar|9cdd1a341286bcdad8895c9896d1e4bb44d91e0a07c1563c744292793cc7bdfe|1.1|release
 plugins/lib-5555ff.jar|https://cdn.modrinth.com/data/Lr1LVAwO/versions/tncU28we/lib-5555ff-v1.4.2-paper.jar|f1bbcd1fbbdf1eb57ecd33f43bf8f0704100fefa4a3cc7aa40fa3b3e19ab5277|v1.4.2+plugin|release
-plugins/mob-heads.jar|https://cdn.modrinth.com/data/82uI0waE/versions/MysVJQn4/mob-heads-v5.6.0-paper.jar|c9e11cc78c57311e87ed5be281f764e0b3518b9885f4428d854fdd0642d15b19|v5.6.0+plugin|release
+plugins/mob-heads.jar|https://cdn.modrinth.com/data/82uI0waE/versions/eNSkmzYg/mob-heads-v5.6.1-paper.jar|e063dd8e18ccd6ac3f835580a303d476e9df921d42193f267766248793177935|v5.6.1+plugin|release
 plugins/call-your-horse.jar|https://cdn.modrinth.com/data/QuDyXDNw/versions/Sz76iHdL/call-your-horse-v2.2.4-paper.jar|4a78f2a46c2de7653b56c4709d2813f18f3de99b24cad781e7c2265da3c65329|v2.2.4+plugin|release
 plugins/no-enderman-grief.jar|https://cdn.modrinth.com/data/ss02V75k/versions/SNXJs8aB/no-enderman-grief-v3.1.2-paper.jar|ad12ccf6493a2f391f08bcfd750bd5e216bf91afb1709693d85a6f923995c544|v3.1.2+plugin|release
 plugins/armor-stand-arms.jar|https://cdn.modrinth.com/data/GWFnD2zx/versions/GxJP05Cp/armor-stand-arms-v2.7.3-paper.jar|4f1a3c77ee0855dbce15badbb15e2eb2cae93d2650686e5dd4acb2c0f1a2a964|v2.7.3+plugin|release
@@ -31,4 +31,4 @@ plugins/skippy-pearls.jar|https://cdn.modrinth.com/data/KM7gMSY1/versions/VnVKmH
 plugins/lmd.jar|https://cdn.modrinth.com/data/vE2FN5qn/versions/TQCJjueW/LetMeDespawn-1.26.10.3.jar|f3f1f8fe90aaa044299b046d38412a82ba80e66ead5b35cdae8980033c5309d1|1.26.10.3|release
 plugins/better-boat-movement.jar|https://cdn.modrinth.com/data/wTfH1dkt/versions/SG1DyMJk/better-boat-movement-3.2.0-26.1%2Bpaper.jar|9e03d9d893fcb34edbe2b09fc10c3931607dec867640263d776271f9aacc1907|3.2.0-26.1+paper|release
 plugins/bettermodel.jar|https://cdn.modrinth.com/data/4h8rX3rt/versions/50Z2mzEV/bettermodel-3.8.0-paper.jar|ea37fed0782ca94b4543ed0b59eadc285171b86b6d78119b17c8afa5ba2df670|3.8.0|release
-plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|0c6cbe80339ddc1474b2b642f74f996a9f8688897f5f77ded81da0851814883f|0c6cbe80|custom
+plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|1962ed1dd51859d46360090eca8b9006ae97837ef3327fa70b57f7bedae1a10c|1962ed1d|custom

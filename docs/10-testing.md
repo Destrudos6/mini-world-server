@@ -46,7 +46,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 - **测试辅助**：只给测试服的小插件 `tests/uitest/`（不进 `plugins.txt`、不上正式服）提供 `/uitest spawn <世界> <生物> <x> <y> <z>`（按 `NATURAL` 原因触发生物刷新，测试刷怪替换）、`/uitest exhaust <玩家> <数值>`（发一次 `EntityExhaustionEvent` 并打印处理后的疲劳值）、`/uitest weather [世界]`（打印天气和持续时间）、`/uitest plaguecheck [世界]`（数瘟疫刷出的僵尸村民和其中不怕太阳的数量）。
 - **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把世界事件结束（`jh event end`）并删掉 `world-events.yml`、时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责；世界事件的状态文件被删后，`WorldEvents` 在下一次 tick 会发现文件不存在并重置内存状态（下一场倒计时重新随机）；其余插件内存里的状态（管理模式、月相）仍要剧本自己收尾。
 - **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。测试机器人经 ViaVersion 进入，`DialogMenus` 自动回退到箱子菜单（`MenuGui`），所以剧本可直接断言窗口和槽位。
-- **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录 → 专注（测试版网页可选 0.1 分钟）→ 升级 → 商店下单（游戏里到货）→ 管理员管理页 → 手机尺寸，每步截图。
+- **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录（默认「专注」页，沉浸页隐藏底部切换）→ 专注（测试版网页可选 0.1 分钟）→ 升级 → 底部切到「游戏」页商店下单（游戏里到货），刷新还在游戏页 → 管理员管理页 → 手机尺寸（专注页和游戏页），每步截图。
 - **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
   - 自己实现的最小启动器：按 Mojang 版本清单下载官方客户端 jar、库、资源（跳过声音，约 110 MB）。aarch64 上把 LWJGL 原生库换成 Maven Central 的 arm64 版。
   - 离线账号 `Hachimew`（在 admins.txt 里），`--quickPlayMultiplayer` 直接进测试服。

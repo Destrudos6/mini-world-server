@@ -191,7 +191,7 @@
 - 顶部常量：`TZ`（北京时间）、`COIN_PER_MIN`、`BASE_DAILY_LIMIT`、`SESSION_DAYS`、`SCALE`（测试环境把专注时长放大 2000 倍）；底部：`PACK_CHUNK`、`PACK_MAX`、`MOB_DAILY_CAP`。
 - `class Hub extends DurableObject`：`constructor` 建表（新列用 `ALTER TABLE ... ADD COLUMN` 包 try，向后兼容，**加字段照这个写法，不要删表**）；`admin()`、`moveLevel()`、`ensurePlayer()`（同名迁移 UUID）、`profile()`、`focusStart/Cancel/Finish()`、`checkLevel()`、`buy()`、`useTicket()`、`setTitle()`、`board()`、`fetch()`（路由）。
 - 默认导出 `fetch`：`/` 返回 HTML，`/api/config`，`/map` 跳转，`/icons/*`，其余 `/api/*` 和 `/pack.*` 转给 Durable Object。
-- `web/app.html`：单页，页面 `shop`（商店）、`board`（排行）、`history`（记录）、`levels`（等级）、`guide`（攻略）、`admin`（管理员可见）；专注沉浸模式（大倒计时、Wake Lock、点两下放弃）、103 句励志语录。`__BUILD__` 会被替换成配置哈希，防缓存。
+- `web/app.html`：单页两个视图，底部固定按钮切换：`focus`（专注，默认：番茄钟、今日专注，底部等级进度/累计小时/连续天数）、`game`（游戏：标签 `shop` 商店、`board` 排行、`history` 记录、`levels` 等级、`guide` 攻略、`admin` 管理员可见；商店顶部显示飞行券「用一张」，底部显示今日下单次数和商店折扣）。`view` 由网址 hash 决定（`#game` 为游戏，其余为专注），`setView()` 改 hash，`hashchange` 监听切视图并关闭弹窗，刷新和浏览器前进后退都停在当前视图；登录默认回 `focus` 并清掉 hash，退出清 `page`/`shopQ`。专注沉浸模式（大倒计时、Wake Lock、点两下放弃）、103 句励志语录。`__BUILD__` 会被替换成配置哈希，防缓存。
 
 ## 7. 脚本（`scripts/`）
 

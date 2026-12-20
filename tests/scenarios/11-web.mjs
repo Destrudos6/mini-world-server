@@ -1,6 +1,8 @@
 // 网页（本地 wrangler dev 跑的真 worker.js + app.html，Playwright 无界面浏览器）：
-// 注册（游戏里机器人点确认）→ 登录 → 开始/结束专注（升级、游戏里收到提示）→ 商店下单（游戏里到货）
-// → 管理员登录看管理页、滚动、改数值 → 资源包下载接口。每步截图。
+// 注册（游戏里机器人点确认）→ 登录 → 默认「专注」页 → 开始/结束专注（升级、游戏里收到提示）
+// → 切到「游戏」页商店下单（游戏里到货），刷新/浏览器前进后退都记得当前页，弹窗开着后退自动关
+// → 退出登录清掉网址标记、重新登录回专注页和商店标签 → 管理员登录看管理页、滚动、改数值
+// → 手机尺寸（专注页和游戏页）→ 资源包下载接口。每步截图。
 import { chromium } from "playwright";
 import { sha1 } from "../harness/util.mjs";
 import { resetPlayer, setLevel, waitWebPlayer } from "./_lib.mjs";
@@ -61,17 +63,26 @@ export default {
       await anon.screenshot({ path: t.screen("web-01-login", "未登录首页：标题「迷你世界」、游戏 ID/密码输入框、登录按钮、新手攻略链接；黑白简洁，中文正常显示") });
       await anon.close();
 
-      t.step("TestPlayer 在网页注册 → 游戏里确认 → 登录");
+      t.step("TestPlayer 在网页注册 → 游戏里确认 → 登录（默认停在「专注」页）");
       const { page } = await registerAndLogin(t, browser, p);
       t.check(/TestPlayer/.test(await page.locator("#who").innerText()), "右上角显示了玩家名和金币");
-      await page.screenshot({ path: t.screen("web-02-home", "登录后首页：右上角名字+金币，番茄钟（25/45/60/90 分钟选项、开始按钮），总览，下面商店/排行/记录/等级/攻略标签"), fullPage: false });
+      await page.waitForSelector(".clock");
+      t.eq(await page.locator(".nav button.on").innerText(), "专注", "登录后默认停在「专注」页");
+      t.eq(await page.locator(".tabs").count(), 0, "专注页没有商店标签和商品");
+      t.eq(await page.locator(".stats").count(), 0, "专注页没有旧的 4 格统计");
+      t.eq((await page.locator(".seg button").allInnerTexts()).join(","), "25,45,60,90", "专注页有 25/45/60/90 四个时长选项");
+      t.check(/今天 \d+ 分钟/.test(await page.locator(".clabel").innerText()), "番茄钟下面显示今日专注（今天 X 分钟 · N 个番茄）");
+      const foot = await page.locator(".level.foot").innerText();
+      t.check(/Lv\.0/.test(foot) && foot.includes("累计") && foot.includes("连续"), "专注页底部显示等级进度、累计小时和连续天数");
+      await page.screenshot({ path: t.screen("web-02-home", "登录后默认「专注」页：番茄钟（25/45/60/90 选项、在做什么输入框、开始按钮）、今日专注，下面等级进度和累计小时/连续天数；页面底部「专注 / 游戏」两个切换按钮；没有商店和统计格子"), fullPage: false });
 
       t.step("开始专注（测试版网页可以选 0.1 分钟）→ 计时结束自动结算 → 升到 Lv.1");
       const m = p.mark();
       await page.evaluate(() => setPreset(0.1));
       await page.click("button:has-text('开始')");
       await page.waitForSelector(".zen #clock", { timeout: 8000 });
-      await page.screenshot({ path: t.screen("web-03-focus", "专注沉浸页：大号倒计时、进度条、一句励志语录、全屏/放弃按钮；其他内容都藏起来") });
+      t.eq(await page.locator(".nav").count(), 0, "专注沉浸页里底部「专注 / 游戏」切换藏起来");
+      await page.screenshot({ path: t.screen("web-03-focus", "专注沉浸页：大号倒计时、进度条、一句励志语录、全屏/放弃按钮；其他内容（含底部切换）都藏起来") });
       await p.waitMsg(/完成一个 .* 分钟的番茄/, 30000, m);
       await p.waitMsg(/TestPlayer 升到了 .*Lv\.1/, 15000, m);
       await page.waitForSelector("text=升级了", { timeout: 15000 });
@@ -79,11 +90,41 @@ export default {
       await page.click("button:has-text('好')");
       const me = await t.worker.player("TestPlayer");
       t.check(me.level === 1 && me.hours >= 3, `网页数据：Lv.${me.level}，${me.hours} 小时`);
+      t.eq(await page.locator(".nav button.on").innerText(), "专注", "结算后回到「专注」页");
 
-      t.step("网页商店下单 → 游戏里到货");
+      t.step("底部切到「游戏」页 → 商店下单 → 游戏里到货");
       await t.worker.admin("coins", "TestPlayer", 500, "set");
+      await t.worker.admin("fly_claim", "TestPlayer", 1, "set");
       await page.reload();
       await page.waitForSelector("#who b");
+      t.eq(await page.locator(".tabs").count(), 0, "刷新后还在「专注」页");
+      t.eq(await page.locator(".tickets").count(), 0, "有飞行券时专注页也不显示飞行券（飞行券在游戏页商店顶部）");
+      await page.click(".nav button:has-text('游戏')");
+      await page.waitForSelector(".tabs");
+      t.eq(await page.locator(".nav button.on").innerText(), "游戏", "点「游戏」切到游戏页");
+      t.eq(await page.locator(".clock").count(), 0, "游戏页不显示番茄钟");
+      t.eq(await page.locator(".stats").count(), 0, "没有旧的 4 格统计");
+      await page.waitForSelector(".tickets button");
+      t.check(/领地飞行券 ×1/.test(await page.locator(".tickets").innerText()), "飞行券在商店页顶部显示「用一张」");
+      t.eq(await page.locator(".tickets button:has-text('用一张')").count(), 1, "飞行券旁边有「用一张」按钮");
+      await page.screenshot({ path: t.screen("web-05-game", "游戏页：顶部标签（商店/排行/记录/等级/攻略）、商店分类和商品格子；底部「专注 / 游戏」切换；没有番茄钟、统计格子和等级进度"), fullPage: false });
+      await page.goBack();
+      await page.waitForSelector(".clock");
+      t.eq(await page.locator(".nav button.on").innerText(), "专注", "浏览器后退回到「专注」页");
+      await page.goForward();
+      await page.waitForSelector(".tabs");
+      t.eq(await page.locator(".nav button.on").innerText(), "游戏", "浏览器前进回到「游戏」页");
+      await page.reload();
+      await page.waitForSelector(".cats button");
+      t.eq(await page.locator(".nav button.on").innerText(), "游戏", "刷新后还在「游戏」页（网址记住了当前页）");
+      await t.worker.admin("level", "TestPlayer", 16, "set");
+      await page.reload();
+      await page.waitForSelector(".cats button");
+      t.check(/商店折扣 9 折/.test(await page.locator("#page p.note").last().innerText()), "商店底部显示「商店折扣 9 折」（Lv.16 起）");
+      await t.worker.admin("level", "TestPlayer", 1, "set");
+      await page.reload();
+      await page.waitForSelector(".cats button");
+      t.check(!/商店折扣/.test(await page.locator("#page p.note").last().innerText()), "Lv.1 时商店底部不显示折扣");
       await page.click(".cats button:has-text('建材')");
       const buy = page.locator(".item:not(.lock) button:has-text('购买')").first();
       const itemName = await page.locator(".item:not(.lock) .n").first().innerText();
@@ -95,7 +136,18 @@ export default {
       await p.waitMsg(/商城到货/, 15000, m2);
       const after = await t.worker.player("TestPlayer");
       t.check(after.coins < 500, `扣了金币（剩 ${after.coins}）`);
-      await page.screenshot({ path: t.screen("web-06-shop", "商店页：分类按钮、商品格子（图标、名字、数量、价格、购买/Lv.X 解锁）"), fullPage: false });
+      await page.screenshot({ path: t.screen("web-06-shop", "商店页（游戏页的「商店」标签）：分类按钮、商品格子（图标、名字、数量、价格、购买/Lv.X 解锁），底部「专注 / 游戏」切换"), fullPage: false });
+      await buy.click();
+      await page.waitForSelector(".modal .qty");
+      await page.goBack();
+      await page.waitForSelector(".clock");
+      t.eq(await page.locator(".modal.on").count(), 0, "购买弹窗开着时按浏览器后退：回到专注页，弹窗一起关掉");
+      await page.goForward();
+      await page.waitForSelector(".tabs");
+      t.eq(await page.locator(".modal.on").count(), 0, "前进回游戏页后弹窗不会自己冒出来");
+      await page.click(".nav button:has-text('专注')");
+      await page.waitForSelector(".clock");
+      t.eq(await page.locator(".nav button.on").innerText(), "专注", "还能从商店切回「专注」页");
 
       t.step("接口：/api/me、资源包下载");
       const meApi = await page.evaluate(async () => (await fetch("/api/me")).json());
@@ -104,9 +156,37 @@ export default {
       const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
       t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");
 
-      t.step("管理员 Hachimew 登录 → 管理页（标签、滚动、改数值）");
+      t.step("退出登录清掉网址里的页面标记 → 重新登录回到「专注」页和「商店」标签");
+      await page.click(".nav button:has-text('游戏')");
+      await page.waitForSelector("#shopq");
+      await page.fill("#shopq", "钻石");
+      await page.click(".tabs button:has-text('排行')");
+      await page.waitForSelector(".tabs button.on:has-text('排行')");
+      await page.click("#who button:has-text('退出')");
+      await page.waitForSelector("#au-name");
+      t.eq(await page.evaluate(() => location.hash), "", "退出后网址里的 #game 被清掉");
+      await page.goBack();
+      await page.waitForFunction(() => location.hash === "#focus");
+      await page.goBack();
+      await page.waitForFunction(() => location.hash === "#game");
+      t.eq(await page.locator(".nav").count(), 0, "未登录时后退到旧记录也不显示底部切换");
+      await page.fill("#au-name", "TestPlayer");
+      await page.fill("#au-pw", PW);
+      await page.click("button[type=submit]");
+      await page.waitForSelector("#who b", { timeout: 10000 });
+      await page.waitForSelector(".clock");
+      t.eq(await page.locator(".nav button.on").innerText(), "专注", "网址停在 #game 时登录也回到「专注」页");
+      t.eq(await page.evaluate(() => location.hash), "", "登录后网址里的 #game 也被清掉");
+      await page.click(".nav button:has-text('游戏')");
+      await page.waitForSelector("#shopq");
+      t.eq(await page.locator(".tabs button.on").innerText(), "商店", "重新登录后游戏页回到「商店」标签（不会停在上一次的排行）");
+      t.eq(await page.inputValue("#shopq"), "", "上一次的搜索词不残留");
+
+      t.step("管理员 Hachimew 登录 → 游戏页 → 管理页（标签、滚动、改数值）");
       const admin = await registerAndLogin(t, browser, h);
       const ap = admin.page;
+      await ap.click(".nav button:has-text('游戏')");
+      await ap.waitForSelector(".tabs");
       await ap.click(".tabs button:has-text('管理')");
       await ap.waitForSelector("#a_who");
       await ap.screenshot({ path: t.screen("web-07-admin", "管理页顶部：玩家下拉框，等级/专注小时/金币/飞行券的输入框和「设为」按钮，快捷按钮") });
@@ -129,7 +209,10 @@ export default {
       const mp = await mob.newPage();
       await mp.goto(t.worker.url + "/");
       await mp.waitForSelector("#who b");
-      await mp.screenshot({ path: t.screen("web-12-mobile", "手机竖屏首页：内容不溢出、按钮不挤在一起、字不截断") });
+      await mp.screenshot({ path: t.screen("web-12-mobile", "手机竖屏专注页：番茄钟、等级进度、底部「专注 / 游戏」切换；内容不溢出、按钮不挤在一起、字不截断") });
+      await mp.click(".nav button:has-text('游戏')");
+      await mp.waitForSelector(".tabs");
+      await mp.screenshot({ path: t.screen("web-13-mobile-game", "手机竖屏游戏页：顶部标签（商店/排行/记录/等级/攻略/管理）和商店内容、底部「专注 / 游戏」切换；内容不溢出、字不截断") });
     } finally {
       await browser.close().catch(() => {});
     }

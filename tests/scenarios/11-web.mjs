@@ -68,6 +68,8 @@ export default {
 
       t.step("TestPlayer 在网页注册 → 游戏里确认 → 登录（默认停在「专注」页）");
       const { page } = await registerAndLogin(t, browser, p);
+      const reqs = [];
+      page.on("request", (r) => { try { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) reqs.push(u.pathname); } catch {} });
       t.check(/TestPlayer/.test(await page.locator("#who").innerText()), "右上角显示了玩家名和金币");
       await page.waitForSelector(".clock");
       t.eq(await page.locator(".nav button.on").innerText(), "专注", "登录后默认停在「专注」页");
@@ -82,6 +84,7 @@ export default {
 
       t.step("开始专注（测试版网页可以选 0.1 分钟）→ 计时结束自动结算 → 升到 Lv.1");
       const m = p.mark();
+      reqs.length = 0;
       await page.evaluate(() => setPreset(0.1));
       await page.click("button:has-text('开始')");
       await page.waitForSelector(".zen #clock", { timeout: 8000 });
@@ -92,6 +95,10 @@ export default {
       await page.waitForSelector("text=升级了", { timeout: 15000 });
       await page.screenshot({ path: t.screen("web-04-levelup", "升级弹窗：「升级了」「Lv.1 初开书卷」和奖励说明、「好」按钮") });
       await page.click("button:has-text('好')");
+      await page.waitForSelector(".clock");
+      t.check(reqs.includes("/api/focus/start") && reqs.includes("/api/focus/finish"), "开始/结算专注调用了接口");
+      t.check(!reqs.includes("/api/config") && !reqs.includes("/api/board"), "开始/完成专注只刷新 /api/me，不重拉配置和排行榜");
+      t.eq(await page.evaluate(() => quoteT), null, "离开专注后清掉语录定时器");
       const me = await t.worker.player("TestPlayer");
       t.check(me.level === 1 && me.hours >= 3, `网页数据：Lv.${me.level}，${me.hours} 小时`);
       t.eq(await page.locator(".nav button.on").innerText(), "专注", "结算后回到「专注」页");
@@ -103,8 +110,11 @@ export default {
       await page.waitForSelector("#who b");
       t.eq(await page.locator(".tabs").count(), 0, "刷新后还在「专注」页");
       t.eq(await page.locator(".tickets").count(), 0, "有飞行券时专注页也不显示飞行券（飞行券在游戏页商店顶部）");
+      reqs.length = 0;
       await page.click(".nav button:has-text('游戏')");
       await page.waitForSelector(".tabs");
+      await page.waitForTimeout(200);
+      t.check(!reqs.includes("/api/board"), "切到游戏页（商店）不拉排行榜");
       t.eq(await page.locator(".nav button.on").innerText(), "游戏", "点「游戏」切到游戏页");
       t.eq(await page.locator(".clock").count(), 0, "游戏页不显示番茄钟");
       t.eq(await page.locator(".stats").count(), 0, "没有旧的 4 格统计");
@@ -158,6 +168,22 @@ export default {
       t.eq(meApi.name, "TestPlayer", "/api/me 返回自己");
       t.eq(meApi.today.sessions, 1, "测试版 0.1 分钟也算 1 个番茄（/api/me 的 today.sessions）");
       t.eq(meApi.today.minutes, 200, "测试版专注时长仍按 2000 倍放大（0.1 分钟 = 200 分钟）");
+      const earn = (kind, amount) => t.worker.server("/api/server/earn", { uuid: meApi.uuid, name: meApi.name, kind, amount });
+      const b0 = await earn("boss", 1);
+      const bossBase = b0.today;
+      const b1 = await earn("boss", 40);
+      const expBoss = Math.min(100 - bossBase, 40);
+      t.check(b1.granted === expBoss && b1.today === bossBase + expBoss, `打 Boss 掉金币：本次 +${b1.granted}，今日 Boss 累计 ${b1.today}（today 是当日 Boss 所得，不是打怪数）`);
+      const toCap = 100 - b1.today;
+      const b2 = toCap > 0 ? await earn("boss", Math.min(5000, toCap)) : b1;
+      t.eq(b2.today, 100, "Boss 每日上限 100");
+      const b3 = await earn("boss", 50);
+      t.check(b3.granted === 0 && b3.today === 100 && b3.coins === b2.coins, "Boss 到上限后不再给金币，today 保持 100");
+      const m0 = await earn("mob", 5);
+      const mobBase = m0.today;
+      const m1 = await earn("mob", 100);
+      const expMob = Math.min(20 - mobBase, 100);
+      t.check(m1.granted === expMob && m1.today === mobBase + expMob && m1.cap === 20, `打怪掉金币：本次 +${m1.granted}，今日打怪累计 ${m1.today}，上限 20`);
       const sha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
       const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
       t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");
@@ -165,9 +191,13 @@ export default {
       t.step("退出登录清掉网址里的页面标记 → 重新登录回到「专注」页和「商店」标签");
       await page.click(".nav button:has-text('游戏')");
       await page.waitForSelector("#shopq");
+      reqs.length = 0;
       await page.fill("#shopq", "钻石");
       await page.click(".tabs button:has-text('排行')");
       await page.waitForSelector(".tabs button.on:has-text('排行')");
+      await page.waitForSelector("#page .row");
+      t.check(reqs.includes("/api/board") && !reqs.includes("/api/config"), "点「排行」才拉 /api/board，不重拉配置");
+      t.check(/TestPlayer/.test(await page.locator("#page").innerText()), "排行榜显示了 TestPlayer");
       await page.click("#who button:has-text('退出')");
       await page.waitForSelector("#au-name");
       t.eq(await page.evaluate(() => location.hash), "", "退出后网址里的 #game 被清掉");
@@ -207,6 +237,7 @@ export default {
       await ap.screenshot({ path: t.screen("web-08-admin-bottom", "管理页滚到底：清零下单次数、重置这个玩家、重置服务器密钥（只截图，不点）") });
       for (const [tab, file, expect] of [["排行", "web-09-board", "排行榜：玩家名、等级、专注小时"], ["等级", "web-10-levels", "等级表：40 级名称、门槛小时、奖励，自己的等级高亮"], ["攻略", "web-11-guide", "攻略页：分节的中文说明"]]) {
         await ap.click(`.tabs button:has-text('${tab}')`);
+        if (tab === "排行") await ap.waitForSelector("#page .row");
         await ap.waitForTimeout(600);
         await ap.screenshot({ path: t.screen(file, expect) });
       }

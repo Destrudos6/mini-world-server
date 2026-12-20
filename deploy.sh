@@ -91,7 +91,9 @@ if [ -f "$SRC/patches.txt" ]; then
   done
 fi
 
-# ---------- 3b. 白名单和 OP（不验证正版时，UUID 由名字算出来） ----------
+# ---------- 3b. 白名单和 OP ----------
+# 离线模式（online-mode=false）：按名字算离线 UUID 合并进 whitelist.json。
+# 正版模式（online-mode=true）：这里不动 whitelist.json，由 WhitelistFix 按 Mojang 正版 UUID 同步。
 # whitelist.txt：能进服的游戏 ID；admins.txt 里的人也加进白名单，但不给 OP（平时是普通玩家，游戏里开「管理模式」才是 OP）。
 # 面板控制台 whitelist add 加的人也会保留
 offline_uuid() {  # 和服务端一样：md5("OfflinePlayer:名字")，再标成第 3 版 UUID
@@ -120,7 +122,14 @@ merge_list() {  # merge_list 目标json 是否OP 名字...
   { printf '['; paste -sd, "$out.lines"; printf ']\n'; } | tr -d '\n' > "$out"; echo >> "$out"
   rm -f "$out.lines"
 }
-if command -v md5sum >/dev/null 2>&1; then
+# 看 server.properties 里实际生效的 online-mode（步骤 2 刚应用过 properties.txt；文件还没有就看 properties.txt，默认正版）
+online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' server.properties 2>/dev/null | tail -n 1)
+if [ -z "$online_mode" ] && [ -f "$SRC/properties.txt" ]; then
+  online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' "$SRC/properties.txt" | tail -n 1)
+fi
+if [ "$online_mode" != "false" ]; then
+  echo "[部署] 正版模式（online-mode=true）：跳过离线 UUID 合并，白名单由插件按正版 UUID 同步"
+elif command -v md5sum >/dev/null 2>&1; then
   # shellcheck disable=SC2046
   merge_list whitelist.json 0 $(names_of "$SRC/whitelist.txt") $(names_of "$SRC/admins.txt")
 else

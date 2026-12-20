@@ -1,5 +1,6 @@
 package site.zefx.jianghu;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -16,20 +17,37 @@ import org.bukkit.event.server.ServerCommandEvent;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 离线模式下，控制台 whitelist add / op 会去查正版 UUID，和玩家进服用的离线 UUID 对不上：人进不来、OP 不生效。
- * 白名单：开服时、有人用这两个命令后、以及每分钟，把名单里的 UUID 改成按名字算的离线 UUID，再重载白名单。
- * OP：直接改服务器内存里的 OP 名单（不改文件，改文件要重启才生效）：
- *   - OP 名单里 UUID 不对的条目换成离线 UUID；
- *   只修正已有的 OP 记录，不新增 OP。admins.txt 里的人平时不是 OP，在菜单里开「管理模式」才是（见 AdminMode）。
- *   控制台 deop 某人时，按名字算的离线 UUID 也一并撤掉，保证 deop 之后不会被加回来。
+ * 白名单和 OP 的 UUID 修正：
+ * - 离线模式（online-mode=false）：控制台 whitelist add / op 会去查正版 UUID，和玩家进服用的离线 UUID 对不上（人进不来、OP 不生效）。
+ *   白名单：开服时、有人用这两个命令后、以及每分钟，把名单里的 UUID 改成按名字算的离线 UUID，再重载白名单。
+ *   OP：直接改服务器内存里的 OP 名单（不改文件，改文件要重启才生效），把 UUID 不对的条目换成离线 UUID（只改已有的 OP 记录，不新增）。
+ * - 正版模式（online-mode=true）：按 Mojang 正版 UUID 同步白名单（异步查询，不阻塞主线程）：
+ *   把 whitelist.txt、admins.txt 里的人以及 whitelist.json 里旧的离线 UUID 条目解析成正版 UUID 写进 whitelist.json 并重载；
+ *   解析失败的先不写（绝不写离线 UUID），记录警告并每分钟重试；控制台 whitelist add 加的人原样保留。
+ * - 两种模式：控制台 / 玩家 deop 某人时，按名字撤掉 OP 记录（离线模式还会撤掉按名字算的离线 UUID）。
+ *   admins.txt 里的人平时不是 OP，在菜单里开「管理模式」才是（见 AdminMode）。
  */
 class WhitelistFix implements Listener {
     private final JiangHu plugin;
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
     private long seenWl;
+    // 正版模式：已查到的 名字(小写) → 正版 UUID / 名字；失败过的名字只警告一次；开服时名单里还不在 whitelist.json 的名字
+    private final Map<String, Resolved> onlineResolved = new ConcurrentHashMap<>();
+    private final Set<String> onlineWarned = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> onlinePending = new LinkedHashMap<>();
+    private volatile boolean onlineBusy;
+    private boolean onlineInit;
 
     WhitelistFix(JiangHu plugin) {
         this.plugin = plugin;
@@ -37,16 +55,18 @@ class WhitelistFix implements Listener {
 
     void start() {
         Bukkit.getScheduler().runTaskTimer(plugin, this::fixOps, 40L, 1200L);
-        if (Bukkit.getOnlineMode()) return;
+        if (Bukkit.getOnlineMode()) {
+            Bukkit.getScheduler().runTaskTimer(plugin, this::checkOnline, 20L, 1200L);
+            return;
+        }
         Bukkit.getScheduler().runTaskTimer(plugin, this::check, 20L, 1200L);
     }
 
-    // ---------- OP ----------
-    /** 仓库 admins.txt 里的名字（找不到文件就是空的） */
-    static java.util.List<String> admins() {
-        java.util.List<String> out = new java.util.ArrayList<>();
+    // ---------- 名单文件 ----------
+    private static List<String> readNames(String path) {
+        List<String> out = new ArrayList<>();
         for (File base : new File[]{Bukkit.getWorldContainer(), new File(".")}) {
-            File f = new File(base, ".deploy/src/admins.txt");
+            File f = new File(base, path);
             if (!f.isFile()) continue;
             try {
                 for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
@@ -61,15 +81,22 @@ class WhitelistFix implements Listener {
         return out;
     }
 
+    /** 仓库 admins.txt 里的名字（找不到文件就是空的） */
+    static List<String> admins() {
+        return readNames(".deploy/src/admins.txt");
+    }
+
+    /** 仓库 whitelist.txt 里的名字（找不到文件就是空的） */
+    static List<String> whitelisted() {
+        return readNames(".deploy/src/whitelist.txt");
+    }
+
+    // ---------- 离线模式：OP ----------
     /** 带名字的离线玩家（ops.json 里名字不会是空的）；不验证正版时按名字取到的就是离线 UUID */
     @SuppressWarnings("deprecation")
     private static org.bukkit.OfflinePlayer named(String name, UUID want) {
         org.bukkit.OfflinePlayer o = Bukkit.getOfflinePlayer(name);
         return want.equals(o.getUniqueId()) ? o : Bukkit.getOfflinePlayer(want);
-    }
-
-    private UUID expected(String name) {
-        return Bukkit.getOnlineMode() ? null : offline(name);
     }
 
     /** 每分钟：OP 名单里 UUID 不对的换成对的（只改已有的 OP 记录，不新增） */
@@ -137,6 +164,7 @@ class WhitelistFix implements Listener {
         for (long t : new long[]{20L, 60L, 200L}) Bukkit.getScheduler().runTaskLater(plugin, () -> { check(); fixOps(); }, t);
     }
 
+    // ---------- 离线模式：白名单 ----------
     private void check() {
         File dir = Bukkit.getWorldContainer();
         File wl = new File(dir, "whitelist.json");
@@ -179,5 +207,225 @@ class WhitelistFix implements Listener {
             plugin.getLogger().warning("检查 " + f.getName() + " 失败：" + ex.getMessage());
             return false;
         }
+    }
+
+    // ---------- 正版模式：白名单 ----------
+    record Resolved(String name, UUID id) {}
+
+    private static String key(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /** whitelist.txt + admins.txt 里的名字（不分大小写去重，保留先出现的写法） */
+    private static List<String> desiredNames() {
+        Map<String, String> byKey = new LinkedHashMap<>();
+        for (String n : whitelisted()) byKey.putIfAbsent(key(n), n);
+        for (String n : admins()) byKey.putIfAbsent(key(n), n);
+        return new ArrayList<>(byKey.values());
+    }
+
+    /** 名字的 UUID 是不是离线 UUID（或空的/坏掉的） */
+    private static boolean offlineOrBad(String name, String uuid) {
+        if (uuid == null || uuid.isEmpty()) return true;
+        if (offline(name).toString().equalsIgnoreCase(uuid)) return true;
+        try {
+            return UUID.fromString(uuid).version() == 3;
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    private static JsonArray readArray(File f) {
+        if (!f.isFile()) return new JsonArray();
+        try {
+            JsonElement root = JsonParser.parseString(Files.readString(f.toPath(), StandardCharsets.UTF_8));
+            if (root.isJsonArray()) return root.getAsJsonArray();
+        } catch (Exception ignored) {
+        }
+        return new JsonArray();
+    }
+
+    /** 每分钟（开服 1 秒后第一次）：看名单和 whitelist.json 缺哪些正版 UUID，异步去 Mojang 查（不在主线程做网络请求） */
+    private void checkOnline() {
+        if (onlineBusy || !plugin.isEnabled()) return;
+        File wl = new File(Bukkit.getWorldContainer(), "whitelist.json");
+        List<String> desired = desiredNames();
+        JsonArray cur = readArray(wl);
+        if (!onlineInit) {
+            onlineInit = true;
+            Set<String> have = new HashSet<>();
+            for (JsonElement el : cur) {
+                if (!el.isJsonObject()) continue;
+                JsonObject o = el.getAsJsonObject();
+                if (o.has("name") && o.get("name").isJsonPrimitive()) have.add(key(o.get("name").getAsString()));
+            }
+            for (String n : desired) if (!have.contains(key(n))) onlinePending.putIfAbsent(key(n), n);
+        }
+        Map<String, String> ask = new LinkedHashMap<>();
+        for (String n : desired) ask.putIfAbsent(key(n), n);
+        ask.putAll(onlinePending);
+        for (JsonElement el : cur) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            if (!o.has("name") || !o.get("name").isJsonPrimitive()) continue;
+            String n = o.get("name").getAsString();
+            if (!n.matches("[A-Za-z0-9_]{2,16}")) continue;
+            String u = o.has("uuid") && o.get("uuid").isJsonPrimitive() ? o.get("uuid").getAsString() : "";
+            if (offlineOrBad(n, u)) ask.putIfAbsent(key(n), n);
+        }
+        ask.keySet().removeAll(onlineResolved.keySet());
+        if (ask.isEmpty()) {
+            applyOnline(wl);
+            return;
+        }
+        Map<String, PlayerProfile> profiles = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : ask.entrySet()) profiles.put(e.getKey(), Bukkit.createProfile(e.getValue()));
+        onlineBusy = true;
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                Map<String, Resolved> ok = new LinkedHashMap<>();
+                List<String> bad = new ArrayList<>();
+                for (Map.Entry<String, PlayerProfile> e : profiles.entrySet()) {
+                    String k = e.getKey();
+                    String shown = ask.getOrDefault(k, k);
+                    try {
+                        PlayerProfile p = e.getValue();
+                        if (p != null && p.complete(false) && p.getId() != null) {
+                            String nm = p.getName();
+                            ok.put(k, new Resolved(nm == null || nm.isBlank() ? shown : nm, p.getId()));
+                        } else {
+                            bad.add(shown);
+                        }
+                    } catch (Throwable t) {
+                        bad.add(shown);
+                    }
+                }
+                try {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        try {
+                            if (!plugin.isEnabled()) return;
+                            for (Map.Entry<String, Resolved> e : ok.entrySet()) {
+                                onlineResolved.put(e.getKey(), e.getValue());
+                                if (onlineWarned.remove(e.getKey()))
+                                    plugin.getLogger().info("白名单：" + e.getValue().name() + " 的正版 UUID 已查到");
+                            }
+                            for (String n : bad) {
+                                if (onlineWarned.add(key(n)))
+                                    plugin.getLogger().warning("白名单：" + n + " 的正版 UUID 没查到（名字写错或连不上 Mojang），稍后自动重试");
+                            }
+                            applyOnline(wl);
+                        } finally {
+                            onlineBusy = false;
+                        }
+                    });
+                } catch (Throwable t) {
+                    onlineBusy = false;
+                }
+            });
+        } catch (Throwable t) {
+            onlineBusy = false;
+        }
+    }
+
+    /** 主线程：把查到的正版 UUID 写进 whitelist.json 并重载；没有变化就不写 */
+    private void applyOnline(File wl) {
+        try {
+            JsonArray in = readArray(wl), out = new JsonArray();
+            List<String> adds = new ArrayList<>(onlinePending.values());
+            List<String> changes = mergeOnline(in, out, onlineResolved, adds);
+            // 已经在白名单里的名字不再重复补（控制台加过、或者已经补过）
+            Set<String> have = new HashSet<>();
+            for (JsonElement el : out) {
+                if (el.isJsonObject() && el.getAsJsonObject().has("name") && el.getAsJsonObject().get("name").isJsonPrimitive())
+                    have.add(key(el.getAsJsonObject().get("name").getAsString()));
+            }
+            onlinePending.keySet().removeIf(have::contains);
+            if (changes.isEmpty()) return;
+            Files.writeString(wl.toPath(), gson.toJson(out), StandardCharsets.UTF_8);
+            Bukkit.reloadWhitelist();
+            plugin.getLogger().info("白名单已按正版 UUID 更新：" + String.join("，", changes));
+        } catch (Exception ex) {
+            plugin.getLogger().warning("同步正版白名单失败：" + ex.getMessage());
+        }
+    }
+
+    /**
+     * 纯数据合并（不碰 Bukkit）：
+     * - 已有条目：名字查到了正版 UUID 且和记录不一样（旧离线 UUID、空的或坏的 UUID、写错的），改成查到的 UUID 和名字；
+     * - 重复条目去掉；没有名字的条目原样保留（控制台加的人不乱动）；
+     * - adds 里的名字（名单里新加的）查到正版 UUID 且 whitelist.json 里还没有才补上；查不到的不写（等下次重试）。
+     * 返回每条改动（中文，写日志用）；空列表表示文件不用改。
+     */
+    static List<String> mergeOnline(JsonArray in, JsonArray out, Map<String, Resolved> resolved, List<String> adds) {
+        List<String> changes = new ArrayList<>();
+        Map<String, Integer> nameAt = new LinkedHashMap<>();
+        Map<String, Integer> uuidAt = new LinkedHashMap<>();
+        for (JsonElement el : in) {
+            if (!el.isJsonObject()) {
+                out.add(el);
+                continue;
+            }
+            JsonObject o = el.getAsJsonObject();
+            if (!o.has("name") || o.get("name").isJsonNull()) {
+                out.add(o);
+                continue;
+            }
+            String name = o.get("name").getAsString();
+            String oldUuid = o.has("uuid") && !o.get("uuid").isJsonNull() ? o.get("uuid").getAsString() : "";
+            Resolved r = resolved.get(key(name));
+            JsonObject keep = o;
+            if (r != null && !r.id().toString().equalsIgnoreCase(oldUuid)) {
+                keep = o.deepCopy();
+                keep.addProperty("uuid", r.id().toString());
+                keep.addProperty("name", r.name());
+                changes.add(r.name() + " 改为正版 UUID");
+            }
+            String uuid = keep.has("uuid") && !keep.get("uuid").isJsonNull() ? keep.get("uuid").getAsString().toLowerCase(Locale.ROOT) : "";
+            String nm = keep.has("name") && !keep.get("name").isJsonNull() ? keep.get("name").getAsString() : name;
+            String nk = key(nm);
+            boolean off = offlineOrBad(nm, uuid);
+            if (!uuid.isEmpty() && uuidAt.containsKey(uuid)) {
+                changes.add(nm + " 的重复条目已去掉");
+                continue;
+            }
+            Integer ni = nameAt.get(nk);
+            if (ni != null) {
+                JsonObject prev = (JsonObject) out.get(ni);
+                String prevName = prev.has("name") && !prev.get("name").isJsonNull() ? prev.get("name").getAsString() : nm;
+                String prevUuid = prev.has("uuid") && !prev.get("uuid").isJsonNull() ? prev.get("uuid").getAsString().toLowerCase(Locale.ROOT) : "";
+                boolean prevOff = offlineOrBad(prevName, prevUuid);
+                if (off || !prevOff) {
+                    changes.add(nm + " 的重复条目已去掉");
+                    continue;
+                }
+                // 同名条目：留下不是离线 UUID 的那个
+                if (!prevUuid.isEmpty()) uuidAt.remove(prevUuid);
+                out.set(ni, keep);
+                if (!uuid.isEmpty()) uuidAt.put(uuid, ni);
+                changes.add(nm + " 的重复条目已去掉");
+                continue;
+            }
+            int idx = out.size();
+            out.add(keep);
+            nameAt.put(nk, idx);
+            if (!uuid.isEmpty()) uuidAt.put(uuid, idx);
+        }
+        for (String n : adds) {
+            String k = key(n);
+            if (nameAt.containsKey(k)) continue;
+            Resolved r = resolved.get(k);
+            if (r == null) continue; // 还没查到：不写离线 UUID，等下次重试
+            String uuid = r.id().toString().toLowerCase(Locale.ROOT);
+            if (uuidAt.containsKey(uuid)) continue;
+            JsonObject o = new JsonObject();
+            o.addProperty("uuid", r.id().toString());
+            o.addProperty("name", r.name());
+            int idx = out.size();
+            out.add(o);
+            nameAt.put(k, idx);
+            uuidAt.put(uuid, idx);
+            changes.add("加入 " + r.name());
+        }
+        return changes;
     }
 }

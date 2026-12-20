@@ -14,7 +14,7 @@ vaultunlocked
 # 基础命令（传送、家、出生点）
 jenkins:EssentialsX
 jenkins:EssentialsXSpawn
-# 离线模式下显示正版皮肤（按名字去拿正版皮肤）
+# 皮肤插件（保留）：正版模式正常显示正版皮肤；离线模式按名字拉正版皮肤
 skinsrestorer
 # 领地
 griefprevention

@@ -43,6 +43,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 - **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
 - **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
+- **测试服固定离线模式**：仓库 `properties.txt` 是正式服的正版验证（`online-mode=true`），但机器人是离线账号；`tests/harness/server.mjs` 的 `makeSrc()` 会把测试部署副本 `.deploy/src/properties.txt` 改成 `online-mode=false`（不动仓库文件），这样 `deploy.sh` 仍走离线 UUID 白名单合并。底包 key 包含 `properties.txt`，改它自动重建底包。
 - **测试辅助**：只给测试服的小插件 `tests/uitest/`（不进 `plugins.txt`、不上正式服）提供 `/uitest spawn <世界> <生物> <x> <y> <z>`（按 `NATURAL` 原因触发生物刷新，测试刷怪替换）、`/uitest exhaust <玩家> <数值>`（发一次 `EntityExhaustionEvent` 并打印处理后的疲劳值）、`/uitest weather [世界]`（打印天气和持续时间）、`/uitest plaguecheck [世界]`（数瘟疫刷出的僵尸村民和其中不怕太阳的数量）、`/uitest dialog <main|homes|claims|players|travel|style|tools|misc>`（给真客户端截图剧本直接打开原生 Dialog 页面，只给测试服用）。
 - **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把世界事件结束（`jh event end`）并删掉 `world-events.yml`、时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责；世界事件的状态文件被删后，`WorldEvents` 在下一次 tick 会发现文件不存在并重置内存状态（下一场倒计时重新随机）；其余插件内存里的状态（管理模式、月相）仍要剧本自己收尾。
 - **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。测试机器人经 ViaVersion 进入，`DialogMenus` 自动回退到箱子菜单（`MenuGui`），所以剧本可直接断言窗口和槽位。
@@ -60,7 +61,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 | 剧本 | 测什么 |
 |---|---|
-| 01-join-whitelist | 白名单里的人能进、名单外被挡；默认不是 OP；离线 UUID；插件把在线玩家同步到网页；`/jh info` |
+| 01-join-whitelist | 白名单里的人能进、名单外被挡；默认不是 OP；离线 UUID；仓库 `properties.txt` 是 `online-mode=true` 而测试服强制 `online-mode=false`；`deploy.sh` 正版分支不生成离线 UUID、离线分支照旧（临时目录轻量验证）；插件把在线玩家同步到网页；`/jh info` |
 | 02-admin-mode | 管理模式：菜单开（确认）→ OP、能切创造；关 → 撤 OP；控制台 deop 后 65 秒不会被加回；重进默认关 |
 | 03-menu | 箱子菜单：按钮齐全、未解锁按钮灰色并写「Lv.X 解锁」、等级奖励页、商店、关闭 |
 | 04-twilight-portal | 机器人亲手建暮色之门（倒 4 桶水、种 12 朵花、扔钻石）；没人到 Lv.20 走进门被挡；到 Lv.20 全服解锁、进门、回程门回主世界 |
@@ -178,6 +179,7 @@ export default {
 - 真客户端是软件渲染：慢（每张图要等几秒）、画质设置低（视距 4），光影/高画质下的问题测不出来；也没有测 Windows/macOS 客户端的字体和排版差异（以前出过「Windows 上长名字挤出界面」）。
 - 首领在截图时是定住的（NoAI），攻击动画、技能特效没测；模型是否「像」只能看图判断。
 - 多人真实交互（两个真人同时开菜单、网络卡顿）、国内网络下下载资源包的速度、面板环境（root、dash、国内镜像）测不了。
+- 正版验证（`online-mode=true`）本地测不了真实登录：机器人/真客户端都是离线账号，测试服强制离线；真实正版登录、正版模式控制台 `whitelist add` 都要上线后用正版账号试。`WhitelistFix` 正版同步（`mergeOnline` 纯数据合并 + 临时正版模式测试服连 Mojang 手工跑 `complete(false)`）开发时手工验证过，没有自动化剧本覆盖。
 - 月相道具只测了代表性的几件的效果；全部 62 件只看了图标。
 
 ## 9. 故障排查

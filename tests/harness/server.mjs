@@ -36,6 +36,13 @@ export class TestServer {
       if (fs.existsSync(s)) fs.copyFileSync(s, path.join(dst, f));
     }
     for (const d of ["server", "server-init"]) if (fs.existsSync(path.join(this.root, d))) copyDir(path.join(this.root, d), path.join(dst, d));
+    // 测试服必须是离线模式（机器人是离线账号）；仓库 properties.txt 是正式服用的正版验证（online-mode=true）。
+    // 只改这次部署用的副本，不动仓库文件。
+    const props = path.join(dst, "properties.txt");
+    if (fs.existsSync(props)) {
+      const txt = readText(props);
+      fs.writeFileSync(props, /^online-mode=.*$/m.test(txt) ? txt.replace(/^online-mode=.*$/m, "online-mode=false") : txt + (txt.endsWith("\n") ? "" : "\n") + "online-mode=false\n");
+    }
     // 测试机器人的名字加进白名单（Hachimew 已经在 admins.txt 里）；Stranger 故意不加，用来测白名单
     fs.appendFileSync(path.join(dst, "whitelist.txt"), "\n" + this.ctx.botNames.filter((n) => n !== "Stranger").join("\n") + "\n");
   }

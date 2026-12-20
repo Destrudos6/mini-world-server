@@ -306,18 +306,20 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 
 ---
 
-## 12. 白名单与离线模式
+## 12. 正版验证与白名单
 
-- `properties.txt`：`online-mode=false`（朋友没买正版也能进）、`white-list=true`、`enforce-whitelist=true`。用户说「有白名单就可以了」，**不要加登录插件**。
-- 离线模式下玩家 UUID = `UUID.nameUUIDFromBytes("OfflinePlayer:" + 名字)`（名字区分大小写）。
-- 加人：把游戏 ID 写进 `whitelist.txt`（一行一个），推送、重启；`deploy.sh` 按名字算离线 UUID 合并进 `whitelist.json`。也可在面板控制台 `whitelist add 名字`：原版会按正版 UUID 记录导致进不来，`WhitelistFix` 会在几秒内（命令后 1/3/10 秒，以及每分钟）把它改成离线 UUID 并重载白名单。
-- 切换离线模式后，背包/家/领地/Essentials 余额等按旧（正版）UUID 存的数据会「丢」（其实是另一个 UUID 的数据）；网页数据和等级分组会按名字自动迁移/补回。
+- `properties.txt`：`online-mode=true`（必须用正版账号，防止冒名）、`white-list=true`、`enforce-whitelist=true`。用户说「有白名单就可以了」，**不要加登录插件**；白名单仍然启用，挡名单外的人。
+- 正版模式下玩家 UUID 是 Mojang 正版 UUID。
+- 加人：把游戏 ID 写进 `whitelist.txt`（一行一个），推送、重启；正版模式下 `deploy.sh` 不改 `whitelist.json`，由 `WhitelistFix` 在开服后异步按名字查 Mojang 正版 UUID，写入 `whitelist.json` 并重载白名单（`admins.txt` 里的人同样加进白名单）。查不到（名字写错或连不上 Mojang）时**不写离线 UUID**，日志警告并每分钟自动重试。也可在面板控制台 `whitelist add 名字`：正版模式下原版命令直接按正版 UUID 记录。
+- 旧离线模式留下的 `whitelist.json` 条目（离线 UUID）：`WhitelistFix` 启动后按名字查正版 UUID 改掉，控制台加的正版条目原样保留。
+- 测试服仍强制 `online-mode=false`（机器人是离线账号，测试副本的 `properties.txt` 由测试框架改成 false）。离线模式下 UUID = `UUID.nameUUIDFromBytes("OfflinePlayer:" + 名字)`（名字区分大小写）；`deploy.sh` 按名字算离线 UUID 合并进 `whitelist.json`，`WhitelistFix` 会把控制台 `whitelist add` 加的人改成离线 UUID，并在命令后 1/3/10 秒及每分钟检查、把 OP 记录换成离线 UUID。
+- **从离线模式切到正版模式的数据影响**：背包、末影箱、家（Essentials）、领地（GriefPrevention）、Essentials 余额、LuckPerms 旧用户数据、SimpleBackpack、AuraSkills、精灵（`spirits.yml`）等按旧离线 UUID 存的数据和新的正版 UUID 对不上，会表现为「进度/家/领地/余额丢了」（其实是另一个 UUID 的文件）。网页数据（专注时长、等级、金币）按名字自动迁移（`worker.js` `ensurePlayer`）；进服后插件 `heal()` 按网页等级补回 LuckPerms 等级分组和升级送的领地格，但**其他按 UUID 存的数据没有自动迁移**（切换前先备份；未做自动迁移，见 docs/06）。
 
 ---
 
 ## 13. 皮肤
 
-离线模式下服务器不去正版那边拿皮肤，所以加了 SkinsRestorer：进服时按名字拉正版皮肤（没买正版的名字显示默认皮肤）。它的更新检查在国内会超时，日志警告可忽略。
+保留 SkinsRestorer：正版模式下直接显示正版皮肤；离线模式（测试服）下按名字拉正版皮肤。它的更新检查在国内会超时，日志警告可忽略。
 
 ---
 

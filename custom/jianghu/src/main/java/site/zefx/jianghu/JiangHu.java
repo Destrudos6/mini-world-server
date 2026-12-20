@@ -89,6 +89,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     LookPack lookPack;
     TwilightModels twilightModels;
     SpiritManager spirits;
+    WorldTune worldTune;
 
     WebGui webGui() {
         return webGui;
@@ -137,6 +138,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         twilightBoss = new TwilightBoss(this, moonItems);
         twilight = new Twilight(this, moonItems);
         twilight.start();
+        worldTune = new WorldTune(this);
+        worldTune.start();
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -180,6 +183,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (worldTune != null) worldTune.stop();
         if (spirits != null) spirits.shutdown();
         if (moonPowers != null) moonPowers.shutdown();
         if (twilightBoss != null) twilightBoss.shutdown();

@@ -206,7 +206,7 @@ final class Twilight implements Listener {
 
     /** 时间、天气锁住；玩家看到的也锁成黄昏晴天 */
     private void keepDusk() {
-        if (world == null) return;
+        if (world == null || world.getPlayers().isEmpty()) return; // 没人在里面时不白跑
         long dusk = duskTime();
         if (!sharedClock && Math.abs(world.getTime() - dusk) > 20) world.setTime(dusk);
         if (world.hasStorm()) world.setStorm(false);

@@ -5,7 +5,7 @@
 ## 1. 一条命令
 
 ```sh
-sh scripts/test/run.sh            # quick：编译插件 + 14 个剧本（机器人进服、网页、MCGUI 点击），约 10~15 分钟
+sh scripts/test/run.sh            # quick：编译插件 + 15 个剧本（机器人进服、网页、MCGUI 点击），约 10~15 分钟
 sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截图（首领模型、道具图标、菜单），约 20~30 分钟
 sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
 sh scripts/test/run.sh list       # 列出全部剧本
@@ -75,6 +75,8 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 13-mcgui-click | MCGUI 按钮点击：商店购买链（选中→份数→扣金币到货）、敏感操作二次确认（设家/删家，第一次点不执行）、管理改数据、月相道具发放、召唤首领（用 `/uitest click`，quick 也跑） |
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、专注 55 小时解锁三阶狼技能 |
+| 16-world-perf | 附加世界性能自动优化：启动日志里暮色世界的视距/模拟距离/刷怪上限符合配置，主世界和下界不被改动，BetterModel max-sight 收紧 |
+
 ## 4. 写新剧本
 
 在 `tests/scenarios/` 加 `NN-名字.mjs`（两位数字开头才会被当成剧本；`_lib.mjs` 是共用小步骤）：

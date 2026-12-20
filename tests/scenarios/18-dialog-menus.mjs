@@ -47,6 +47,12 @@ async function clearHomes(p) {
   if (left) throw new Error("清理旧的家失败");
 }
 
+// GriefPrevention 反刷屏：连续两条聊天间隔 <1.5 秒就累计并警告/禁言，这里发聊天前先等够间隔
+async function botSay(t, p, text) {
+  await t.sleep(1700);
+  p.bot.chat(text);
+}
+
 async function clearClaims(p) {
   await openClaims(p);
   for (let i = 0; i < 5; i++) {
@@ -144,12 +150,51 @@ export default {
     t.check(!p.findSlot(/^回家：home2$/), "旧名字 home2 已不在");
     t.check(/204, 64, 200/.test(renamedHome.lore), `改名后位置不变（${renamedHome.lore}）`);
 
+    t.step("家：中文/连字符名字被拒绝原家还在；大写自动变小写、下划线可用");
+    m = p.mark();
+    await p.click(/^重命名：home$/);
+    await p.waitMsg(/在聊天栏输入家「home」的新名字/, 8000, m);
+    m = p.mark();
+    await botSay(t, p, "书房");
+    await p.waitMsg(/家名只能使用英文、数字和下划线/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    t.check(p.findSlot(/^回家：home$/) && !p.findSlot(/^回家：书房$/), "中文名被拒绝，原家 home 还在");
+
+    m = p.mark();
+    await p.click(/^重命名：home$/);
+    await p.waitMsg(/在聊天栏输入家「home」的新名字/, 8000, m);
+    m = p.mark();
+    await botSay(t, p, "a-b");
+    await p.waitMsg(/家名只能使用英文、数字和下划线/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    t.check(p.findSlot(/^回家：home$/) && !p.findSlot(/^回家：a_b$/), "连字符被拒绝，原家仍在、没有被悄悄转成 a_b");
+
+    m = p.mark();
+    await p.click(/^重命名：home$/);
+    await p.waitMsg(/在聊天栏输入家「home」的新名字/, 8000, m);
+    m = p.mark();
+    await botSay(t, p, "Home_One");
+    await p.waitMsg(/已把家「home」改名为「home_one」/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    const upperHome = p.findSlot(/^回家：home_one$/);
+    t.check(upperHome, "大写输入自动变小写，下划线可用");
+    t.check(!p.findSlot(/^回家：home$/), "旧名字 home 已不在");
+    t.check(/202, 64, 200/.test(upperHome.lore), `改名后位置不变（${upperHome.lore}）`);
+    m = p.mark();
+    await p.click(/^重命名：home_one$/);
+    await p.waitMsg(/在聊天栏输入家「home_one」的新名字/, 8000, m);
+    m = p.mark();
+    await botSay(t, p, "home");
+    await p.waitMsg(/已把家「home_one」改名为「home」/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    t.check(p.findSlot(/^回家：home$/), "改回 home 供后面的重名/删除测试用");
+
     t.step("家：重名会被拒绝；取消删除再确认删除 mybase");
     m = p.mark();
     await p.click(/^重命名：home$/);
     await p.waitMsg(/在聊天栏输入家「home」的新名字/, 8000, m);
     m = p.mark();
-    p.bot.chat("mybase");
+    await botSay(t, p, "mybase");
     await p.waitMsg(/已经有一个叫「mybase」的家了/, 8000, m);
     await p.waitWindow(/^我的家$/);
     t.check(p.findSlot(/^回家：home$/) && p.findSlot(/^回家：mybase$/), "重名被拒绝，两个家都还在");
@@ -305,6 +350,8 @@ export default {
     await p.waitWindow(/^我的领地$/);
     t.check(p.findSlot(/^我的领地（1 块）$/), "再放弃父领地后剩下 1 块");
     t.check(!p.findSlot(/^2\. 主世界$/), "列表只剩一块");
+    t.check(!fs.readFileSync(t.server.file("plugins/MiniWorld/claim-names.yml"), "utf8").includes("基地"),
+            "放弃改过名的领地后 claim-names.yml 里的名字被清掉");
 
     t.step("领地：放弃全部领地");
     m = p.mark();
@@ -325,6 +372,8 @@ export default {
     const ground = p.bot.blockAt(new Vec3(X1 + 5, Y - 1, Z1));
     await p.bot.placeBlock(ground, new Vec3(0, 1, 0));
     await t.sleep(1200);
+    const placed = await t.server.cmd(`execute if block ${X1 + 5} ${Y} ${Z1} minecraft:chest`, /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(placed), `箱子确实放到了目标位置（${placed}）`);
     await openClaims(p);
     t.check(p.findSlot(/^我的领地（0 块）$/), "放箱子后领地数仍是 0");
     t.check(!p.findSlot(/^1\. 主世界$/), "没有凭空多出领地");

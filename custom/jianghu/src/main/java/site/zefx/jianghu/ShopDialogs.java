@@ -143,13 +143,13 @@ final class ShopDialogs implements Listener {
     }
 
     private void renameDone(Player p, String result, Runnable back) {
-        JiangHu.msg(p, (result.startsWith("已") ? "&a" : "&e") + result);
+        JiangHu.msg(p, (result.startsWith("已把") ? "&a" : "&e") + result);
         reopenLater(p, back);
     }
 
     void openRenameHome(Player p, String old, Runnable back) {
         p.showDialog(dialog(Component.text("重命名家"),
-                List.of(DialogBody.plainMessage(head("把家「" + old + "」换个名字（1-16 个字，不能有空格；英文会变成小写）"), 300)),
+                List.of(DialogBody.plainMessage(head("把家「" + old + "」换个名字（1-16 个字，只能英文、数字和下划线；英文会变成小写）"), 300)),
                 List.of(DialogInput.text("n", Component.text("新名字")).initial(old).maxLength(16).width(240).build()),
                 DialogType.confirmation(
                         button("保存", null, 120, (v, a) -> renameDone(p, plugin.renameHome(p, old, v.getText("n")), back)),
@@ -171,7 +171,7 @@ final class ShopDialogs implements Listener {
             return;
         }
         pending.put(p.getUniqueId(), new Pending("home", old, 0, null, System.currentTimeMillis() + 30000, back));
-        JiangHu.msg(p, "&e在聊天栏输入家「" + old + "」的新名字（1-16 个字，不能有空格），输入「取消」放弃。");
+        JiangHu.msg(p, "&e在聊天栏输入家「" + old + "」的新名字（1-16 个字，只能英文、数字和下划线，英文会变成小写），输入「取消」放弃。");
     }
 
     void promptRenameClaim(Player p, long id, String oldName, String label, Runnable back) {

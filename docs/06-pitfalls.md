@@ -63,6 +63,7 @@
 27. **EssentialsSpawn 把重生点改到出生点**：`respawn-at-home=false` 时它会覆盖床/重生锚 → 插件 LOWEST 记下、HIGHEST 改回（`Gameplay.onRespawnEarly/Late`）。
 28. **GriefPrevention 放弃领地的坑**：不站在领地里、带子领地（要 `abandontoplevelclaim`）、放弃全部要再加 `confirm`，失败原因只在聊天栏 → 菜单的放弃按钮先自己判断再执行并直接提示。
 28b. **没有领地的新玩家第一次放箱子会被自动圈地**（2026-12-20 用户报告「放箱子莫名其妙变成领地」）：GriefPrevention 默认 `AutomaticNewPlayerClaimsRadius: 4`，玩家没有任何领地时第一次放箱子会在周围自动创建领地。处理：`patches.txt` 把该项改成 `-1` 关闭（重启生效）；之前已经自动圈出来的领地要本人站进去在菜单「我的领地 → 放弃脚下这块」或 `/abandonclaim` 放弃。18 号剧本加了「放弃全部后放箱子仍是 0 块领地」的回归检查。
+28c. **领地名清理的边界**：菜单「我的领地」放弃脚下/全部领地时会按 GriefPrevention 领地 id 清掉 `plugins/MiniWorld/claim-names.yml` 里的名字（18 号剧本有断言）；玩家直接在聊天栏打 `/abandonclaim`、`/abandontoplevelclaim`、`/abandonallclaims` 放弃的领地不会立刻清（没有额外监听 GP 事件）。GP 领地 id 递增不复用，残留条目不会套到新领地上，只是在文件里留着旧名字。
 29. **ClaimFly 会拦全图飞行**：它对所有玩家起飞都做领地检查 → 停用，领地飞行自己做（`flyGuard`）。
 30. **Essentials 回血冷却**：收金币后还被 60 秒冷却拦住 → 补丁把 `heal-cooldown` 改成 0。
 31. **打怪金币太多**：最初 2–300/只、每天 300，用户批评 → 普通怪平均 0.2、每天 20（专注 1 小时 = 24 金币，打怪只是零花）。

@@ -202,7 +202,7 @@ custom:jianghu            本仓库 custom/<模块名>/
   - 同名文件：`atlases/*.json` 合并 `sources`，其他后来的覆盖前面的（会打日志）。
   - zip 里文件时间固定为 2000-01-01，内容不变哈希就不变（玩家不重复下载）。
   - 输出 `plugins/MiniWorld/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。
-- 上传：先 `GET /pack.sha1` 看网页上是不是同一个包，不是才 `POST /api/server/pack`（带服务器密钥）。网页分块存，**上限 20 MB**（目前约 330 KB）。
+- 上传：先 `GET /pack.sha1` 看网页上是不是同一个包，不是才 `POST /api/server/pack`（带服务器密钥）。网页分块存，**上限 20 MB**（目前约一百多 KB）。
 - 下发：玩家进服 1 秒后，`sendResourcePacks`，地址 `https://mc.zefx.site/pack.zip?v=<sha1>`，带 sha1 校验，`required` 取 config（默认 false，可拒绝），提示文字取 `resource-pack.prompt` + 大小。包变了在线玩家会收到新包。
 - Cloudflare 人机验证：mc.zefx.site 对部分 IP 会出 Cloudflare 质询（Managed Challenge）。插件的 UA `JiangHu-Bridge/1.0` 在测试时没被拦；如果日志出现同步 403 / 资源包上传失败、或玩家一直下不来包，可能是被质询拦了。解决：在 Cloudflare 控制台 zefx.site → 安全 → WAF → 自定义规则，加一条「跳过（Skip）」规则，表达式如
   `(http.host eq "mc.zefx.site" and (starts_with(http.request.uri.path, "/api/server/") or http.request.uri.path in {"/pack.zip" "/pack.sha1"}))`，跳过托管质询/机器人防护。**这条规则目前没有建**（之前的令牌没有改 WAF 的权限），需要用户自己点或给有权限的令牌；具体菜单名以 Cloudflare 当时界面为准（未核实）。

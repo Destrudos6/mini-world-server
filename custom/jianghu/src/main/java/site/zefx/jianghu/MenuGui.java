@@ -255,9 +255,9 @@ final class MenuGui implements Listener {
         Gui g = create("homes", 6, "我的家");
         set(g, 4, item(Material.RED_BED, "我的家 " + homes.size() + (max < 0 ? "（不限）" : "/" + max), NamedTextColor.WHITE,
                 max < 0 ? "家数量不限" : "最多 " + max + " 个家，升级能解锁更多", "回家、改成脚下、重命名、删除"), null);
-        for (int i = 0; i < homes.size() && i < 9; i++) {
+        for (int i = 0; i < homes.size() && i < 8; i++) {
             JiangHu.HomeInfo h = homes.get(i);
-            int slot = 9 + (i / 3) * 12 + (i % 3) * 4;
+            int slot = 9 + (i / 2) * 9 + (i % 2) * 4;
             set(g, slot, item(Material.RED_BED, "回家：" + h.name(), NamedTextColor.GREEN, JiangHu.locText(h.location())), run(p, "home " + h.name()));
             set(g, slot + 1, item(Material.NAME_TAG, "改成脚下：" + h.name(), NamedTextColor.AQUA, JiangHu.locText(h.location()), "把家改到当前站的位置"),
                     e -> confirm(p, "把家「" + h.name() + "」改到脚下（覆盖原位置）？", () -> {

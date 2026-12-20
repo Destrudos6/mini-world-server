@@ -195,7 +195,7 @@ final class DialogMenus {
                     () -> command(p, "home " + h.name())));
         }
         if (!homes.isEmpty()) {
-            buttons.add(button("管理我的家…", "把某个家改到脚下，或删除", NamedTextColor.WHITE, () -> openHomeManage(p)));
+            buttons.add(button("管理我的家…", "把某个家改到脚下、重命名或删除", NamedTextColor.WHITE, () -> openHomeManage(p)));
         }
         if (max < 0 || homes.size() < max) {
             String next = plugin.nextHomeName(p);

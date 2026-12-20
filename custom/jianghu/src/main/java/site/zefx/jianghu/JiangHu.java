@@ -955,7 +955,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return "home" + Math.max(2, have.size() + 1);
     }
 
-    /** 菜单给家改名：走 Essentials 的 /renamehome，名字校验和它一致（英文小写、不能是 bed 或纯数字） */
+    /** 菜单给家改名：走 Essentials 的 /renamehome，名字先规范成小写英文/数字/下划线（其它字符会被 Essentials 悄悄换成下划线），不能重名、不能是 bed 或纯数字 */
     String renameHome(Player p, String oldName, String rawNew) {
         if (Bukkit.getPluginManager().getPlugin("Essentials") == null) return "没有安装 Essentials";
         if (!p.hasPermission("essentials.renamehome")) return "还没有改家名的权限";
@@ -965,11 +965,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (name == null) return "新名字不能为空";
         name = name.toLowerCase(Locale.ROOT);
         if (name.length() > 16) return "新名字最多 16 个字";
-        if (name.equals(old)) return "新名字和原来一样";
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
             if (Character.isWhitespace(c) || c == '§' || Character.isISOControl(c)) return "新名字不能有空格或特殊字符";
         }
+        // Essentials 的 /renamehome 会把其它字符用 StringUtil.safeString 转成下划线，先拒绝，避免提示失败但实际已改名或覆盖同名家
+        if (!name.matches("[a-z0-9_]+")) return "家名只能使用英文、数字和下划线";
+        if (name.equals(old)) return "新名字和原来一样";
         if (name.equals("bed")) return "不能用 bed 当名字";
         if (name.matches("\\d+")) return "名字不能全是数字";
         if (homeNames(p).contains(name)) return "已经有一个叫「" + name + "」的家了";

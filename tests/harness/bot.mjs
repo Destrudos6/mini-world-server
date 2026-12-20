@@ -179,6 +179,16 @@ export class Bot {
 
   get pos() { return this.bot.entity.position; }
   get mode() { return this.bot.game.gameMode; }
+
+  /** 屏幕右侧记分板（mineflayer 解析的当前 sidebar）：{title, lines}，没有就是 null */
+  sidebar() {
+    const sb = this.bot.scoreboard?.sidebar;
+    if (!sb) return null;
+    return {
+      title: plain(sb.title?.toString?.() ?? ""),
+      lines: sb.items.map((i) => plain(i.displayName?.toString?.() ?? i.name)),
+    };
+  }
 }
 
 export function itemName(it) {

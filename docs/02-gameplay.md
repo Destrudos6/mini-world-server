@@ -328,6 +328,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
 - 主菜单、子页和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）：主菜单有专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界（以及管理员开关/面板）；子页覆盖多个家、多块领地、在线玩家（tpa/tpahere/私聊/信任/取消信任）、飞行速度/飞行券/尾迹/称号、随身工具（含收费提示）、技能/看信/写信/网页密码。商品、精灵、等级、世界事件等密集列表和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）；ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单（同样有家/领地/玩家/消息设置子页）。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）。
 - 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
+- 屏幕右侧原生记分板（`ScoreboardHud`）：进服自动显示标题「迷你世界」和当前信息——境界/等级、累计专注小时、金币、今日专注分钟、连续天数、下一境界还差多少小时（网页开番茄钟时这一行改为「番茄钟 还剩 MM:SS」）、当前月相、世界事件（事件名和剩余天数，或下次事件倒计时）。每秒刷新，同步到新的网页数据时立即刷新；`config.yml` 的 `hud.enabled: false` 可关掉。用 Paper 原生侧边栏记分板，不需要资源包，也不依赖 TAB 或 PlaceholderAPI。
 
 ---
 

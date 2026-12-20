@@ -94,6 +94,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     WorldTune worldTune;
     WorldEvents worldEvents;
     ReviveManager revives;
+    ScoreboardHud hud;
 
     /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
@@ -152,6 +153,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         worldTune.start();
         worldEvents = new WorldEvents(this);
         revives = new ReviveManager(this);
+        hud = new ScoreboardHud(this);
+        Bukkit.getPluginManager().registerEvents(hud, this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -196,6 +199,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
         if (revives != null) revives.shutdown();
         if (worldTune != null) worldTune.stop();
@@ -312,6 +316,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (levelBonus != null) levelBonus.refreshAll();
         if (spirits != null) spirits.onSync();
         if (revives != null) revives.onSync(r);
+        if (hud != null) hud.tickAll();
         for (JsonElement el : r.getAsJsonArray("events")) {
             JsonObject ev = el.getAsJsonObject();
             long id = ev.get("id").getAsLong();

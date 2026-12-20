@@ -1,0 +1,88 @@
+// 屏幕右侧记分板：境界、累计专注、金币、今日专注、连续天数、下一境界/番茄钟倒计时、月相、世界事件。
+import { offlineUuid, sleep } from "../harness/util.mjs";
+import { resetPlayer, setLevel, adminOn, adminOff } from "./_lib.mjs";
+
+const PW = "test-pass-123";
+
+async function waitSidebar(t, bot, re, timeout = 20000) {
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < timeout) {
+    last = bot.sidebar();
+    if (last && last.lines.some((l) => re.test(l))) return last;
+    await sleep(300);
+  }
+  throw new Error(`${bot.name} 的记分板 ${timeout / 1000} 秒内没出现 ${re}。当前：${JSON.stringify(last)}`);
+}
+
+export default {
+  title: "屏幕右侧记分板（HUD）",
+  timeout: 180000,
+  async run(t) {
+    const p = await t.bot("TestPlayer");
+    const h = await t.bot("Hachimew");
+    await resetPlayer(t, "TestPlayer");
+    await resetPlayer(t, "Hachimew");
+    await adminOn(t, h);
+
+    t.step("记分板显示玩家数据：境界、专注、金币、今日专注、连续天数");
+    await setLevel(t, p, 8);
+    await t.worker.admin("coins", "TestPlayer", 777, "set");
+    let sb = await waitSidebar(t, p, /金币 777/);
+    t.trace(`记分板：${sb.title} / ${sb.lines.join(" | ")}`);
+    t.eq(sb.title, "迷你世界", "记分板标题是「迷你世界」");
+    t.check(sb.lines.some((l) => /境界 Lv\.8 .+/.test(l)), "显示 Lv.8 境界名");
+    t.check(sb.lines.some((l) => /累计专注 \d+\.\d 小时/.test(l)), "显示累计专注小时");
+    t.check(sb.lines.some((l) => /今日专注 \d+ 分钟/.test(l)), "显示今日专注分钟");
+    t.check(sb.lines.some((l) => /连续专注 \d+ 天/.test(l)), "显示连续专注天数");
+    t.check(sb.lines.some((l) => /下一境界 还差 \d+\.\d 小时/.test(l)), "没有番茄钟时显示下一境界还差多少小时");
+    t.check(sb.lines.some((l) => /月相 正常/.test(l)), "默认显示月相正常");
+    t.check(sb.lines.some((l) => /世界事件 无 · 下次 \d+ 天后/.test(l)), "默认显示世界事件倒计时");
+    let team = null;
+    for (let i = 0; i < 20 && !team; i++) { team = p.bot.teamMap?.[p.name] || null; if (!team) await sleep(300); }
+    t.trace(`TAB 队伍前缀：${team ? team.prefix.toString() : "（无）"}`);
+    t.check(!!team, "替换记分板后 TAB 的队伍（头顶前缀/排序）仍然生效");
+
+    t.step("月相和世界事件变化会实时反映在记分板上");
+    let m = h.cmd("jh bloodmoon");
+    await p.waitMsg(/血月升起/, 8000, m);
+    sb = await waitSidebar(t, p, /月相 血月/);
+    t.check(true, "开血月后记分板显示「月相 血月」");
+    m = h.cmd("jh bloodmoon");
+    await p.waitMsg(/血月退去/, 8000, m);
+    await waitSidebar(t, p, /月相 正常/);
+    t.check(true, "关血月后恢复「月相 正常」");
+
+    await t.server.cmd("jh event war 12", /已开启世界事件/, 8000);
+    await waitSidebar(t, p, /世界事件 战争 · 还剩 \d+ 天/);
+    t.check(true, "开战争事件后记分板显示事件名和剩余天数");
+    await t.server.cmd("jh event end", /已结束当前世界事件|世界事件：「.*」结束/, 8000);
+    await waitSidebar(t, p, /世界事件 无/);
+    t.check(true, "结束事件后恢复无事件倒计时");
+
+    t.step("网页开番茄钟：记分板显示倒计时；取消后恢复下一境界提示");
+    const setpw = await t.worker.server("/api/server/setpw", { uuid: offlineUuid("TestPlayer"), name: "TestPlayer", password: PW });
+    if (setpw.error) throw new Error("设置网页密码失败：" + setpw.error);
+    const lr = await fetch(t.worker.url + "/api/login", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "TestPlayer", password: PW }),
+    });
+    const cookie = (lr.headers.get("set-cookie") || "").split(";")[0];
+    if (!cookie.startsWith("jh=")) throw new Error("网页登录失败：" + (await lr.text()));
+    const fr = await fetch(t.worker.url + "/api/focus/start", {
+      method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ minutes: 2, label: "HUD 测试" }),
+    });
+    const frj = await fr.json();
+    if (frj.error) throw new Error("开始番茄失败：" + frj.error);
+    sb = await waitSidebar(t, p, /番茄钟 还剩 0[0-2]:\d\d/);
+    t.check(true, "番茄钟进行中记分板显示「番茄钟 还剩 MM:SS」");
+    const cr = await fetch(t.worker.url + "/api/focus/cancel", {
+      method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}",
+    });
+    if ((await cr.json()).error) throw new Error("取消番茄失败");
+    await waitSidebar(t, p, /下一境界 还差/);
+    sb = p.sidebar();
+    t.check(!sb.lines.some((l) => /番茄钟/.test(l)), "取消番茄后倒计时行消失");
+
+    await adminOff(t, h);
+  },
+};

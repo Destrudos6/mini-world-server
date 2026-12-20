@@ -38,20 +38,7 @@ final class Api {
                 .header("x-server-key", key)
                 .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
                 .build();
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
-            JsonObject o;
-            try {
-                o = GSON.fromJson(r.body(), JsonObject.class);
-            } catch (Exception e) {
-                o = null;
-            }
-            if (o == null) {
-                o = new JsonObject();
-                o.addProperty("error", "网页返回 " + r.statusCode());
-            }
-            o.addProperty("_status", r.statusCode());
-            return o;
-        });
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse);
     }
 
     CompletableFuture<JsonObject> get(String path) {
@@ -59,7 +46,21 @@ final class Api {
                 .timeout(Duration.ofSeconds(15))
                 .header("user-agent", "JiangHu-Bridge/1.0")
                 .GET().build();
-        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString())
-                .thenApply(r -> GSON.fromJson(r.body(), JsonObject.class));
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(Api::parse);
+    }
+
+    private static JsonObject parse(HttpResponse<String> r) {
+        JsonObject o;
+        try {
+            o = GSON.fromJson(r.body(), JsonObject.class);
+        } catch (Exception e) {
+            o = null;
+        }
+        if (o == null) {
+            o = new JsonObject();
+            o.addProperty("error", "网页返回 " + r.statusCode());
+        }
+        o.addProperty("_status", r.statusCode());
+        return o;
     }
 }

@@ -243,7 +243,8 @@ final class ShopGui implements Listener {
     /** 下单；成功后刷新界面（金币数先用返回值顶上，下一次同步会再校准） */
     void buy(Player p, JsonObject it, int count, String cat, int page) {
         plugin.api.post("/api/server/buy", Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(),
-                "item", it.get("key").getAsString(), "count", count)).thenAccept(r -> Bukkit.getScheduler().runTask(plugin, () -> {
+                "item", it.get("key").getAsString(), "count", count)).thenAccept(r -> plugin.runMain(() -> {
+            if (!p.isOnline()) return;
             if (r.has("error")) {
                 JiangHu.msg(p, "&c" + r.get("error").getAsString());
                 p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);

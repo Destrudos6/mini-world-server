@@ -11,7 +11,7 @@
 
 | 类 | 职责 | 关键方法 |
 |---|---|---|
-| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒 | `onEnable`、`sync`、`handleSync`、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`jh()`（/jh 子命令） |
+| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒、家和领地数据/改名 | `onEnable`、`sync`、`handleSync`、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`renameHome`、`renameClaim`、`jh()`（/jh 子命令） |
 | `Api` | 和网页通信（`java.net.http`），请求头 `x-server-key`、UA `JiangHu-Bridge/1.0`；返回 JSON 加 `_status` | `post`、`get`、`base`、`key` |
 | `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`flushCoins`、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
 | `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
@@ -26,11 +26,11 @@
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
 | `TwilightBoss` | 三个首领：生成、Boss 血条、技能、奖励、小兵、闲置消失、首领奖励属性、法杖 | `TYPES`、`spawn`、`skills`、`tick`、`onDeath`、`decorate`、`onUse`（信物、法杖）、`adminSummon`、`attachAll` |
 | `TwilightModels` | 反射调用 BetterModel，把 `tw_<id>` 模型套到首领上，**只给装了资源包的玩家显示** | `attach`、`attack`（攻击动画）、`packLoaded`、`packGone`、`has` |
-| `LookPack` | 资源包：合成（BetterModel 包 + 道具外观；检测到旧 MCGUI 插件时才并入旧菜单包）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
-| `DialogMenus` | Paper 原生 Dialog 主菜单、子页和二次确认：我的家（多 home：回家/新建/改名/删除）、我的领地（多块及子领地列表/信任/爆炸开关/放弃脚下或全部/卡住）、在线玩家（tpa/tpahere/私聊/信任）、传送回城、飞行与外观、随身工具、消息与设置；旧客户端/Via 测试环境由 `MenuGui` 箱子界面兜底 | `supported`、`openMain`、`openHomes`、`openHomeManage`、`openHomeDetail`、`openClaims`、`openPlayers`、`openPlayer`、`openTravel`、`openStyle`、`openTools`、`openMisc`、`confirm` |
+| `LookPack` | 资源包：合成（BetterModel 包 + 道具外观，不再含已移除的 MCGUI 菜单界面）、上传网页、下发、记录谁装好了 | `check`（每 30 秒）、`build`、`merge`（atlases 合并 sources）、`upload`、`send`、`onStatus`、`has(p)` |
+| `DialogMenus` | Paper 原生 Dialog 主菜单、子页和二次确认：我的家（多 home：回家/新建/改名/删除）、我的领地（多块及子领地列表/重命名/信任/爆炸开关/放弃脚下或全部/卡住）、在线玩家（tpa/tpahere/私聊/信任）、传送回城、飞行与外观、随身工具、消息与设置；旧客户端/Via 测试环境由 `MenuGui` 箱子界面兜底 | `supported`、`openMain`、`openHomes`、`openHomeManage`、`openHomeDetail`、`openClaims`、`openClaimRename`、`openPlayers`、`openPlayer`、`openTravel`、`openStyle`、`openTools`、`openMisc`、`confirm` |
 | `MenuGui` | 箱子界面菜单（主菜单、等级、我的家、我的领地、在线玩家/单个玩家、传送、消息与设置、世界事件、管理 7 标签、道具列表、单个玩家管理）、通用确认页 | `open`、`openHomes`、`openClaims`、`openPlayers`、`openPlayer`、`openMisc`、`openLevels`、`openTpa`、`openEvents`、`openAdmin(tab)`、`openAdminItems`、`openAdminPlayer`、`confirm`、`admin`、`unlockLevel`、`feature` |
 | `ShopGui` | 箱子界面商店 | `open(cat,page)`、`buy` |
-| `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量 | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy` |
+| `ShopDialogs` | 原版对话框（Dialog）：设网页密码、商店搜索、写信、称号、管理员改数值、选购买数量、家和领地改名；箱子/旧客户端改名在聊天栏等输入（30 秒，`AsyncChatEvent`） | `openWebPassword`、`openSearch`、`openMail`、`openTitle`、`openAdminData`、`openBuy`、`openRenameHome`、`openRenameClaim`、`promptRenameHome`、`promptRenameClaim`、`onChat` |
 | `AdminMode` | 管理模式（见 docs/02 第 11 节） | `active(p)`、`listed(name)`、`enable`、`disable`、`toggle`、`cleanup`、`tick`（每秒跟随 OP 状态）、`revokeAll`（开服） |
 | `WhitelistFix` | 白名单/OP 的 UUID 修正：离线模式改离线 UUID；正版模式按 Mojang 正版 UUID 异步同步白名单；读 `whitelist.txt`/`admins.txt` | `whitelisted()`/`admins()`、`offline(name)`、`fixOps`（离线每分钟）、`check`（离线改 whitelist.json 并 reload）、`checkOnline`/`applyOnline`/`mergeOnline`（正版异步查询、主线程写 whitelist.json 并 reload，失败每分钟重试）、`deopAll`、`onConsole`/`onPlayerCmd` |
 
@@ -59,6 +59,7 @@
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
 | MenuGui / ShopGui | `InventoryClickEvent`、`InventoryDragEvent`（holder 是自己的 `Gui`/`Holder` 才处理） |
+| ShopDialogs | `AsyncChatEvent`（箱子/旧客户端改名输入，有等待输入时才取消聊天）、`PlayerQuitEvent`（清掉等待输入） |
 | AdminMode | `PlayerJoinEvent`(LOWEST)、`PlayerQuitEvent`(MONITOR) |
 | ScoreboardHud | `PlayerJoinEvent`、`PlayerQuitEvent`（维护每玩家的侧边栏记分板） |
 | WhitelistFix | `ServerCommandEvent`、`PlayerCommandPreprocessEvent`(MONITOR) |
@@ -168,7 +169,7 @@
 | `twilight.boss-idle-minutes` | 20 | 首领闲置消失 |
 | `twilight.lich-staff-cooldown` / `lich-staff-damage` | 2 / 7 | 巫妖法杖 |
 | `twilight.bosses.<naga\|lich\|hydra>.health/attack/scale` | 300,8,5 / 400,7,2.5 / 600,12,1.6 | 首领（血 ≤1024、体型 ≤16） |
-| `resource-pack.enabled` / `required` / `prompt` | true / false / 「菜单界面、暮色世界和特殊道具的外观，需要下载」 | 资源包 |
+| `resource-pack.enabled` / `required` / `prompt` | true / false / 「暮色世界和特殊道具的外观，需要下载」 | 资源包（老配置里的旧提示「菜单界面、……」开服时自动改成新提示） |
 | `spirit.enabled` | true | 精灵功能开关 |
 | `spirit.tier2-hours` / `tier3-hours` | 10 / 55 | 累计专注满多少小时解锁精灵 2/3 阶技能 |
 | `spirit.starter-ball` | true | 首次打开精灵界面且无精灵/抓宠球时赠送空抓宠球 |
@@ -191,7 +192,7 @@
 现代客户端的主菜单、子页和确认框由 `DialogMenus` 用 Paper Dialog API 构建：按钮回调直接调用既有命令或 `MenuGui`/`ShopGui` 页面。主菜单入口：专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界，以及管理模式/管理员面板。商品、精灵、等级、世界事件和管理员页面继续使用箱子界面；ViaVersion 后的旧协议客户端和自动化机器人自动走 `MenuGui` 箱子界面（主菜单同样有我的家/我的领地/在线玩家/消息与设置入口，以及多 home、多领地及子领地、玩家操作子页）。
 家数量上限走 Essentials `getHomeLimit` 反射（与 `/sethome` 一致，`unlimited` 显示不限）；菜单信任/取消信任通过 `JiangHu.trustAtFoot` 要求站在自己的领地里，避免 GriefPrevention 站在外面时把权限改到所有领地。
 
-家/领地/玩家数据在 `JiangHu` 共用：`homes(p)`/`homeNames(p)`（反射读 Essentials 所有家并按 home/home2… 排序）、`maxHomes(p)`（按 `essentials.sethome.multiple.homeN` 权限）、`nextHomeName(p)`（下一个空位）、`claimOverview(p)`（反射读 GriefPrevention `PlayerData.getClaims()`/`getRemainingClaimBlocks()`，返回 `ClaimInfo` 列表）、`claimStatus(p)`、`abandonClaim(p, all)`（先判断是否在领地/是否自己的/带子领地用 `abandontoplevelclaim`，全部用 `abandonallclaims confirm`，返回中文结果）。菜单里的敏感操作（新建/覆盖/删除家、放弃领地、信任/取消信任、爆炸开关、管理模式）都先走 `MenuGui.confirm` 二次确认。
+家/领地/玩家数据在 `JiangHu` 共用：`homes(p)`/`homeNames(p)`（反射读 Essentials 所有家并按 home/home2… 排序）、`maxHomes(p)`（按 `essentials.sethome.multiple.homeN` 权限）、`nextHomeName(p)`（下一个空位）、`renameHome(p, old, new)`（校验后调用 Essentials `/renamehome`）、`claimOverview(p)`（反射读 GriefPrevention `PlayerData.getClaims()`/`getRemainingClaimBlocks()`，返回 `ClaimInfo` 列表，含领地 id 和自定义名字）、`claimStatus(p)`、`renameClaim(p, id, new)`（校验归属后存 `claim-names.yml`，按 GP 领地 id 存，子领地也可单独改；放弃领地时顺手清掉名字）、`abandonClaim(p, all)`（先判断是否在领地/是否自己的/带子领地用 `abandontoplevelclaim`，全部用 `abandonallclaims confirm`，返回中文结果）。菜单里的敏感操作（新建/覆盖/删除家、放弃领地、信任/取消信任、爆炸开关、管理模式）都先走 `MenuGui.confirm` 二次确认；改名通过对话框/聊天输入新名字，非破坏性操作不额外二次确认。
 
 输入类表单（网页密码、商店搜索、写信、称号、管理员数值、购买数量）在 `ShopDialogs`。需要新增菜单按钮时，Dialog 在 `DialogMenus.openMain` 和对应子页加，箱子兜底在 `MenuGui.open` 和对应子页加；权限未解锁时沿用 `MenuGui.unlockLevel` 显示等级/还差多少小时提示。
 

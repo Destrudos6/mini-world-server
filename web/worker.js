@@ -255,7 +255,7 @@ export class Hub extends DurableObject {
     if (this._packMeta !== undefined) return this._packMeta;
     const m = this.one("SELECT sha, size FROM pack_meta WHERE id = 1");
     if (m) return (this._packMeta = m);
-    // 还没传过新版：用旧表里那一整包（MCGUI 界面包）
+    // 还没传过新版：用旧表里那一整包（旧的兼容数据）
     const old = this.one("SELECT sha, length(data) AS size FROM pack WHERE id = 1");
     if (!old) return (this._packMeta = null);
     this.tx(() => {
@@ -443,7 +443,7 @@ export class Hub extends DurableObject {
     const isZip = (req.headers.get("content-type") || "").includes("application/zip");
     const body = req.method === "POST" && !isZip ? await req.json().catch(() => ({})) : {};
 
-    // 服务器资源包（菜单界面 + 暮色首领模型 + 道具外观，江湖插件开服时合成上传），玩家进服时下载
+    // 服务器资源包（暮色首领模型 + 道具外观，江湖插件开服时合成上传），玩家进服时下载
     // 分块存（每块 1 MB，Durable Object 单个值有大小上限），整包最多 20 MB
     if (path === "/pack.zip" || path === "/pack.sha1") {
       const meta = this.packMeta();

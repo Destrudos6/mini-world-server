@@ -5,6 +5,7 @@ permissions:
 - essentials.home
 - essentials.sethome
 - essentials.delhome
+- essentials.renamehome
 - essentials.sethome.multiple
 - essentials.tpa
 - essentials.tpaccept

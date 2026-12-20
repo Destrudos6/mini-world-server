@@ -74,7 +74,7 @@
 
 1. **编译 `custom/*/`**：Temurin JDK 25 + Gradle 9.2.1，`gradle --no-daemon build -x test`，jar 复制到 `build-out/<模块名>.jar`。
 2. **发布到 Release `custom-latest`**（`gh release upload --clobber`）。服务器从 `https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar` 下载。
-3. **`scripts/resolve.py`**：查 Paper 最新 STABLE 构建（fill.papermc.io v3）、每个插件支持 `MC_VERSION` 的最新 release（Modrinth/Hangar；Jenkins 取 lastSuccessfulBuild），算 sha256，写 `plugins.lock`。找不到的写进 `build-out/problems.txt` 并在日志里警告。
+3. **`scripts/resolve.py`**：查 Paper 最新 STABLE 构建（fill.papermc.io v3）、每个插件支持 `MC_VERSION` 的最新 release（Modrinth/Hangar；Jenkins 取 lastSuccessfulBuild），算 sha256，写 `plugins.lock`。查询失败的沿用旧 `plugins.lock` 里的那一行（只有 `plugins.txt` 里删掉的插件才移除），并写进 `build-out/problems.txt` 在日志里警告。
 4. **备份插件到 Release `plugins-mirror`**（非 GitHub 地址的 jar 全部下载一份上传）。
 5. **`scripts/gen_ranks.py`**：`ranks.txt` → `ranks.json` + LuckPerms 分组。
 6. **有变化就提交**：`plugins.lock`、`ranks.json`、`server/plugins/LuckPerms`，同时更新 `.version`（时间戳），提交人 `github-actions[bot]`，信息「自动更新插件版本 YYYY-MM-DD」。

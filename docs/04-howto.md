@@ -198,6 +198,7 @@ custom:jianghu            本仓库 custom/<模块名>/
 - 合成（`LookPack.check`，开服 8 秒后，之后每 30 秒检查）：
   1. BetterModel 包 `plugins/BetterModel/build.zip`（或 `build/` 目录）；开服 3 分钟内等它生成；
   2. 插件 jar 里 `pack/`（按 `files.txt` 清单）。
+  - 只合成这两份；菜单已经改成 Paper 原生 Dialog，不再找 MCGUI 插件，也不再并入 MCGUI 菜单界面包。
   - 同名文件：`atlases/*.json` 合并 `sources`，其他后来的覆盖前面的（会打日志）。
   - zip 里文件时间固定为 2000-01-01，内容不变哈希就不变（玩家不重复下载）。
   - 输出 `plugins/MiniWorld/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。

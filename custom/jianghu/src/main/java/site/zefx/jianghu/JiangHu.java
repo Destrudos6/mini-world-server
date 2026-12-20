@@ -21,6 +21,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Firework;
@@ -38,6 +39,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
+import java.io.File;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -122,6 +124,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onEnable() {
         saveDefaultConfig();
         getConfig().options().copyDefaults(true); // 新加的配置项补进 config.yml，方便调
+        // 菜单改用原生 Dialog 后资源包不再包含 MCGUI 菜单界面；老服务器配置里的旧提示改掉
+        if ("菜单界面、暮色世界和特殊道具的外观，需要下载".equals(getConfig().getString("resource-pack.prompt"))) {
+            getConfig().set("resource-pack.prompt", "暮色世界和特殊道具的外观，需要下载");
+        }
         saveConfig();
         trailKey = key("trail");
         String key = getConfig().getString("key", "");
@@ -162,6 +168,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             });
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getPluginManager().registerEvents(dialogs, this);
         Bukkit.getPluginManager().registerEvents(shopGui, this);
         Bukkit.getPluginManager().registerEvents(menuGui, this);
         Bukkit.getPluginManager().registerEvents(gameplay, this);
@@ -520,12 +527,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     // ---------- 飞行：领地飞行只在自己领地；券到期自动落地 ----------
     private final Map<UUID, Long> claimGrace = new HashMap<>();
-    private java.lang.reflect.Method gpGetClaimAt, gpOwner, gpClaimLesser, gpClaimGreater, gpGetClaims, gpRemaining;
+    private java.lang.reflect.Method gpGetClaimAt, gpOwner, gpClaimLesser, gpClaimGreater, gpClaimId, gpGetClaims, gpRemaining;
     private Object gpStore;
     private boolean gpTried;
 
     record HomeInfo(String name, Location location) {}
-    record ClaimInfo(String world, String worldKey, int centerX, int centerZ, int width, int length, int area, boolean sub) {}
+    record ClaimInfo(String world, String worldKey, int centerX, int centerZ, int width, int length, int area, boolean sub, long id, String name) {}
     record ClaimOverview(int remaining, List<ClaimInfo> claims) {}
 
     private boolean gpReady() {
@@ -540,6 +547,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             gpOwner = claim.getMethod("getOwnerID");
             gpClaimLesser = claim.getMethod("getLesserBoundaryCorner");
             gpClaimGreater = claim.getMethod("getGreaterBoundaryCorner");
+            gpClaimId = claim.getMethod("getID");
             Class<?> pd = Class.forName("me.ryanhamshire.GriefPrevention.PlayerData");
             gpGetClaims = pd.getMethod("getClaims");
             gpRemaining = pd.getMethod("getRemainingClaimBlocks");
@@ -629,10 +637,112 @@ public final class JiangHu extends JavaPlugin implements Listener {
         int width = Math.max(1, hi.getBlockX() - lo.getBlockX() + 1);
         int length = Math.max(1, hi.getBlockZ() - lo.getBlockZ() + 1);
         World w = lo.getWorld();
+        long id = -1;
+        try {
+            Object v = gpClaimId.invoke(c);
+            if (v instanceof Number n) id = n.longValue();
+        } catch (Throwable ignored) {}
         list.add(new ClaimInfo(worldLabel(w), w == null ? "" : w.getName(),
-                lo.getBlockX() + width / 2, lo.getBlockZ() + length / 2, width, length, width * length, sub));
+                lo.getBlockX() + width / 2, lo.getBlockZ() + length / 2, width, length, width * length, sub,
+                id, id >= 0 ? claimNames().get(id) : null));
         Object kids = c.getClass().getField("children").get(c);
         if (kids instanceof Collection<?> cs) for (Object k : cs) addClaimInfo(k, list, true);
+    }
+
+    private Map<Long, String> claimNames;
+    private Map<Long, String> claimNames() {
+        if (claimNames == null) {
+            claimNames = new HashMap<>();
+            try {
+                YamlConfiguration y = YamlConfiguration.loadConfiguration(new File(getDataFolder(), "claim-names.yml"));
+                for (String k : y.getKeys(false)) {
+                    String v = y.getString(k);
+                    if (v != null && !v.isBlank()) claimNames.put(Long.parseLong(k), v);
+                }
+            } catch (Throwable t) {
+                getLogger().warning("读取领地名字失败：" + t);
+            }
+        }
+        return claimNames;
+    }
+
+    private void saveClaimNames() {
+        try {
+            YamlConfiguration y = new YamlConfiguration();
+            for (Map.Entry<Long, String> e : claimNames().entrySet()) y.set(String.valueOf(e.getKey()), e.getValue());
+            y.save(new File(getDataFolder(), "claim-names.yml"));
+        } catch (Throwable t) {
+            getLogger().warning("保存领地名字失败：" + t);
+        }
+    }
+
+    private Object findClaim(Player p, long id) {
+        if (id < 0) return null;
+        Object pd = gpPlayerData(p);
+        if (pd == null) return null;
+        try {
+            for (Object c : (Collection<?>) gpGetClaims.invoke(pd)) {
+                Object got = findClaim(c, id);
+                if (got != null) return got;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private Object findClaim(Object c, long id) throws Exception {
+        Object v = gpClaimId.invoke(c);
+        if (v instanceof Number n && n.longValue() == id) return c;
+        Object kids = c.getClass().getField("children").get(c);
+        if (kids instanceof Collection<?> cs) for (Object k : cs) {
+            Object got = findClaim(k, id);
+            if (got != null) return got;
+        }
+        return null;
+    }
+
+    private void addClaimIds(Object c, List<Long> ids) throws Exception {
+        Object v = gpClaimId.invoke(c);
+        if (v instanceof Number n) ids.add(n.longValue());
+        Object kids = c.getClass().getField("children").get(c);
+        if (kids instanceof Collection<?> cs) for (Object k : cs) addClaimIds(k, ids);
+    }
+
+    private void collectClaimIds(Player p, List<Long> ids) {
+        Object pd = gpPlayerData(p);
+        if (pd == null) return;
+        try {
+            for (Object c : (Collection<?>) gpGetClaims.invoke(pd)) addClaimIds(c, ids);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void forgetClaimIds(List<Long> ids) {
+        boolean changed = false;
+        for (Long id : ids) changed |= claimNames().remove(id) != null;
+        if (changed) saveClaimNames();
+    }
+
+    /** 菜单给领地名：只会改自己名下的领地，名字存在 plugins/MiniWorld/claim-names.yml（按 GP 领地 id 存） */
+    String renameClaim(Player p, long id, String raw) {
+        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return "没有安装领地插件";
+        if (findClaim(p, id) == null) return "这块领地已经不在了";
+        String name = cleanName(raw);
+        if (name == null) return "新名字不能为空";
+        if (name.length() > 16) return "新名字最多 16 个字";
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '§' || Character.isISOControl(c)) return "新名字里有不能用的字符";
+        }
+        claimNames().put(id, name);
+        saveClaimNames();
+        return "已把这块领地改名为「" + name + "」";
+    }
+
+    private static String cleanName(String raw) {
+        if (raw == null) return null;
+        String n = raw.trim();
+        return n.isEmpty() ? null : n;
     }
 
     String claimStatus(Player p) {
@@ -652,8 +762,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (all) {
             int before = claimCount(p);
             if (before == 0) return "你还没有领地";
+            List<Long> ids = new ArrayList<>();
+            collectClaimIds(p, ids);
             p.performCommand("abandonallclaims confirm");
             int after = claimCount(p);
+            if (after == 0) forgetClaimIds(ids);
             return after < 0 ? null : (after == 0 ? "已放弃全部领地" : "放弃失败，请稍后再试");
         }
         Object at = gpClaimAtRaw(p);
@@ -663,8 +776,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
             Object children = at.getClass().getField("children").get(at);
             // 站在子领地里时 GP 的 abandontoplevelclaim 仍只删脚下这块（连同它下面的子领地），不会删父领地
             boolean hasChildren = children instanceof Collection<?> cs && !cs.isEmpty();
+            List<Long> ids = new ArrayList<>();
+            addClaimIds(at, ids);
             p.performCommand(hasChildren ? "abandontoplevelclaim" : "abandonclaim");
-            return gpClaimAtRaw(p) != at ? "已放弃脚下的领地" : "放弃失败，请稍后再试";
+            boolean gone = gpClaimAtRaw(p) != at;
+            if (gone) forgetClaimIds(ids);
+            return gone ? "已放弃脚下的领地" : "放弃失败，请稍后再试";
         } catch (Throwable t) {
             getLogger().warning("放弃领地失败：" + t);
             return "放弃领地失败，请到聊天栏输入 /abandonclaim";
@@ -836,6 +953,29 @@ public final class JiangHu extends JavaPlugin implements Listener {
             if (!have.contains(name)) return name;
         }
         return "home" + Math.max(2, have.size() + 1);
+    }
+
+    /** 菜单给家改名：走 Essentials 的 /renamehome，名字校验和它一致（英文小写、不能是 bed 或纯数字） */
+    String renameHome(Player p, String oldName, String rawNew) {
+        if (Bukkit.getPluginManager().getPlugin("Essentials") == null) return "没有安装 Essentials";
+        if (!p.hasPermission("essentials.renamehome")) return "还没有改家名的权限";
+        String old = oldName == null ? "" : oldName.toLowerCase(Locale.ROOT);
+        if (!homeNames(p).contains(old)) return "找不到家「" + oldName + "」";
+        String name = cleanName(rawNew);
+        if (name == null) return "新名字不能为空";
+        name = name.toLowerCase(Locale.ROOT);
+        if (name.length() > 16) return "新名字最多 16 个字";
+        if (name.equals(old)) return "新名字和原来一样";
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (Character.isWhitespace(c) || c == '§' || Character.isISOControl(c)) return "新名字不能有空格或特殊字符";
+        }
+        if (name.equals("bed")) return "不能用 bed 当名字";
+        if (name.matches("\\d+")) return "名字不能全是数字";
+        if (homeNames(p).contains(name)) return "已经有一个叫「" + name + "」的家了";
+        boolean ok = p.performCommand("renamehome " + old + " " + name);
+        if (!ok || !homeNames(p).contains(name)) return "改名失败，请到聊天栏输入 /renamehome " + old + " " + name;
+        return "已把家「" + old + "」改名为「" + name + "」";
     }
 
     /** 这条命令是否需要确认；需要就返回说明 */

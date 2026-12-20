@@ -254,10 +254,10 @@ final class MenuGui implements Listener {
         int max = plugin.maxHomes(p);
         Gui g = create("homes", 6, "我的家");
         set(g, 4, item(Material.RED_BED, "我的家 " + homes.size() + (max < 0 ? "（不限）" : "/" + max), NamedTextColor.WHITE,
-                max < 0 ? "家数量不限" : "最多 " + max + " 个家，升级能解锁更多", "回家、改成脚下、删除"), null);
-        for (int i = 0; i < homes.size() && i < 12; i++) {
+                max < 0 ? "家数量不限" : "最多 " + max + " 个家，升级能解锁更多", "回家、改成脚下、重命名、删除"), null);
+        for (int i = 0; i < homes.size() && i < 9; i++) {
             JiangHu.HomeInfo h = homes.get(i);
-            int slot = 9 + i * 3;
+            int slot = 9 + (i / 3) * 12 + (i % 3) * 4;
             set(g, slot, item(Material.RED_BED, "回家：" + h.name(), NamedTextColor.GREEN, JiangHu.locText(h.location())), run(p, "home " + h.name()));
             set(g, slot + 1, item(Material.NAME_TAG, "改成脚下：" + h.name(), NamedTextColor.AQUA, JiangHu.locText(h.location()), "把家改到当前站的位置"),
                     e -> confirm(p, "把家「" + h.name() + "」改到脚下（覆盖原位置）？", () -> {
@@ -271,6 +271,11 @@ final class MenuGui implements Listener {
                         plugin.run(p, "delhome " + h.name());
                         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) openHomes(p); }, 3L);
                     }, () -> openHomes(p)));
+            set(g, slot + 3, item(Material.NAME_TAG, "重命名：" + h.name(), NamedTextColor.WHITE, "给这个家换个名字"),
+                    e -> {
+                        p.closeInventory();
+                        plugin.dialogs().promptRenameHome(p, h.name(), () -> openHomes(p));
+                    });
         }
         if (homes.isEmpty()) set(g, 22, item(Material.PAPER, "还没有家", NamedTextColor.GRAY, "点下方「在脚下新建家」"), null);
         if (max < 0 || homes.size() < max) {
@@ -303,9 +308,16 @@ final class MenuGui implements Listener {
         set(g, 4, item(Material.GOLDEN_SHOVEL, "我的领地（" + over.claims().size() + " 块）", NamedTextColor.GOLD, info.toArray(new String[0])), null);
         for (int i = 0; i < over.claims().size() && i < 36; i++) {
             JiangHu.ClaimInfo cl = over.claims().get(i);
-            set(g, 9 + i, item(Material.GRASS_BLOCK, (i + 1) + ". " + cl.world() + (cl.sub() ? "（子领地）" : ""), NamedTextColor.WHITE,
+            String target = cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ")" + (cl.sub() ? "（子领地）" : "");
+            set(g, 9 + i, item(Material.GRASS_BLOCK, (i + 1) + ". " + (cl.name() != null ? "「" + cl.name() + "」 " : "")
+                            + cl.world() + (cl.sub() ? "（子领地）" : ""), NamedTextColor.WHITE,
                     "中心 (" + cl.centerX() + ", " + cl.centerZ() + ")",
-                    cl.width() + "×" + cl.length() + " · " + cl.area() + " 格"), null);
+                    cl.width() + "×" + cl.length() + " · " + cl.area() + " 格",
+                    "点一下给这块领地改名"),
+                    e -> {
+                        p.closeInventory();
+                        plugin.dialogs().promptRenameClaim(p, cl.id(), cl.name(), target, () -> openClaims(p));
+                    });
         }
         if (over.claims().isEmpty()) set(g, 22, item(Material.PAPER, "还没有领地", NamedTextColor.GRAY, "拿金铲子右键两个对角圈地"), null);
         set(g, 45, item(Material.NAME_TAG, "谁有权限", NamedTextColor.WHITE, "列出脚下领地的信任名单"), run(p, "trustlist"));

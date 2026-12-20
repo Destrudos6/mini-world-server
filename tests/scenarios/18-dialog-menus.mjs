@@ -1,6 +1,7 @@
 // 菜单补全（Dialog 菜单与旧客户端回退的箱子菜单共用数据/逻辑）：多个家（新建、回家、改名、删除）、
-// 多块领地（列表、信任/取消信任、爆炸开关、放弃脚下/全部）、在线玩家页（tpa/tpahere/私聊/信任）、
-// 主菜单里的领地/家/玩家/消息设置入口。机器人走 ViaVersion 旧协议，实际点的是箱子回退界面。
+// 多块领地（列表、改名、信任/取消信任、爆炸开关、放弃脚下/全部）、在线玩家页（tpa/tpahere/私聊/信任）、
+// 主菜单里的领地/家/玩家/消息设置入口；以及放箱子不会自动圈地。机器人走 ViaVersion 旧协议，实际点的是箱子回退界面。
+import fs from "node:fs";
 import vec3 from "vec3";
 import { resetPlayer, setLevel, arena, tp } from "./_lib.mjs";
 
@@ -122,7 +123,7 @@ export default {
     await p.click(/^回家：home2$/);
     await waitNear(p, X1 + 4.5, Z1 + 0.5);
 
-    t.step("家：把 home 改成脚下位置，再取消一次删除、确认删除 home2");
+    t.step("家：把 home 改成脚下位置，再把 home2 改名");
     await tp(t, p, X1 + 2.5, Y, Z1 + 0.5);
     await openHomes(p);
     await p.click(/^改成脚下：home$/);
@@ -131,16 +132,38 @@ export default {
     await p.waitWindow(/^我的家$/);
     t.check(/202, 64, 200/.test(p.findSlot(/^回家：home$/).lore), "home 的新位置已更新");
 
-    await p.click(/^删除：home2$/);
-    await p.waitWindow(/^删除家「home2」？$/);
+    let m = p.mark();
+    await p.click(/^重命名：home2$/);
+    await p.waitMsg(/在聊天栏输入家「home2」的新名字/, 8000, m);
+    m = p.mark();
+    p.bot.chat("mybase");
+    await p.waitMsg(/已把家「home2」改名为「mybase」/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    const renamedHome = p.findSlot(/^回家：mybase$/);
+    t.check(renamedHome, "改名后列表里是 mybase");
+    t.check(!p.findSlot(/^回家：home2$/), "旧名字 home2 已不在");
+    t.check(/204, 64, 200/.test(renamedHome.lore), `改名后位置不变（${renamedHome.lore}）`);
+
+    t.step("家：重名会被拒绝；取消删除再确认删除 mybase");
+    m = p.mark();
+    await p.click(/^重命名：home$/);
+    await p.waitMsg(/在聊天栏输入家「home」的新名字/, 8000, m);
+    m = p.mark();
+    p.bot.chat("mybase");
+    await p.waitMsg(/已经有一个叫「mybase」的家了/, 8000, m);
+    await p.waitWindow(/^我的家$/);
+    t.check(p.findSlot(/^回家：home$/) && p.findSlot(/^回家：mybase$/), "重名被拒绝，两个家都还在");
+
+    await p.click(/^删除：mybase$/);
+    await p.waitWindow(/^删除家「mybase」？$/);
     await p.click(/^取消$/);
     await p.waitWindow(/^我的家$/);
-    t.check(p.findSlot(/^回家：home2$/), "取消删除后 home2 还在");
-    await p.click(/^删除：home2$/);
-    await p.waitWindow(/^删除家「home2」？$/);
+    t.check(p.findSlot(/^回家：mybase$/), "取消删除后 mybase 还在");
+    await p.click(/^删除：mybase$/);
+    await p.waitWindow(/^删除家「mybase」？$/);
     await p.click(/^确定$/);
     await p.waitWindow(/^我的家$/);
-    t.check(!p.findSlot(/^回家：home2$/), "确认后 home2 已删除");
+    t.check(!p.findSlot(/^回家：mybase$/), "确认后 mybase 已删除");
     t.check(p.findSlot(/^我的家 1\/3$/), "列表回到 1/3");
     await clearHomes(p);
     p.closeWindow();
@@ -167,6 +190,20 @@ export default {
     const info = p.findSlot(/^我的领地（2 块）$/);
     t.check(/还能圈 \d+ 格/.test(info.lore), `显示剩余格子（${info.lore}）`);
 
+    t.step("领地页：点一块领地可以改名，名字存到 claim-names.yml");
+    m = p.mark();
+    await p.click(/^1\. 主世界$/);
+    await p.waitMsg(/在聊天栏输入领地「主世界 \(200, 200\)」的新名字/, 8000, m);
+    m = p.mark();
+    p.bot.chat("基地");
+    await p.waitMsg(/已把这块领地改名为「基地」/, 8000, m);
+    await p.waitWindow(/^我的领地$/);
+    const namedClaim = p.findSlot(/^1\. 「基地」 主世界$/);
+    t.check(namedClaim, "改名后第 1 块显示新名字");
+    t.check(/21×21/.test(namedClaim.lore) && /441 格/.test(namedClaim.lore), `改名后尺寸面积不变（${namedClaim.lore}）`);
+    t.check(p.findSlot(/^2\. 主世界$/), "第 2 块领地没受影响");
+    t.check(fs.readFileSync(t.server.file("plugins/MiniWorld/claim-names.yml"), "utf8").includes("基地"), "名字写进 claim-names.yml");
+
     t.step("领地页：站在外面时菜单拒绝信任/取消信任（避免误改所有领地）");
     await tp(t, p, X1 + 60.5, Y, Z1 + 60.5);
     await openClaims(p);
@@ -176,7 +213,7 @@ export default {
     await p.click(/^Hachimew$/);
     await p.waitWindow(/^玩家 · Hachimew$/);
     t.check(/要先站到自己的领地里/.test(p.findSlot(/^信任（脚下领地）$/).lore), "外面时信任按钮提示先站进领地");
-    let m = p.mark();
+    m = p.mark();
     await p.click(/^信任（脚下领地）$/);
     await p.waitMsg(/先站到自己的领地里面再信任/, 8000, m);
     await p.waitWindow(/^玩家 · Hachimew$/);
@@ -278,6 +315,19 @@ export default {
     await p.waitWindow(/^我的领地$/);
     t.check(p.findSlot(/^我的领地（0 块）$/), "全部放弃后是 0 块");
     t.check(!p.findSlot(/^放弃全部领地（\d+ 块）$/), "没有全部放弃按钮了");
+    p.closeWindow();
+
+    t.step("领地：没有领地时放箱子，不会被 GriefPrevention 自动圈成领地");
+    await tp(t, p, X1 + 3.5, Y, Z1 + 0.5);
+    await t.server.cmd("minecraft:give TestPlayer minecraft:chest 1");
+    await p.waitItem(/箱子|Chest/i);
+    await p.hold(/箱子|Chest/i);
+    const ground = p.bot.blockAt(new Vec3(X1 + 5, Y - 1, Z1));
+    await p.bot.placeBlock(ground, new Vec3(0, 1, 0));
+    await t.sleep(1200);
+    await openClaims(p);
+    t.check(p.findSlot(/^我的领地（0 块）$/), "放箱子后领地数仍是 0");
+    t.check(!p.findSlot(/^1\. 主世界$/), "没有凭空多出领地");
     p.closeWindow();
 
     // ---------- 消息与设置 / 传送页 ----------

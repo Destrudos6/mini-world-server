@@ -12,21 +12,31 @@ import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** 游戏内商城：1.21.6+ 的对话框界面，不用箱子菜单 */
-final class ShopDialogs {
+final class ShopDialogs implements Listener {
     private static final int PER_PAGE = 6;
     private static final ClickCallback.Options OPTS = ClickCallback.Options.builder().uses(1).lifetime(Duration.ofMinutes(10)).build();
     private final JiangHu plugin;
+    /** 旧协议/箱子菜单兜底：等玩家在聊天栏输入新名字 */
+    private record Pending(String kind, String old, long claimId, String label, long expires, Runnable back) {}
+    private final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
     ShopDialogs(JiangHu plugin) {
         this.plugin = plugin;
@@ -123,6 +133,85 @@ final class ShopDialogs {
                             p.performCommand(("jh title " + (t == null ? "" : t.trim())).trim());
                         }),
                         button("返回", null, 120, (v, a) -> plugin.openMenu(p, "menu")))));
+    }
+
+    // ---------- 家和领地改名 ----------
+    private void reopenLater(Player p, Runnable back) {
+        if (back != null) Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) back.run();
+        }, 2L);
+    }
+
+    private void renameDone(Player p, String result, Runnable back) {
+        JiangHu.msg(p, (result.startsWith("已") ? "&a" : "&e") + result);
+        reopenLater(p, back);
+    }
+
+    void openRenameHome(Player p, String old, Runnable back) {
+        p.showDialog(dialog(Component.text("重命名家"),
+                List.of(DialogBody.plainMessage(head("把家「" + old + "」换个名字（1-16 个字，不能有空格；英文会变成小写）"), 300)),
+                List.of(DialogInput.text("n", Component.text("新名字")).initial(old).maxLength(16).width(240).build()),
+                DialogType.confirmation(
+                        button("保存", null, 120, (v, a) -> renameDone(p, plugin.renameHome(p, old, v.getText("n")), back)),
+                        button("取消", null, 120, (v, a) -> reopenLater(p, back)))));
+    }
+
+    private void openRenameClaim(Player p, long id, String oldName, String label, Runnable back) {
+        p.showDialog(dialog(Component.text("重命名领地"),
+                List.of(DialogBody.plainMessage(head("给领地「" + label + "」起个名字（1-16 个字）"), 300)),
+                List.of(DialogInput.text("n", Component.text("新名字")).initial(oldName == null ? "" : oldName).maxLength(16).width(240).build()),
+                DialogType.confirmation(
+                        button("保存", null, 120, (v, a) -> renameDone(p, plugin.renameClaim(p, id, v.getText("n")), back)),
+                        button("取消", null, 120, (v, a) -> reopenLater(p, back)))));
+    }
+
+    void promptRenameHome(Player p, String old, Runnable back) {
+        if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p)) {
+            openRenameHome(p, old, back);
+            return;
+        }
+        pending.put(p.getUniqueId(), new Pending("home", old, 0, null, System.currentTimeMillis() + 30000, back));
+        JiangHu.msg(p, "&e在聊天栏输入家「" + old + "」的新名字（1-16 个字，不能有空格），输入「取消」放弃。");
+    }
+
+    void promptRenameClaim(Player p, long id, String oldName, String label, Runnable back) {
+        if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p)) {
+            openRenameClaim(p, id, oldName, label, back);
+            return;
+        }
+        pending.put(p.getUniqueId(), new Pending("claim", oldName, id, label, System.currentTimeMillis() + 30000, back));
+        JiangHu.msg(p, "&e在聊天栏输入领地「" + label + "」的新名字（1-16 个字），输入「取消」放弃。");
+    }
+
+    @EventHandler
+    public void onChat(AsyncChatEvent e) {
+        UUID uuid = e.getPlayer().getUniqueId();
+        Pending pd = pending.get(uuid);
+        if (pd == null) return;
+        if (pd.expires() < System.currentTimeMillis()) {
+            pending.remove(uuid, pd);
+            return;
+        }
+        e.setCancelled(true);
+        pending.remove(uuid, pd);
+        String text = PlainTextComponentSerializer.plainText().serialize(e.message()).trim();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player p = Bukkit.getPlayer(uuid);
+            if (p == null || !p.isOnline()) return;
+            if (text.isEmpty() || text.equalsIgnoreCase("取消") || text.equalsIgnoreCase("cancel")) {
+                JiangHu.msg(p, "&7已取消");
+                reopenLater(p, pd.back());
+                return;
+            }
+            String r = "home".equals(pd.kind()) ? plugin.renameHome(p, pd.old(), text)
+                    : plugin.renameClaim(p, pd.claimId(), text);
+            renameDone(p, r, pd.back());
+        });
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        pending.remove(e.getPlayer().getUniqueId());
     }
 
     void openAdminData(Player p, String name) {

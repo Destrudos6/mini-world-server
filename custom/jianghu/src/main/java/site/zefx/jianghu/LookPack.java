@@ -41,9 +41,8 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 服务器资源包：开服时把三份合成一个包，传到网页（mc.zefx.site/pack.zip），玩家进服时下发（可选，拒绝也能玩）。
+ * 服务器资源包：开服时把两份合成一个包，传到网页（mc.zefx.site/pack.zip），玩家进服时下发（可选，拒绝也能玩）。
  * <ul>
- *   <li>MC GUI 的菜单界面包（plugins/MCGUI/pack.zip；MCGUI 配成 external + public-url 留空，由这里统一下发）</li>
  *   <li>BetterModel 按 plugins/BetterModel/models 生成的首领模型包</li>
  *   <li>本插件 jar 里 pack/ 下的道具外观（scripts/gen_item_looks.py 生成）</li>
  * </ul>
@@ -84,13 +83,6 @@ final class LookPack implements Listener {
     // =====================================================================
     // 合成
     // =====================================================================
-    private Path mcguiPack() {
-        Plugin m = Bukkit.getPluginManager().getPlugin("MCGUI");
-        if (m == null || !m.isEnabled()) return null;
-        Path p = m.getDataFolder().toPath().resolve("pack.zip");
-        return Files.isRegularFile(p) ? p : null;
-    }
-
     private Path bmPack() {
         Plugin b = Bukkit.getPluginManager().getPlugin("BetterModel");
         if (b == null || !b.isEnabled()) return null;
@@ -119,15 +111,15 @@ final class LookPack implements Listener {
     private synchronized void check() {
         if (!enabled()) return;
         try {
-            Path mc = mcguiPack(), bm = bmPack();
+            Path bm = bmPack();
             boolean wantBm = Bukkit.getPluginManager().isPluginEnabled("BetterModel");
             if (wantBm && bm == null && System.currentTimeMillis() - started < 180_000) return; // 等 BetterModel 生成完
-            String now = stamp(mc) + "|" + stamp(bm) + "|" + plugin.getPluginMeta().getVersion();
+            String now = stamp(bm) + "|" + plugin.getPluginMeta().getVersion();
             if (!now.equals(sig) || sha == null) {
                 // 文件还在写：两次检查之间没变化再合成
                 Thread.sleep(1500);
-                if (!now.equals(stamp(mc) + "|" + stamp(bm) + "|" + plugin.getPluginMeta().getVersion())) return;
-                byte[] zip = build(mc, bm);
+                if (!now.equals(stamp(bm) + "|" + plugin.getPluginMeta().getVersion())) return;
+                byte[] zip = build(bm);
                 String h = sha1(zip);
                 Files.write(plugin.getDataFolder().toPath().resolve("pack.zip"), zip);
                 sig = now;
@@ -135,7 +127,7 @@ final class LookPack implements Listener {
                     sha = h;
                     size = zip.length;
                     hosted = false;
-                    plugin.getLogger().info("资源包已合成：" + zip.length / 1024 + " KB（菜单" + (mc != null ? "✓" : "✗") + " 首领模型" + (bm != null ? "✓" : "✗") + " 道具外观✓）");
+                    plugin.getLogger().info("资源包已合成：" + zip.length / 1024 + " KB（首领模型" + (bm != null ? "✓" : "✗") + " 道具外观✓）");
                 }
             }
             if (!hosted) upload();
@@ -144,17 +136,9 @@ final class LookPack implements Listener {
         }
     }
 
-    private byte[] build(Path mc, Path bm) throws IOException {
+    private byte[] build(Path bm) throws IOException {
         TreeMap<String, byte[]> out = new TreeMap<>();
-        JsonObject mcMeta = null;
-        // 1. MC GUI（保留它的 overlays：不同游戏版本用不同的着色器）
-        if (mc != null) {
-            for (Map.Entry<String, byte[]> e : readZip(Files.readAllBytes(mc)).entrySet()) {
-                if (e.getKey().equals("pack.mcmeta")) mcMeta = GSON.fromJson(new String(e.getValue(), StandardCharsets.UTF_8), JsonObject.class);
-                else out.put(e.getKey(), e.getValue());
-            }
-        }
-        // 2. BetterModel
+        // 1. BetterModel
         if (bm != null) {
             Map<String, byte[]> files = Files.isDirectory(bm) ? readDir(bm) : readZip(Files.readAllBytes(bm));
             for (Map.Entry<String, byte[]> e : files.entrySet()) {
@@ -162,7 +146,7 @@ final class LookPack implements Listener {
                 merge(out, e.getKey(), e.getValue());
             }
         }
-        // 3. 道具外观（jar 里 pack/，按 files.txt 清单）
+        // 2. 道具外观（jar 里 pack/，按 files.txt 清单）
         try (InputStream in = plugin.getResource("pack/files.txt")) {
             if (in != null) {
                 for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
@@ -176,18 +160,11 @@ final class LookPack implements Listener {
         }
         // pack.mcmeta
         JsonObject pack = new JsonObject();
-        pack.addProperty("description", "迷你世界：菜单界面、暮色世界和特殊道具的外观｜含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt");
-        int min = 46, max = 104;
-        if (mcMeta != null && mcMeta.has("pack")) {
-            JsonObject p = mcMeta.getAsJsonObject("pack");
-            if (p.has("min_format")) min = Math.max(min, p.get("min_format").getAsInt());
-            if (p.has("max_format")) max = p.get("max_format").getAsInt();
-        }
-        pack.addProperty("min_format", min);
-        pack.addProperty("max_format", max);
+        pack.addProperty("description", "迷你世界：暮色世界和特殊道具的外观｜含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt");
+        pack.addProperty("min_format", 46);
+        pack.addProperty("max_format", 104);
         JsonObject meta = new JsonObject();
         meta.add("pack", pack);
-        if (mcMeta != null && mcMeta.has("overlays")) meta.add("overlays", mcMeta.get("overlays"));
         out.put("pack.mcmeta", GSON.toJson(meta).getBytes(StandardCharsets.UTF_8));
 
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
@@ -285,7 +262,7 @@ final class LookPack implements Listener {
         if (!enabled() || !hosted || h == null || !p.isOnline()) return;
         if (h.equals(sent.get(p.getUniqueId()))) return;
         sent.put(p.getUniqueId(), h);
-        String prompt = plugin.getConfig().getString("resource-pack.prompt", "菜单界面、暮色世界和特殊道具的外观，需要下载");
+        String prompt = plugin.getConfig().getString("resource-pack.prompt", "暮色世界和特殊道具的外观，需要下载");
         boolean required = plugin.getConfig().getBoolean("resource-pack.required", false);
         try {
             ResourcePackInfo info = ResourcePackInfo.resourcePackInfo(PACK_ID, URI.create(plugin.api.base() + "/pack.zip?v=" + h), h);

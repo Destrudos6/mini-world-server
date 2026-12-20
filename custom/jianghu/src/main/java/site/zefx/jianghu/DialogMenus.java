@@ -149,7 +149,7 @@ final class DialogMenus {
             buttons.add(button("世界事件", "当前事件和四个事件规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
         }
         buttons.add(button("我的家", "回家、新建家、改名、删除（可多个）", NamedTextColor.GREEN, () -> openHomes(p)));
-        buttons.add(button("我的领地", "查看全部领地、信任、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));
+        buttons.add(button("我的领地", "查看全部领地、信任、改名、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));
         buttons.add(button("在线玩家", "传送、叫人过来、私聊、信任", NamedTextColor.WHITE, () -> openPlayers(p)));
         buttons.add(button("传送与回城", "回城、返回上一个位置、接受/拒绝传送", NamedTextColor.WHITE, () -> openTravel(p)));
         buttons.add(button("飞行与外观", "飞行速度、飞行券、粒子尾迹、称号", NamedTextColor.WHITE, () -> openStyle(p)));
@@ -213,7 +213,7 @@ final class DialogMenus {
 
     private void openHomeManage(Player p) {
         List<JiangHu.HomeInfo> homes = plugin.homes(p);
-        List<DialogBody> body = List.of(line("选一个家：改成脚下（覆盖原位置）或删除。"));
+        List<DialogBody> body = List.of(line("选一个家：改成脚下（覆盖原位置）、重命名或删除。"));
         List<ActionButton> buttons = new ArrayList<>();
         for (JiangHu.HomeInfo h : homes) {
             buttons.add(button("管理：" + h.name(), JiangHu.locText(h.location()), NamedTextColor.WHITE, () -> openHomeDetail(p, h.name())));
@@ -240,6 +240,8 @@ final class DialogMenus {
                 () -> plugin.menuGui.confirm(p, "把家「" + h.name() + "」改到脚下（覆盖原位置）？",
                         () -> commandThen(p, "sethome " + h.name(), () -> openHomes(p)),
                         () -> openHomeDetail(p, h.name()))));
+        buttons.add(button("重命名", "给这个家换个名字", NamedTextColor.WHITE,
+                () -> plugin.dialogs().promptRenameHome(p, h.name(), () -> openHomes(p))));
         buttons.add(button("删除这个家", "删除后不能恢复", NamedTextColor.RED,
                 () -> plugin.menuGui.confirm(p, "删除家「" + h.name() + "」？",
                         () -> commandThen(p, "delhome " + h.name(), () -> openHomes(p)),
@@ -262,7 +264,8 @@ final class DialogMenus {
         int shown = 0;
         for (int i = 0; i < over.claims().size() && i < 12; i++, shown++) {
             JiangHu.ClaimInfo cl = over.claims().get(i);
-            body.add(line((i + 1) + ". " + (cl.sub() ? "子领地·" : "") + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ") "
+            body.add(line((i + 1) + ". " + (cl.name() != null ? "「" + cl.name() + "」 " : "")
+                    + (cl.sub() ? "子领地·" : "") + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ") "
                     + cl.width() + "×" + cl.length() + " · " + cl.area() + " 格"));
         }
         if (n > shown) body.add(line("……还有 " + (n - shown) + " 块没列出"));
@@ -277,6 +280,9 @@ final class DialogMenus {
                     later(p, () -> openClaims(p));
                 }, () -> openClaims(p))));
         buttons.add(button("信任玩家…", "在在线玩家列表里选人信任/取消信任", NamedTextColor.WHITE, () -> openPlayers(p)));
+        if (n > 0) {
+            buttons.add(button("重命名领地…", "给某一块领地起名字", NamedTextColor.WHITE, () -> openClaimRename(p)));
+        }
         buttons.add(button("放弃脚下这块", "放弃脚下的领地或子领地（连同它下面的子领地）", NamedTextColor.RED,
                 () -> plugin.menuGui.confirm(p, "放弃脚下的领地（连同它下面的子领地）？格子会退回", () -> {
                     resultThen(p, plugin.abandonClaim(p, false), () -> openClaims(p));
@@ -293,6 +299,26 @@ final class DialogMenus {
         buttons.add(button("卡住了（传出去）", "被卡在别人的领地里/领地内出不去时用", NamedTextColor.WHITE, () -> command(p, "trapped")));
         buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
         show(p, "我的领地", body, buttons);
+    }
+
+    private void openClaimRename(Player p) {
+        JiangHu.ClaimOverview over = plugin.claimOverview(p);
+        List<DialogBody> body = new ArrayList<>();
+        body.add(line(over.claims().isEmpty() ? "还没有领地。" : "选一块领地改名（子领地也可以单独改）。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        int shown = 0;
+        for (int i = 0; i < over.claims().size() && i < 12; i++) {
+            JiangHu.ClaimInfo cl = over.claims().get(i);
+            shown++;
+            String name = (cl.name() != null ? "「" + cl.name() + "」" : "")
+                    + (cl.sub() ? "子领地·" : "") + cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ")";
+            String target = cl.world() + " (" + cl.centerX() + ", " + cl.centerZ() + ")" + (cl.sub() ? "（子领地）" : "");
+            buttons.add(button((i + 1) + ". " + name, "点一下改名", NamedTextColor.WHITE,
+                    () -> plugin.dialogs().promptRenameClaim(p, cl.id(), cl.name(), target, () -> openClaims(p))));
+        }
+        if (over.claims().size() > shown) body.add(line("……还有 " + (over.claims().size() - shown) + " 块没列出"));
+        buttons.add(button("返回我的领地", null, NamedTextColor.GRAY, () -> openClaims(p)));
+        show(p, "重命名领地", body, buttons);
     }
 
     // ---------- 在线玩家 ----------

@@ -30,7 +30,7 @@
 
 ### 等级表（`ranks.txt` → `ranks.json`）
 
-Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/tpaccept/tpdeny/tpacancel/msg/reply/mail/mail.send/list/help/rules/motd/balance/balancetop/pay/afk/ignore/seen/near/depth/getpos`、`chestsort.use`；并显式禁止 `axgraves.allowgraves`、`GSit.*`、`simplebackpack.use`（这些在插件里默认是给所有人的，所以要先禁掉，到等级再开）。
+Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.multiple/tpa/tpaccept/tpdeny/tpacancel/msg/reply/mail/mail.send/list/help/rules/motd/balance/balancetop/pay/afk/ignore/seen/near/depth/getpos`、`chestsort.use`；并显式禁止 `axgraves.allowgraves`、`GSit.*`、`simplebackpack.use`（这些在插件里默认是给所有人的，所以要先禁掉，到等级再开）。
 
 | Lv | 大境界 · 小境界 | 累计专注（小时） | LuckPerms 组 | 本级新增权限 | 奖励说明（ranks.txt 原文） |
 |---|---|---|---|---|---|
@@ -134,8 +134,9 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 5. 领地（GriefPrevention）
 
 - 金铲右键两个对角圈地，木棍查看。领地格随等级奖励增加（Lv5 +200、Lv8 +300、Lv12 +500、Lv20 +1500、Lv29 +2000、Lv37 +3000）。
-- 菜单「我的领地」页：列出所有自己的领地及子领地（子领地会标出来，含世界、中心、宽×长、面积）和剩余可圈格数；显示脚下领地状态；谁有权限（`trustlist`）、爆炸开关、信任/取消信任玩家（菜单要求站在自己的领地里，只作用于脚下这块；站在外面直接用 `/trust` 命令才会作用于所有领地）、放弃脚下这块（脚下的领地或子领地连同它下面的子领地，和命令一样先判断是否站在领地/是否自己的）、放弃全部领地（补 `confirm`）、「卡住了」传送出去。
-- 菜单「我的家」页：列出 Essentials 所有家（数量上限直接取 Essentials 的 `getHomeLimit`，和游戏里 `/sethome` 一致；有 `essentials.sethome.multiple.unlimited` 时不限），可回家、在下一个空位新建家（home/home2/home3…）、把某个家改到脚下、删除家（新建/改名/删除都二次确认）。
+- `patches.txt` 把 GriefPrevention 的 `AutomaticNewPlayerClaimsRadius` 改成 `-1`，**关掉了「没有领地的新玩家第一次放箱子就自动圈地」**（否则放箱子会莫名其妙变成领地）。之前已经被自动圈出来的领地，需要本人站进去在菜单「我的领地 → 放弃脚下这块」或 `/abandonclaim` 放弃。
+- 菜单「我的领地」页：列出所有自己的领地及子领地（子领地会标出来，含世界、中心、宽×长、面积，改过名的显示名字）和剩余可圈格数；显示脚下领地状态；谁有权限（`trustlist`）、爆炸开关、信任/取消信任玩家（菜单要求站在自己的领地里，只作用于脚下这块；站在外面直接用 `/trust` 命令才会作用于所有领地）、重命名（原生 Dialog 点「重命名领地…」选一块；箱子菜单直接点领地那格；也可以在新名字对话框/旧客户端聊天栏输入，1–16 个字；名字按 GriefPrevention 领地 id 存在 `plugins/MiniWorld/claim-names.yml`，领地是子领地也能单独改）、放弃脚下这块（脚下的领地或子领地连同它下面的子领地，和命令一样先判断是否站在领地/是否自己的）、放弃全部领地（补 `confirm`）、「卡住了」传送出去。
+- 菜单「我的家」页：列出 Essentials 所有家（数量上限直接取 Essentials 的 `getHomeLimit`，和游戏里 `/sethome` 一致；有 `essentials.sethome.multiple.unlimited` 时不限），可回家、在下一个空位新建家（home/home2/home3…）、把某个家改到脚下、重命名（走 Essentials `/renamehome`，Lv0 已有 `essentials.renamehome` 权限；英文名会变小写，不能重名、不能是 `bed` 或纯数字）、删除家（新建/改到脚下/删除都二次确认，重命名输入新名字后保存即可）。
 - 爆炸：`patches.txt` 关掉了 `BlockSurfaceCreeperExplosions` 和 `BlockSurfaceOtherExplosions`——**领地外**地表的苦力怕/TNT 爆炸像原版一样破坏方块；领地内仍受领地「爆炸开关」控制。
 - 所有会改方块的自定义道具和功能都先发一个模拟的 `BlockBreakEvent`/`BlockPlaceEvent` 给领地插件判断（`MoonItems.canBreak/canPlace`），伤害实体先模拟 `EntityDamageByEntityEvent`（`MoonItems.mayHurt`）。**新功能必须沿用这个做法。**
 
@@ -326,7 +327,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/sethome.multiple/tpa/t
 ## 14. 菜单与界面
 
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
-- 主菜单、子页和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）：主菜单有专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界（以及管理员开关/面板）；子页覆盖多个家、多块领地、在线玩家（tpa/tpahere/私聊/信任/取消信任）、飞行速度/飞行券/尾迹/称号、随身工具（含收费提示）、技能/看信/写信/网页密码。商品、精灵、等级、世界事件等密集列表和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）；ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单（同样有家/领地/玩家/消息设置子页）。输入类（设网页密码、搜索、写信、称号、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）。
+- 主菜单、子页和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）：主菜单有专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界（以及管理员开关/面板）；子页覆盖多个家、多块领地、在线玩家（tpa/tpahere/私聊/信任/取消信任）、飞行速度/飞行券/尾迹/称号、随身工具（含收费提示）、技能/看信/写信/网页密码。商品、精灵、等级、世界事件等密集列表和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）；ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单（同样有家/领地/玩家/消息设置子页）。输入类（设网页密码、搜索、写信、称号、改家名/领地名字、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）；旧客户端/箱子菜单的家和领地改名在聊天栏输入新名字（30 秒内有效，输入「取消」放弃）。
 - 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
 - 屏幕右侧原生记分板（`ScoreboardHud`）：进服自动显示标题「迷你世界」和当前信息——境界/等级、累计专注小时、金币、今日专注分钟、连续天数、今日复活剩余次数和今日番茄数（和每日复活联动）、下一境界还差多少小时（网页开番茄钟时这一行改为「番茄钟 还剩 MM:SS」）、当前月相、世界事件（事件名和剩余天数，或下次事件倒计时）。每秒刷新，同步到新的网页数据时立即刷新；`config.yml` 的 `hud.enabled: false` 可关掉。用 Paper 原生侧边栏记分板，不需要资源包，也不依赖 TAB 或 PlaceholderAPI。
 

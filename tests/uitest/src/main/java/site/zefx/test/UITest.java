@@ -11,7 +11,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * 只给自动测试服用的小插件：用控制台命令模拟 MCGUI 页面的按钮点击。
  *
- * <p>玩家在网页式菜单里点一下按钮，最终也是服务端调用 JiangHu 的 WebGui.handle(player, action)，
+ * <p>玩家在网页式菜单里点一下按钮，最终也是服务端调用 MiniWorld 的 WebGui.handle(player, action)，
  * 这里只是把「浏览器里点一下」换成命令，让机器人和测试脚本能验证点击后的真实逻辑
  * （买东西、设家、管理改数据、二次确认……），不用去校准地图画界面上的像素坐标。
  *
@@ -37,9 +37,9 @@ public final class UITest extends JavaPlugin {
             act.append(args[i]);
         }
         try {
-            Object jh = Bukkit.getPluginManager().getPlugin("JiangHu");
+            Object jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
             if (jh == null) {
-                sender.sendMessage("JiangHu 插件没装");
+                sender.sendMessage("MiniWorld 插件没装");
                 return true;
             }
             Field f = jh.getClass().getDeclaredField("webGui");

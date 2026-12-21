@@ -153,6 +153,10 @@
 83. **收费命令连发会重复扣费、死亡状态也扣费**：`paidGate` 在 HTTP 扣费返回前不设防，连发两条 `/heal` 会各发一次 `/api/server/charge`，扣两次钱（第一条成功治疗，第二条也可能扣钱）；玩家已死（`isDead()` 或 `getHealth() <= 0`）时 `/heal` 仍算价格并扣费，但 Essentials 直接拒绝治疗。修法：`charging`（`ConcurrentHashMap.newKeySet()`）标记在途扣费，重复请求提示「正在处理，稍等…」并取消命令；HTTP 回调（`whenComplete` + `runMain`）先 `charging.remove` 再处理结果，离线/出错/成功所有路径都释放，`onDisable` 再清空兜底；`utilityPrice` 对死亡/血量 ≤0 返回 0，让 Essentials 返回自己的「你不能医治死者！」提示。测试脚本 `25-command-gate`。
 84. **`/jh admin` 的第 5 个参数把加减变成设置**：原来 `mode` 写成 `act.equals("level") || args.length > 4 ? "set" : "add"`，管理员多打一个参数（如 `/jh admin hours Alice 5 reward`、`coins ... reward`、`fly_claim ... reward`）就从「加」变成「设」，可能把数值直接改小。修法：只有 `level` 用 `set`，其余 `add`；`reward` 只在 `level`/`hours` 且第 5 个参数为 `reward`（忽略大小写）时生效；帮助文本标明 `hours` 也支持 `[reward]`。worker 的 `hours` 支持 `rewards`，加完时长升级时照常发奖励。测试脚本 `25-command-gate`。
 
+## 快马鞍属性清理（2026-12-21，主动改进 PR）
+
+86. **快马鞍的属性修饰符在下马后残留在马身上**：`MoonPowers.tick10` 原来只在 `p.getVehicle() instanceof AbstractHorse` 时检查马鞍：装着快马鞍就 `mod(h, MOVEMENT_SPEED/JUMP_STRENGTH, ...)`，否则 `unmod`。玩家一下马，循环里就再也看不到这匹马，`unmod` 不会执行，马会一直带着 ×1.6 速度 / ×1.4 跳跃（骑着时感觉正常，直到以后有人骑它时下一次 `tick10` 才顺手清掉）。修法：加 `saddleHorses`（UUID 集合）记录加过属性的马；`tick10` 先收集所有在线玩家正骑着的马 UUID，骑乘中的按原逻辑加/撤并增删记录，再对不在骑乘集合里的记录用 `Bukkit.getEntity` 找回马并 `unmodSaddle`（移除两个修饰符）后删记录；马已死亡/区块卸载时 `getEntity` 返回 null，只删记录（临时属性修饰符本来不存档）；`shutdown` 也对记录里的马清一遍（插件停用/重载时实体还在内存里）；骑乘中拆掉快马鞍仍走原来的 else 分支。`/attribute <实体> minecraft:movement_speed get` 能读出含修饰符的总值（输出「The value of attribute Speed ... is X」），26 号剧本用它验证骑乘时 1.6/1.4 倍、下马后回到基础值、骑乘中 `/item replace entity <马> saddle with air` 拆鞍后回到基础值，以及重新装鞍再骑再下马。写剧本时注意：26.3 马鞍 NBT 路径是 `equipment.saddle`（旧的 `SaddleItem` 已不存在）；机器人下马用控制台 `minecraft:ride <玩家> dismount`（走 `stopRiding()`，和玩家按 Shift 下马同一条路径）再等 `bot.vehicle` 变空；mineflayer 自带的 `bot.dismount()` 发的是 `jump`，`setControlState("sneak", true)` 发潜行 `player_input` 经 ViaVersion 实测都没让马下马；下马后 mineflayer 的 `bot.vehicle` 也不会清（它的 `set_passengers` 处理只在乘客列表包含自己时更新，空列表的下马包被忽略），剧本要自己监听 `set_passengers` 原始包记录骑乘状态。
+
 ## 抓宠球结契消耗（2026-12-21，主动改进 PR）
 
 87. **抓宠球只在精灵结契成功时消耗**：`SpiritManager.bindFromHand` 先检查精灵开关、主手是抓宠球、球里有生物、是六种精灵之一、还没结契，任何一步失败都直接返回、不动物品；把精灵数据写进 `spirits.yml` 并清掉球的 `jh_ball`/`jh_ball_name` 后，再用现成的 `MoonItems.consume(p, EquipmentSlot.HAND)` 从主手扣 1 个（数量减 1，最后一个清空主手槽），副手和背包其它格不动。主手抓宠球最多堆叠 1，代码仍兼容堆叠 >1：先清掉剩余球的生物数据再扣 1，不能让剩下的球接着签第二只。`MoonPowers` 里普通动物收进球/放出来完全不碰数量，所以抓普通生物可反复使用同一个球。结契成功提示、精灵界面「结契手上的 X」的说明、`/spirit help` 与 `/jh help` 都写明「消耗 1 个抓宠球」。15 号剧本覆盖：猫结契后球消失、牛收放不消耗、空球/普通动物/已结契的猫结契失败不消耗且猫还在球里、之后用同一颗球收服狼结契后球再次消失、界面 2/6。
@@ -186,6 +190,7 @@
 
 玩法
 - [ ] 52 件月相道具逐件实际效果（尤其：浮空护腿与飞行券同时存在、搬运手套、抓宠球、不碎徽章、不死护符与 AxGraves 墓碑冲突、变身药水、回旋斧下线时归还）。
+- [ ] 快马鞍：马死亡/区块卸载、插件停用/重载时属性修饰符的清理未自动化（26 号剧本验证了骑乘加成、下马清理、骑乘中拆鞍和重新装鞍再下马；这些路径靠 `tick10`/`shutdown` 的逻辑检查）。
 - [ ] 月相凋零自然刷新、血量折算手感、掉落归属。
 - [x] 死月拆墙和天亮复原（08 剧本：石头被拆、带数据的箱子保留、天亮后石头复原）。
 - [x] 暮色世界：机器人建门、未解锁被弹开、解锁后进出（剧本 04）；三个首领的 BetterModel 模型在真客户端正确显示（静止、NoAI，2026-12-19 full 截图）。

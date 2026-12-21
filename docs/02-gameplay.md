@@ -245,6 +245,8 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 
 印记：血、黑、死三枚印记都在背包时，右键任一枚 → 消耗三枚，得 3000 金币和称号「月相猎人」（经网页 `/api/server/grant`）。
 
+快马鞍：只给玩家正骑着的马加临时属性（速度 ×1.6、跳跃 ×1.4），下马、拆掉快马鞍或关服时移除，不会残留在马身上（`MoonPowers.tick10` 用 `saddleHorses` 记录加过属性的马，下马后下一次 10 tick 清理）。
+
 ---
 
 ## 8. 月相凋零

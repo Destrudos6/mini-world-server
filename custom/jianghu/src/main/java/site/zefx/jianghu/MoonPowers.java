@@ -115,6 +115,7 @@ final class MoonPowers implements Listener {
     private final Map<UUID, Object[]> morphs = new HashMap<>();   // 玩家 → {替身, 结束时间}
     private final Map<UUID, Integer> homeTasks = new HashMap<>();
     private final Set<UUID> dj = new HashSet<>();                 // 浮空护腿接管了 allowFlight 的玩家
+    private final Set<UUID> saddleHorses = new HashSet<>();       // 加过快马鞍属性的马
     private final Map<UUID, Boom> booms = new HashMap<>();
     private final Map<UUID, String> lastUse = new HashMap<>();
     private final Map<UUID, Long> ballGuard = new HashMap<>();    // 玩家 → 忽略补发 use_item 的截止时间
@@ -232,6 +233,7 @@ final class MoonPowers implements Listener {
         World main = Bukkit.getWorlds().get(0);
         long t = main.getTime();
         boolean night = t >= 13000 && t < 23000;
+        Set<UUID> riding = new HashSet<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
             ItemStack chest = p.getInventory().getChestplate(), helm = p.getInventory().getHelmet();
             if (mi.is(chest, "shadow_cloak") && night && p.getWorld().equals(main)) {
@@ -243,15 +245,25 @@ final class MoonPowers implements Listener {
                 p.addPotionEffect(new PotionEffect(PotionEffectType.WATER_BREATHING, 60, 0, true, false, true));
             }
             if (p.getVehicle() instanceof AbstractHorse h) {
+                riding.add(h.getUniqueId());
                 boolean fast = mi.is(h.getInventory().getSaddle(), "fast_saddle");
                 if (fast) {
                     mod(h, Attribute.MOVEMENT_SPEED, saddleSpeed, cfg("fast-saddle-speed", 1.6) - 1);
                     mod(h, Attribute.JUMP_STRENGTH, saddleJump, cfg("fast-saddle-jump", 1.4) - 1);
+                    saddleHorses.add(h.getUniqueId());
                 } else {
-                    unmod(h, Attribute.MOVEMENT_SPEED, saddleSpeed);
-                    unmod(h, Attribute.JUMP_STRENGTH, saddleJump);
+                    unmodSaddle(h);
+                    saddleHorses.remove(h.getUniqueId());
                 }
             }
+        }
+        // 玩家下马后上面的循环看不到这匹马了，这里补清残留属性（马已消失就只删记录，临时修饰符本来也不存档）
+        for (Iterator<UUID> i = saddleHorses.iterator(); i.hasNext(); ) {
+            UUID u = i.next();
+            if (riding.contains(u)) continue;
+            Entity e = Bukkit.getEntity(u);
+            if (e instanceof AbstractHorse h) unmodSaddle(h);
+            i.remove();
         }
         long now = System.currentTimeMillis();
         boltSpots.removeIf(b -> now - (long) b[1] > 3000);
@@ -276,6 +288,11 @@ final class MoonPowers implements Listener {
     private static void unmod(LivingEntity e, Attribute a, NamespacedKey k) {
         AttributeInstance ai = e.getAttribute(a);
         if (ai != null && ai.getModifier(k) != null) ai.removeModifier(k);
+    }
+
+    private void unmodSaddle(AbstractHorse h) {
+        unmod(h, Attribute.MOVEMENT_SPEED, saddleSpeed);
+        unmod(h, Attribute.JUMP_STRENGTH, saddleJump);
     }
 
     // =====================================================================
@@ -1672,5 +1689,10 @@ final class MoonPowers implements Listener {
             unmod((LivingEntity) f[0], Attribute.JUMP_STRENGTH, frostKey);
         }
         frozen.clear();
+        for (UUID u : saddleHorses) {
+            Entity e = Bukkit.getEntity(u);
+            if (e instanceof AbstractHorse h) unmodSaddle(h);
+        }
+        saddleHorses.clear();
     }
 }

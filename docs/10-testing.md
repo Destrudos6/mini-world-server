@@ -85,6 +85,8 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 23-main-thread-sync | 异步 HTTP 回调回主线程：`/web confirm` 无效 token、`/jh fly` 没券、`/jh title` 等级不够、`/jh admin` 成功/找不到玩家的提示都能正常收到；管理员箱子面板把玩家改到满级后，回调更新缓存并立刻刷新最大生命（36，不等下一轮同步），收尾重置回 Lv.0 后恢复 20 |
 | 24-whitelist-merge | 正版白名单合并纯逻辑（不连 Mojang）：Paper 缓存返回的旧离线/坏 UUID 结果不覆盖现有条目、不新增进白名单；有效正版 UUID 替换旧离线条目并去重 |
 | 25-command-gate | 命令闸门：EssentialsX 别名 `eheal`/`eworkbench` 走未解锁提示；`/ermhome home` 先弹二次确认（确认前家还在、确认后才删）；`/home` 后立刻 `/espawn`、`/ehome` 被传送冷却拦截；收费 `/heal` 连发两条只扣一次 10 金币、满血再发不扣、死亡时金币不变且 Essentials 提示「你不能医治死者」；`/jh admin hours 3 reward` 净加 3 小时并发升级奖励，`coins`/`fly_claim` 带第 5 参数仍按加处理，帮助文本含 `hours ... [reward]` |
+| 26-fast-saddle | 快马鞍（给驯服的马装快马鞍后骑上去）：骑乘时马的速度约 ×1.6、跳跃约 ×1.4；下马后属性修饰符被清除、回到基础值；再次骑乘中拆掉快马鞍加成消失；重新装鞍再骑加成恢复、再下马又清除（`/attribute <马> minecraft:movement_speed|jump_strength get` 读总值） |
+
 ## 4. 写新剧本
 
 在 `tests/scenarios/` 加 `NN-名字.mjs`（两位数字开头才会被当成剧本；`_lib.mjs` 是共用小步骤）：
@@ -188,7 +190,7 @@ export default {
 - 正版验证（`online-mode=true`）本地测不了真实登录：机器人/真客户端都是离线账号，测试服强制离线；真实正版登录、正版模式控制台 `whitelist add` 都要上线后用正版账号试。`WhitelistFix` 正版同步（`mergeOnline` 纯数据合并 + 临时正版模式测试服连 Mojang 手工跑 `complete(false)`）开发时手工验证过；2026-12-21 热修后 24 号剧本自动覆盖 `mergeOnline` 拒绝离线/坏 UUID，另用 `usercache.json` 残留旧离线 UUID 的临时正版模式测试服连 Mojang 手工验证过会改走直查并写回正版 UUID（`Hachimew` → `9d1f7ad5-8faf-447c-8de0-7e67a2015ef7`）。
 - UUID 数据同步（21 号剧本）用夹具模拟文件，不连 Mojang：`--no-mojang` 测缺映射 pending；真实 Mojang 查询（当前连接 3 秒/请求 4 秒超时、每次最多 3 个、总请求上限 12、`.deploy/uuid-sync-mojang-cache` 的成功/404/暂时失败缓存与过期）、真实服务器上切换 `online-mode` 后的正版登录未实测。GSit/CoreProtect 迁移只在测试服 `libraries/` 里存在对应 JDBC 驱动 jar 时运行（缓存底包通常有）；缺驱动会打日志跳过。
 - 屏幕右侧记分板 HUD（20 号剧本）由机器人读取侧边栏数据验证文字和实时刷新；真客户端里的实际排版、字体宽度和位置没有截图验证（外观相关路径没有 HUD，不触发 full）。
-- 月相道具只测了代表性的几件的效果；全部 62 件只看了图标。
+- 月相道具只测了代表性的几件的效果；全部 62 件只看了图标。快马鞍（26 号剧本）测了骑乘加成、下马清理、骑乘中拆鞍和重新装鞍再骑再下马；马死亡/区块卸载、插件停用/重载时的清理未自动化。
 - 异步线程安全与配置快照的并发竞态无法从机器人剧本完整观测：HTTP 回调在哪个线程执行、空/坏 `/api/config` 是否沿用旧快照、无变化同步是否真的跳过全量刷新，这些靠代码审查保证；23 号剧本覆盖可观察的回调提示和管理面板改缓存后的实时刷新，脚本日志检查覆盖回调里没有抛异常。
 - `spirit.enabled: false` 时不召唤精灵、清掉已召唤的伙伴和被动：测试服所有剧本共用一个已启动的服务器，改 `config.yml` 需要重启，quick 没有自动化；代码在 `tick`/进服/重生/切世界都会检查开关，改配置后建议人工确认一次。
 - 网页商店图标：11 号剧本检查盾牌、附魔金苹果、不死图腾和若干常用商品的 `/icons/<id>.png`（200 `image/png`）以及装备/食物农牧分类里对应卡片图片加载，没有逐个验证全部 1299 个图标；床、16 色旗帜、4 个头颅和饰纹罐共 38 件商品仍缺图标（见 docs/06 第 89 条）。线上 Worker 部署和浏览器缓存刷新未在本地测试。

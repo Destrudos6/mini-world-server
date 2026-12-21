@@ -16,7 +16,7 @@
 | `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`queueCoins`、`flushCoins`/`coinResult`/`earned`/`retryLater`/`giveUp`（金币队列：同一玩家串行、成功才扣、明确未入账退避重试、不确定不自动重试）、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
 | `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
 | `MoonItems` | 道具表 `DEFS`、生成道具、外观标记、掉落、印记兑换、领地/伤害预检工具、冷却工具、`/jh give` | `create`、`look`、`refreshLook(s)`、`id`、`is`、`give`、`consume`、`takeOne`、`cooldown`/`ready`、`canBreak`/`canPlace`/`mayHurt`/`hurt`、`inAnyClaim`、`randomFrom(pool)`、`onKill`、`redeemMarks`、`grant` |
-| `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`shutdown` |
+| `MoonPowers` | 所有月相道具的效果（1660 行，按道具分段，段标题 `// ---------- 名字 ----------`） | `onShoot`、`onHit`（箭）、`onMelee`/`onMeleeAfter`、`onUse`（右键分发）、`onUseEntity`（抓宠球、缰绳）、`onBreak`（范围镐/熔炉镐/连锁斧）、`onHoe`、`onDrink`、`onHurt`/`onLethal`（幽灵外套等）、`onToggleFly`（二段跳）、`onTarget`（月影斗篷）、`onDeath`（不死护符）、`onAnvil`（不碎徽章）、`doubleJump`/`releaseDoubleJump`、`tick10`（穿戴效果、快马鞍：`saddleHorses` 记录加过属性的马，下马/马消失/关服时 `unmodSaddle` 清理）、`shutdown` |
 | `SpiritManager` | 精灵系统：6 种精灵（猫/狼/鹦鹉/美西螈/狐狸/兔子）、抓宠球结契（成功后消耗 1 个主手抓宠球，失败不消耗；普通动物收放不消耗）、`spirits.yml` 持久化、实体跟随、专注 10/55 小时解锁三阶技能、被动事件与主动技能、`/spirit` 命令 | `Species`、`bindFromHand`（写盘并清掉球内数据用 `MoonItems.consume` 扣主手 1 个，最后一个清空手持槽）、`handBallSpecies`、`maybeStarter`、`summon`、`recall`、`useSkill`、`tier`/`hours`、`tick`、`onSync`、`quit`/`shutdown`、`command`、`tab`、`onJoin`/`onQuit`/`onRespawn`/`onChangedWorld`、`onTarget`/`onSpiritDamage`/`onSpiritAssist`/`onSpiritDeath` |
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
@@ -80,7 +80,7 @@
 | `jh_ball` / `jh_ball_name` | 物品 | — | 抓宠球里的生物数据和名字 |
 | `jh_souls` | 物品 | INTEGER | 吸魂镰刀击杀数 |
 | `jh_ghost_cd` | — | — | 定义了但代码里没用到（各道具冷却都存在内存 Map 里，重启清零） |
-| `fast_saddle_speed` / `fast_saddle_jump` | 属性修饰器键 | — | 快马鞍给马加的属性 |
+| `fast_saddle_speed` / `fast_saddle_jump` | 属性修饰器键 | — | 快马鞍给马加的临时属性（骑乘时加，下马/拆鞍/关服时移除，不残留） |
 | `slow_sword`、`frost` | 属性修饰器键 | — | 减速剑、寒霜箭的减速 |
 | `jh_proj` | 投射物 | STRING | 这支箭/投射物带哪些效果（逗号分隔的标签，如 `nodmg`、`staff`） |
 | `morph` | 实体 | BYTE | 变身药水生成的替身 |

@@ -15,8 +15,9 @@ mkdir -p "$STATE"
 
 fetch() {
   if command -v curl >/dev/null 2>&1; then
-    curl -sfL --retry 2 --connect-timeout 15 -A "$UA" -o "$2" "$1"
+    curl -sfL --retry 2 --connect-timeout 15 --max-time 300 --retry-max-time 600 -A "$UA" -o "$2" "$1"
   else
+    # wget 的 -T 只是读写不活动超时，没有总超时；面板一般自带 curl
     wget -q -t 2 -T 30 -U "$UA" -O "$2" "$1"
   fi
 }

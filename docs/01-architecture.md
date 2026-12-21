@@ -31,12 +31,12 @@
 
 ### start.sh（面板里的启动脚本）
 
-1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`，依次尝试直连、`https://ghfast.top/`、`https://gh-proxy.com/` 前缀。
+1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`，依次尝试直连、`https://ghfast.top/`、`https://gh-proxy.com/` 前缀。curl 带 `--max-time 300 --retry-max-time 600` 总超时（wget 分支只有 `-T` 读写不活动超时，没有总超时）。
 2. 解压到 `.deploy/src`（先解到 `.deploy/src.new` 再替换）。
 3. 都失败时用上次的 `.deploy/src`；也没有就退出。
 4. `exec sh .deploy/src/deploy.sh .deploy/src`。
 
-> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴。所以尽量只改 `deploy.sh`。
+> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴（2026-12-21 加下载总超时改过 `start.sh`，需要用户重新粘贴一次才生效）。所以尽量只改 `deploy.sh`。
 
 ### deploy.sh（每次开服都跑）
 
@@ -46,10 +46,10 @@
 |---|---|---|
 | 0 | 读 `server.conf`（`MC_VERSION`、`RESERVE`、`AUTO_UPDATE`） | `server.conf` |
 | 1 | `cp -R server/. 服务器根目录/`（**覆盖**）；`server-init/` 里的文件只在服务器上不存在时才复制 | `server/`、`server-init/` |
-| 2 | 写之前先读 `server.properties` 里原来的 `online-mode`（记为 `prev_mode`，没有则 `unknown`）；然后把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加），并得出写后的 `new_mode`。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
-| 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换） | `patches.txt` |
-| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留 | `whitelist.txt`、`admins.txt` |
-| 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
+| 2 | 写之前先读 `server.properties` 里原来的 `online-mode`（记为 `prev_mode`，没有则 `unknown`）；然后把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加；值用 `ENVIRON` 传给 awk，字面反斜杠如 `motd` 的 `\u00a7` 原样保留），并得出写后的 `new_mode`。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
+| 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换；原文按字面比较，换成的内容里只有 `\n` 展开为换行，CRLF 文件保留行尾 `\r`） | `patches.txt` |
+| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留。临时文件都放 `.deploy/`，先写临时文件再 `mv -f` 原子替换；旧 `whitelist.json` 去空白后首 `[` 末 `]` 且拆出的每条通过 awk 校验为合法的扁平 JSON 对象（键为带引号字符串，值为字符串/数字/布尔/null）才沿用，截断/损坏的按空名单重建合法 JSON | `whitelist.txt`、`admins.txt` |
+| 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；curl 带 `--max-time 900 --retry-max-time 1200` 总超时（wget 只有 `-T` 读写不活动超时）；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
 | 4b | lock 里删掉的插件：删除之前由脚本装的 jar | |
 | 4c | 清理已停用的 BlueMap（jar、`plugins/BlueMap/`、`bluemap/` 缓存） | |
 | 4d | 正版/离线 UUID 玩家数据同步：`plugins/jianghu.jar` 存在时调用 `java -cp plugins/jianghu.jar:可选 JDBC jar site.zefx.jianghu.UuidSync --root . --src .deploy/src --prev <prev_mode> --mode <new_mode>`；同时看 `prev` 与 `.deploy/uuid-sync.state` 的 `last_mode`。**状态按玩家名前向记录**：state 新增 `pending_records=`（每个名字记录来源侧、pending/已决定补救/首次补救待映射/started 检查点标志、pending_since、目标侧时间戳与目标内容指纹（整文件/本人/共享三段）），同时按这些记录派生旧格式字段（`pending_*`/`pending_alt_*`/`rescue_names`）写回；旧 state 无 `pending_records` 时兼容读取并合成按名字记录。完整切换在身份收集/Mojang 查询前先写旧侧 `last_mode` 未完成标记（写失败中止）；有要同步的 pair 时先写检查点（`last_mode=当前模式`）再复制；`SyncProgress` 在每个目标文件原子替换前先把“写完成后的预期指纹”作为 `pending_write=` 落盘（多个检查点用 `;` 拼在一行，读取逐条解析校验）、写入后再更新该玩家目标侧内容指纹/时间检查点并写状态（每个模块尝试后也会再更新一次，写到一半被强杀时下次能认出自己的部分写入）；pending/已决定补救/完整切换同源名单都按内容指纹判断目标在检查点后是否又被修改（逐玩家文件 + `revives.yml`/`spirits.yml` 的玩家块归入本人指纹；`world-events.yml`/`twilight-portals.yml`/`AxGraves/data.json`/`teams.yml`/`ClaimData` 含该 UUID 的掩码内容归入共享指纹；其他玩家 36 位带连字符或 32 位无连字符 UUID 统一掩码后哈希）；本人指纹变化说明目标侧玩家数据又变了，保留目标并日志后移出名单；只有共享指纹变化（可能是别人改动/日常保存）或旧记录分不出改动来源时，保留目标并**保留 pending 冲突记录**，不落回普通全量切换，需人工核对或 `--force-rescue`，不再有 `pending_continue_names`/桶级 `pending_rescue` 无条件绕过保护；旧状态无指纹时按兼容规则处理：旧 `pending_continue_names` 仍按旧语义续完一次并记录新指纹，`pending_target_stamps=-1` 表示目标当时不存在（仍不存在时继续，`0` 在普通重试与完整切换都退回时间兜底），`rescue_names` 合成记录保留 `pending_since`/目标戳并按它检查；其余无基线时退回 `pending_since`/源目标时间比较。首次正版无 state 只按逐玩家可靠时间（世界玩家文件、Essentials 真实 `timestamps.login/logout`（兼容旧 `lastLogoff`）、LuckPerms、GP PlayerData、SimpleBackpack `.yml`/`.overflow.yml`、AuraSkills）比较，共享文件只判断有无数据、不算 mtime，但共享文件内容纳入上述检查点指纹；首次补救/普通 pending/已决定补救各自按名字持久化，互不污染；反向切换时来源侧正是目标侧的名单跳过并保留，来源侧是本次源侧的名单（含 `rescue_names`）同样在完整切换前按指纹/基线检查目标侧，较新则保留；同模式只重试另一方向名单并保留同侧名单。缺映射记 pending 下次重试（每次最多成功解析 3 个；HTTP 404 明确无账号并缓存 24 小时不占额度，超时/5xx 暂时失败最多容忍 6 次并缓存 5 分钟，已解析正版映射/404 持久缓存到 `.deploy/uuid-sync-mojang-cache`，成功缓存同样 24 小时过期、缓存最多 500 条，每次总 HTTP 请求上限 12；3 秒连接/4 秒请求超时）。完整切换/`--force-rescue` 把 state 中名字补进身份簿；切换与 `--force-rescue` 同开打印忽略提示；同内容文件不计 `migratedAny`（AuraSkills 同内容也不清 Essentials 缓存）；备份成功复制后才登记已备份；覆盖前备份到 `.deploy/uuid-sync-backup/`（含回滚状态快照 `uuid-sync.state.bak`，数据库伴随 WAL/SHM/`-journal` 文件一并备份）；SQLite/DuckDB 的 `changes` 仅在 commit 成功后计数；`deploy.sh` 用 `sort -V` 选最新 JDBC jar；程序异常打印醒目警告和堆栈，不阻断开服 | `UuidSync.java`、`.deploy/src/{whitelist,admins}.txt` |
@@ -76,11 +76,11 @@
 1. **编译 `custom/*/`**：Temurin JDK 25 + Gradle 9.2.1，`gradle --no-daemon build -x test`，jar 复制到 `build-out/<模块名>.jar`。
 2. **发布到 Release `custom-latest`**（`gh release upload --clobber`）。服务器从 `https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar` 下载。
 3. **`scripts/resolve.py`**：查 Paper 最新 STABLE 构建（fill.papermc.io v3）、每个插件支持 `MC_VERSION` 的最新 release（Modrinth/Hangar；Jenkins 取 lastSuccessfulBuild），算 sha256，写 `plugins.lock`。查询失败的沿用旧 `plugins.lock` 里的那一行（只有 `plugins.txt` 里删掉的插件才移除），并写进 `build-out/problems.txt` 在日志里警告。
-4. **备份插件到 Release `plugins-mirror`**（非 GitHub 地址的 jar 全部下载一份上传）。
+4. **备份插件到 Release `plugins-mirror`**（非 GitHub 地址的 jar 全部下载一份上传；先下到 `.tmp` 并用 `unzip -tq` 校验通过才替换，失败保留旧备份并打 warning，本次全失败时跳过上传；2026-12-21 `f423e7e3`）。
 5. **`scripts/gen_ranks.py`**：`ranks.txt` → `ranks.json` + LuckPerms 分组。
-6. **有变化就提交**：`plugins.lock`、`ranks.json`、`server/plugins/LuckPerms`，同时更新 `.version`（时间戳），提交人 `github-actions[bot]`，信息「自动更新插件版本 YYYY-MM-DD」。
+6. **有变化就提交**：`plugins.lock`、`ranks.json`、`server/plugins/LuckPerms`，同时更新 `.version`（时间戳），提交人 `github-actions[bot]`，信息「自动更新插件版本 YYYY-MM-DD」。推送被人工提交抢先时自动 `git pull --rebase --autostash` 后重试一次，仍失败报明确错误（`f423e7e3`）。
 7. **生成网页图标**：`scripts/build_assets.py` 从 Mojang 下载对应版本客户端，渲染商店用到的物品图标（64×64）和中文名 `names.json`，强推到 `icons` 分支（Mojang 贴图不进 main）。
-8. **部署网页**：只有仓库 Secrets 里有 `CF_API_TOKEN` 时才跑 `build_worker.py` + `deploy_worker.py`。**目前没有设置这个 Secret，这一步一直被跳过**，网页都是 Agent 手动部署的。解决办法：在仓库 Settings → Secrets and variables → Actions 加 `CF_API_TOKEN`（需要「Workers Scripts 编辑」权限的 Cloudflare API 令牌），之后推送 `web/**` 就会自动部署。是否要这样做由用户决定（涉及令牌，Agent 不要自己去建）。
+8. **部署网页**：只有仓库 Secrets 里有 `CF_API_TOKEN` 时才跑 `build_worker.py` + `deploy_worker.py`。**目前没有设置这个 Secret，这一步一直被跳过**，网页都是 Agent 手动部署的；`f423e7e3` 起没配 Token 时会打 `::warning::` 并在运行摘要写明「网页部署：跳过」，不再静默。解决办法：在仓库 Settings → Secrets and variables → Actions 加 `CF_API_TOKEN`（需要「Workers Scripts 编辑」权限的 Cloudflare API 令牌），之后推送 `web/**` 就会自动部署。是否要这样做由用户决定（涉及令牌，Agent 不要自己去建）。
 
 > 因为 Actions 会自动往 main 推提交，Agent 推送前**一定先 `git pull --rebase`**。
 

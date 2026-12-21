@@ -147,6 +147,8 @@
 
 | （网页幂等、管理员同步与配置加载修复 PR） | 2026-12-21 | 网页金币与收费接口支持可选 `rid` 幂等（`earned_rid`/`charged_rid`，同事务写入、7 天清理、无 rid 保持旧行为），Boss 每日上限按 `kind` 返回 `cap: 100`；插件打怪金币队列保存 `rid` 与已发送金额，不确定失败（超时/响应中断/2xx 非 JSON）用同一 `rid` 退避重试（上限 20 次），收费命令 `charging` 覆盖重试全程、同一 `rid` 重试最多 2 次、失败明确提示不诱导重复扣、扣费后离线/死亡/命令未执行用 `/api/server/grant` 退款并限频告警；插件 sync 上报 `admins.txt` 名单，Worker 清洗后存 meta（允许清空、无记录回退 `DATA.admins`、OP 并集照旧），改管理员不用重新部署网页；网页配置加载失败时显示提示和重试按钮（登录页也可见、不白屏、无脚本错误），`api()`/`configOk()`/`meOk()` 处理 fetch 异常、非 JSON 与无效结构；扩展 11/25 号剧本并新增 29 号剧本，文档同步（docs/06 #96–#98） |
 
+| （部署脚本加固 PR） | 2026-12-21 | `deploy.sh` 写 `properties.txt` 和打 `patches.txt` 改用 `ENVIRON` 传值（不再用 `awk -v`）：`server.properties` 保留 `motd` 字面 `\u00a7` 和其他反斜杠；`patches` 的 `from` 按字面匹配（含 `\t`/`\`），`to` 只把 `\n` 展开为换行（多行补丁保持、CRLF 保留 `\r`）；离线白名单 `merge_list` 临时文件移到 `.deploy/`、`whitelist.json` 先写临时文件再 `mv -f` 原子替换，旧文件去空白首 `[` 末 `]` 且每条经 awk 校验为合法扁平 JSON 对象才沿用（截断/损坏按空名单重建合法 JSON，控制台条目保留，清理旧 `.lines/.tmp` 残留）；`start.sh`/`deploy.sh` 的 curl 分别加 `--max-time 300 --retry-max-time 600` / `--max-time 900 --retry-max-time 1200` 总超时（wget 分支保留并注明 `-T` 不是总超时）；01 号剧本补 properties/patches/白名单原子与损坏重建/curl 静态检查回归，`dash -n` 通过；文档同步（`start.sh` 改动需用户重新粘贴到面板启动脚本；docs/10 更新已过时的 `FULL_PATHS` 注记，docs/09 标注未配 `CF_API_TOKEN` 已有警告） |
+
 ## 2026-12-21
 
 - 新增常态化攻城玩法：主世界带工具敌对怪获得「最后目击点」仇恨记忆并会用对应工具拆挡路方块（拆够上限/超时/玩家离线清空）；领地内不拆。新增 1.5–2 倍的攻城苦力怕，必须先有在线玩家仇恨才会贴墙/贴身引爆，玩家离线/走远/进创造会取消，领地绝对安全。

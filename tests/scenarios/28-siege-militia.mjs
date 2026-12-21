@@ -118,7 +118,9 @@ export default {
     gi = await gpInfo(t);
     t.eq(gi.bonus, 0, "降到 Lv.0 后未使用的 100 格奖励被收回");
     t.eq(gi.claims, 1, "已经圈好的领地在缩水后仍然保留");
-    t.check(gi.remaining <= 0 && gi.remaining > -100, `剩余未使用格数按新规则缩水（${gi.remaining}，已圈领地超出部分记为待补）`);
+    // GP 初始 100 格，另按在线时长累计（默认 120 格/小时），跑完整套剧本后 accrued 可能超过 121，remaining 不一定是负数；
+    // 关键不变量：缩水后只按 accrued 计算（bonus 已清零），11×11 领地（121 格）仍照常扣着，不够时 GP 记为待补
+    t.eq(gi.remaining, gi.accrued - 121, `剩余未使用格数按新规则缩水（remaining=${gi.remaining}，accrued=${gi.accrued}，已圈领地超出部分记为待补）`);
 
     // ---------- 领地里的建筑绝对安全 ----------
     t.step("带工具僵尸：领地内方块不拆，并放弃这次仇恨");

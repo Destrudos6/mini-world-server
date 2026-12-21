@@ -211,7 +211,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 | `smelt_pick` | 熔炉镐 | 黑月 | DIAMOND_PICKAXE | 1 | 挖矿直接掉锭，沙子变玻璃 | `diamond_pickaxe` | ("tf", "fiery_pickaxe") |
 | `wide_hoe` | 广域锄头 | 黑月 | DIAMOND_HOE | 1 | 一次耕 5×5，顺手用背包里的种子种上 | `diamond_hoe` | ("tf", "steeleaf_hoe") |
 | `carry_glove` | 搬运手套 | 黑月 | LEATHER | 1 | 蹲下右键箱子或木桶，连东西整个收走 / 再右键地面放下 | `leather` | ("draw", "glove") |
-| `pet_ball` | 抓宠球 | 黑月 | HEART_OF_THE_SEA | 1 | 右键动物或村民收进球里，再右键地面放出来 | `heart_of_the_sea` | ("tf", "ice_bomb") |
+| `pet_ball` | 抓宠球 | 黑月 | HEART_OF_THE_SEA | 1 | 右键动物或村民收进球里，再右键地面放出来（和精灵结契成功时消耗 1 个） | `heart_of_the_sea` | ("tf", "ice_bomb") |
 | `pocket_bench` | 便携工作台 | 黑月 | PAPER → item_model crafting_table | 1 | 右键工作台，蹲下右键铁砧，拿在副手右键附魔台 | `crafting_table` | ("tf_block", "uncrafting_table_top") |
 | `xp_bottle` | 经验瓶 | 黑月 | PAPER → item_model experience_bottle | 1 | 右键存入全部经验，再右键全部取出 | `experience_bottle` | ("tf_flask", (120, 230, 60)) |
 | `death_compass` | 返死点罗盘 | 黑月 | RECOVERY_COMPASS | 1 | 右键传送到上次死亡的地方（用后消失） | `recovery_compass` | ("tf", "pocket_watch") |
@@ -368,7 +368,7 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 ## 18. 精灵（6 种，专注解锁三阶技能）
 
 - 定位：单人陪伴 + 轻度辅助 + 图鉴收集，不做抽卡、繁殖、随机词条，也不替代专注等级和装备。玩家可见统一叫「精灵」，代码/文档新增功能也统一用精灵；数据键放在 `miniworld:` 命名空间（旧 `jianghu:` 只留给旧道具/存档兼容）。
-- 获取：用现有月相道具「抓宠球」右键收服猫、狼、鹦鹉、美西螈、狐狸、兔子之一，再拿球打开菜单「精灵」或 `/spirit` 点「结契」；结契后抓宠球会清空并留下，可继续抓下一只。第一次打开精灵界面且没有精灵/抓宠球时赠送一个空抓宠球（config `spirit.starter-ball`）。每种精灵只能结契一次，共 6 只。
+- 获取：用现有月相道具「抓宠球」右键收服猫、狼、鹦鹉、美西螈、狐狸、兔子之一，再拿球打开菜单「精灵」或 `/spirit` 点「结契」；结契成功后消耗 1 个抓宠球（堆叠减 1，最后一个清空手持槽；结契失败不消耗），一个抓宠球只能结契一只精灵。抓普通动物（含收进球里再放出来）仍可反复使用同一个抓宠球，不消耗。第一次打开精灵界面且没有精灵/抓宠球时赠送一个空抓宠球（config `spirit.starter-ball`）。每种精灵只能结契一次，共 6 只。
 - 同时只召唤 1 只，自动跟随/远距离传送/跨世界跟随；精灵不会受伤、不会掉东西、不会被别人用抓宠球收走；退出游戏/server 关闭时自动收回，再上线自动召唤当前精灵。数据存 `plugins/MiniWorld/spirits.yml`（旧目录迁移后）。`spirit.enabled: false` 时不召唤精灵，并会清掉已经召唤出来的伙伴和被动。
 - 技能界面：`/spirit`（别名 `/精灵`）打开；主菜单的「精灵伙伴」按钮（按钮动作 `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall`），没资源包时箱子菜单主菜单第 42 格「精灵」也有同样入口。命令备用：`/spirit bind`、`/spirit summon <id>`、`/spirit skill`、`/spirit recall`、`/spirit help`。
 - 专注解锁：所有精灵共享累计专注时长的技能阶位——初始 1 阶；累计 10 小时（Lv.3）2 阶；累计 55 小时（Lv.9）3 阶。阶位提升时聊天提示并播放音效；只改技能范围/时长/冷却或护盾等级，不需要为每只精灵单独刷经验。

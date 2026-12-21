@@ -509,7 +509,7 @@ final class MenuGui implements Listener {
 
         SpiritManager.Species hand = plugin.spirits.handBallSpecies(p);
         if (hand != null) {
-            set(g, 45, item(hand.egg, "结契手上的" + hand.name, NamedTextColor.GREEN, "把抓宠球里的动物登记为精灵"),
+            set(g, 45, item(hand.egg, "结契手上的" + hand.name, NamedTextColor.GREEN, "把抓宠球里的动物登记为精灵", "结契成功后消耗 1 个抓宠球"),
                     e -> {
                         SpiritManager.Result r = plugin.spirits.bindFromHand(p);
                         JiangHu.msg(p, (r.ok() ? "&a" : "&e") + r.text());

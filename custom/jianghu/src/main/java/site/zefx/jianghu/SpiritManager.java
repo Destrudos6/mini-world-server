@@ -38,6 +38,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -303,7 +304,7 @@ final class SpiritManager implements Listener {
         if (ball != null) {
             for (ItemStack left : p.getInventory().addItem(ball).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
         }
-        JiangHu.msg(p, "&d精灵：送你一个抓宠球，对着猫、狼、鹦鹉、美西螈、狐狸或兔子右键收进去，再回来结契");
+        JiangHu.msg(p, "&d精灵：送你一个抓宠球，对着猫、狼、鹦鹉、美西螈、狐狸或兔子右键收进去，再回来结契（结契会消耗这个抓宠球）");
     }
 
     private boolean enabled() {
@@ -340,6 +341,8 @@ final class SpiritManager implements Listener {
             meta.lore(lore);
         }
         it.setItemMeta(meta);
+        p.getInventory().setItemInMainHand(it);
+        MoonItems.consume(p, EquipmentSlot.HAND); // 结契成功才消耗 1 个抓宠球，最后一个清空手持槽
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
         return summonResult(p, sp);
     }
@@ -446,7 +449,7 @@ final class SpiritManager implements Listener {
 
     private Result summonResult(Player p, Species sp) {
         Result r = summon(p, sp.id);
-        if (r.ok()) return new Result("已与精灵「" + sp.name + "」结契并召唤", true);
+        if (r.ok()) return new Result("已与精灵「" + sp.name + "」结契并召唤（消耗 1 个抓宠球）", true);
         return r;
     }
 
@@ -794,7 +797,7 @@ final class SpiritManager implements Listener {
             }
             case "help" -> {
                 JiangHu.msg(p, "&e/spirit &7打开精灵界面");
-                JiangHu.msg(p, "&e/spirit bind &7结契手里抓宠球中的动物");
+                JiangHu.msg(p, "&e/spirit bind &7结契手里抓宠球中的动物（消耗 1 个抓宠球）");
                 JiangHu.msg(p, "&e/spirit summon <id> &7召唤精灵（cat/wolf/parrot/axolotl/fox/rabbit）");
                 JiangHu.msg(p, "&e/spirit skill &7释放当前精灵的主动技能");
                 JiangHu.msg(p, "&e/spirit recall &7召回精灵");

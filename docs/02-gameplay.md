@@ -156,6 +156,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 | 死月 | `death-moon-chance` 0.015（约两个月一次） | 体型×2、血×10、攻×3、速×1.3、追踪距离×2、击退抗性 1、抗性 III、防火；30% 成群；**会拆挡路的方块**（不拆带数据的方块如箱子熔炉告示牌、黑曜石、基岩等） | 金币 ×10；天亮时死月怪化烟消失、拆掉的方块复原；不能睡觉 |
 
 - 刷怪笼、刷怪蛋、命令、试炼刷怪笼生成的怪不加成；原版 Boss 不加成。月相开始时已经在外面的怪也一起加强。
+- 打怪金币的月相倍率只在主世界生效：下界、末地、暮色世界的普通怪不吃当前月相倍率；带 `jianghu:blood` 标记（月相开始时被加强过）的怪在哪个维度都按标记的倍率算。
 - 管理员可在菜单「管理 → 月相」开始/结束任一月相，或 `/jh bloodmoon|blackmoon|deathmoon`（需管理模式）。
 - 一人睡觉即可跳过夜晚（游戏规则 `playersSleepingPercentage=1`），月相夜除外。
 - 代码：`Gameplay.tick/startMoon/endMoon/empower/deathTick/cleanupDeath/hpBoost`；PDC `jianghu:blood`（字节：1/2/3 = 被哪个月相加强过）、`jianghu:hp_boost`（已乘过血量）。
@@ -278,7 +279,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 ## 10. 暮色世界（仿「暮色森林」模组，不是模组）
 
 - **世界**：独立世界 `world_twilight`（文件在 `world/dimensions/minecraft/world_twilight`，本地测试服观察所得），开服自动创建/加载。群系只有黑森林（主）、沼泽、蘑菇岛、原始松木针叶林、河流（`Twilight.Biomes`）。永远黄昏（`twilight.dusk-time` 12600）、永远晴天、床睡不着、怪不会被太阳晒。若和主世界共用时钟，就只给玩家显示黄昏（`setPlayerTime`），不改主世界时间。
-- **建门**（主世界）：挖 2×2 水源；四周一圈 12 格种花，至少 `portal-min-flowers`（8）朵，其余可以是草/蕨（`portal-allow-grass`）；往水里扔一颗钻石 → 落雷特效 → 4 格水变成末地传送门方块。暮色那头自动找平地生成回程门和一圈花。两头的连接存在 `plugins/MiniWorld/twilight-portals.yml`。门不怕活塞、水流、爆炸、怪物；只有管理员（管理模式 + 创造）能拆。花不够会提示还差几朵；别人领地里要有建造权限。原版末地传送被拦截。
+- **建门**（主世界）：挖 2×2 水源；四周一圈 12 格种花，至少 `portal-min-flowers`（8）朵，其余可以是草/蕨（`portal-allow-grass`）；往水里扔一颗钻石 → 落雷特效 → 10 tick 后 4 格水变成末地传送门方块。建门准备期间重复扔进同一水坑的钻石直接拒绝（只收 1 颗、只建 1 扇门）；收钻石前和 10 tick 后都会重新检查开关、是不是已经有门、领地建造权限和水坑是否还是 2×2 水源，中途变化导致建不成会退回钻石并提示。暮色那头自动找平地生成回程门和一圈花。两头的连接存在 `plugins/MiniWorld/twilight-portals.yml`。门不怕活塞、水流、爆炸、怪物；只有管理员（管理模式 + 创造）能拆。花不够会提示还差几朵；别人领地里要有建造权限。原版末地传送被拦截。
 - **进入条件**：全服解锁制——任意在线玩家达到 `twilight.min-level`（Lv20「登堂入室」，230 小时）后，所有人永久可进（记录在 `twilight-state.yml`，全服广播）。未解锁时走进门会被弹开并提示差多少；`/home`、`/tpa` 等方式也进不去。管理模式下不受限。`twilight.enabled: false` 时只有管理员能进（菜单可开关）。
 - **怪物**：敌对怪 血×1.5、攻×1.5（`mob-health`、`mob-attack`，在全服 1.5 倍血量之上再乘）；原版掉落和经验 ×1.5（`loot-multiplier`，刷怪笼的不算）；1% 掉血月道具（`moon-item-chance`），1% 掉三种首领信物之一（`token-chance`），都乘等级掉宝加成。月相不影响暮色世界。
 - **首领**（`TwilightBoss.TYPES`，用信物在暮色世界里右键，在前方 8 格召唤；同一人冷却 `summon-cooldown` 600 秒；48 格内 `boss-idle-minutes` 20 分钟没人就消失）：
@@ -367,7 +368,7 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 
 - 定位：单人陪伴 + 轻度辅助 + 图鉴收集，不做抽卡、繁殖、随机词条，也不替代专注等级和装备。玩家可见统一叫「精灵」，代码/文档新增功能也统一用精灵；数据键放在 `miniworld:` 命名空间（旧 `jianghu:` 只留给旧道具/存档兼容）。
 - 获取：用现有月相道具「抓宠球」右键收服猫、狼、鹦鹉、美西螈、狐狸、兔子之一，再拿球打开菜单「精灵」或 `/spirit` 点「结契」；结契后抓宠球会清空并留下，可继续抓下一只。第一次打开精灵界面且没有精灵/抓宠球时赠送一个空抓宠球（config `spirit.starter-ball`）。每种精灵只能结契一次，共 6 只。
-- 同时只召唤 1 只，自动跟随/远距离传送/跨世界跟随；精灵不会受伤、不会掉东西、不会被别人用抓宠球收走；退出游戏/server 关闭时自动收回，再上线自动召唤当前精灵。数据存 `plugins/MiniWorld/spirits.yml`（旧目录迁移后）。
+- 同时只召唤 1 只，自动跟随/远距离传送/跨世界跟随；精灵不会受伤、不会掉东西、不会被别人用抓宠球收走；退出游戏/server 关闭时自动收回，再上线自动召唤当前精灵。数据存 `plugins/MiniWorld/spirits.yml`（旧目录迁移后）。`spirit.enabled: false` 时不召唤精灵，并会清掉已经召唤出来的伙伴和被动。
 - 技能界面：`/spirit`（别名 `/精灵`）打开；主菜单的「精灵伙伴」按钮（按钮动作 `spirit:bind`、`spirit:summon:<id>`、`spirit:skill`、`spirit:recall`），没资源包时箱子菜单主菜单第 42 格「精灵」也有同样入口。命令备用：`/spirit bind`、`/spirit summon <id>`、`/spirit skill`、`/spirit recall`、`/spirit help`。
 - 专注解锁：所有精灵共享累计专注时长的技能阶位——初始 1 阶；累计 10 小时（Lv.3）2 阶；累计 55 小时（Lv.9）3 阶。阶位提升时聊天提示并播放音效；只改技能范围/时长/冷却或护盾等级，不需要为每只精灵单独刷经验。
 
@@ -381,7 +382,7 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 | 兔子 | `rabbit` | 速度 快 · 弹跳 高 | 玩家持续获得跳跃提升 I | 连跳：跳跃提升 II/III/IV + 速度 I 8/12/16 秒，冷却 60/50/40 秒 |
 
 - 数值在 config `spirit.*`（`enabled`、`tier2-hours` 10、`tier3-hours` 55、`starter-ball` true、`cat-speed-percent` 5、`wolf-assist-percent` 10、`fox-fall-reduce-percent` 25、`parrot-warn-radius` 12）。
-- 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`；抓宠球监听 `MoonPowers.onUseEntity` 额外阻止收走精灵实体。测试剧本 `15-spirits`。
+- 代码：`SpiritManager`（Species 枚举、抓宠球检查、YAML 存档、实体跟随/事件/技能/命令）；`MenuGui.openSpirits`；抓宠球监听 `MoonPowers.onUseEntity` 只在主手是抓宠球时阻止收走精灵实体并提示，空手或拿其它物品右键精灵是原版交互（如空手右键精灵狼坐下/站起）。测试剧本 `15-spirits`。
 
 ---
 

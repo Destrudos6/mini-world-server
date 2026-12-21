@@ -1122,16 +1122,15 @@ final class MoonPowers implements Listener {
             return;
         }
         if (e.getHand() != EquipmentSlot.HAND) return;
-        if (en.getPersistentDataContainer().has(spiritOwnerKey, PersistentDataType.STRING)) {
-            e.setCancelled(true);
-            MoonItems.bar(p, "这是精灵伙伴，不能收进球里", NamedTextColor.YELLOW);
-            return;
-        }
         ItemStack it = p.getInventory().getItemInMainHand();
         String id = id(it);
         if (id == null) return;
         if (id.equals("pet_ball")) {
             e.setCancelled(true);
+            if (en.getPersistentDataContainer().has(spiritOwnerKey, PersistentDataType.STRING)) {
+                MoonItems.bar(p, "这是精灵伙伴，不能收进球里", NamedTextColor.YELLOW);
+                return;
+            }
             ItemMeta m = it.getItemMeta();
             if (m.getPersistentDataContainer().has(ballData)) {
                 MoonItems.bar(p, "球里已经有一只了，先右键地面放出来", NamedTextColor.YELLOW);

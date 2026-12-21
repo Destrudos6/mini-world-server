@@ -8,6 +8,24 @@ const { Vec3 } = vec3;
 // 坑的西北角（水面那一层的 y）。X 每次不同：接到旧环境（MWT_ATTACH）反复跑时不会撞上上次的门
 const X = 200 + (Math.floor(Date.now() / 1000) % 40) * 16, Y = 120, Z = 200;
 
+const diamondCount = (bot) => bot.inventory().filter((i) => i.item === "diamond").reduce((n, i) => n + i.count, 0);
+// 背包里的 + 地上掉落的钻石总数（这个剧本里地上只有被拒绝的那颗钻石）
+const diamondTotal = (bot) => {
+  let n = diamondCount(bot);
+  for (const e of Object.values(bot.bot.entities)) {
+    if (e.name !== "item" || e.position.distanceTo(bot.pos) > 8) continue;
+    let it = null;
+    try { it = e.getDroppedItem(); } catch {}
+    if (it && it.name !== "diamond") continue;
+    n += (it && it.count) || 1;
+  }
+  return n;
+};
+const portalCount = (t) => {
+  const f = t.server.file("plugins/MiniWorld/twilight-portals.yml");
+  return fs.existsSync(f) ? (fs.readFileSync(f, "utf8").match(/^\s+a:/gm) || []).length : 0;
+};
+
 export default {
   title: "暮色世界：建门、未解锁弹开、解锁后进出",
   timeout: 300000,
@@ -24,7 +42,7 @@ export default {
     await tp(t, p, X - 1.5, Y + 1, Z + 0.5, -90, 0);
     for (let i = 0; i < 4; i++) await t.server.cmd(`minecraft:give TestPlayer water_bucket 1`);
     await t.server.cmd(`minecraft:give TestPlayer poppy 12`);
-    await t.server.cmd(`minecraft:give TestPlayer diamond 1`);
+    await t.server.cmd(`minecraft:give TestPlayer diamond 2`);
     await tp(t, p, X - 1.5, Y + 1, Z + 0.5, -90, 0);
     await t.sleep(1000);
 
@@ -63,13 +81,14 @@ export default {
     const flowers = ring.filter(([dx, dz]) => p.bot.blockAt(new Vec3(X + dx, Y + 1, Z + dz))?.name === "poppy").length;
     t.eq(flowers, 12, "12 格都种上了花");
 
-    t.step("站在坑边，往水里扔一颗钻石");
+    t.step("站在坑边，往水里连扔两颗钻石：只收走 1 颗、只建 1 扇门");
     await tp(t, p, X - 0.5, Y + 1, Z + 0.5, -90, 0);
     await p.bot.lookAt(new Vec3(X + 1.0, Y + 0.3, Z + 0.5), true);
     await t.sleep(300);
     let m = p.mark();
-    await p.hold(/diamond|钻石/);
-    await p.bot.tossStack(p.bot.heldItem);
+    const dia = await p.hold(/diamond|钻石/);
+    await p.bot.toss(dia.type, null, 1);
+    await p.bot.toss(dia.type, null, 1);
     for (let i = 0; i < 6; i++) { // 过程日志里记下钻石落在哪，失败时好查
       await t.sleep(400);
       const its = Object.values(p.bot.entities).filter((e) => e.name === "item" && e.position.distanceTo(p.pos) < 8);
@@ -81,7 +100,46 @@ export default {
       const b = p.bot.blockAt(new Vec3(X + dx, Y, Z + dz));
       t.check(b && b.name === "end_portal", `(${X + dx},${Y},${Z + dz}) 变成了门（实际 ${b && b.name}）`);
     }
-    t.check(!p.has(/diamond/), "钻石被门收走了");
+    t.eq(portalCount(t), 1, "只建了 1 扇门（twilight-portals.yml 里只有 1 条）");
+    await t.sleep(2000); // 等被拒绝的那颗钻石的拾取冷却结束（捡没捡起来都算）
+    t.eq(diamondTotal(p), 1, "连扔两颗钻石只消耗了 1 颗（还剩 1 颗）");
+
+    t.step("建门中途把水坑改掉：门不建成，钻石退回");
+    const X2 = X + 4;
+    await t.server.cmd("minecraft:clear TestPlayer diamond");
+    await t.server.cmd(`minecraft:fill ${X2} ${Y} ${Z} ${X2 + 1} ${Y} ${Z + 1} minecraft:water`);
+    await t.server.cmd(`minecraft:fill ${X2 - 1} ${Y + 1} ${Z - 1} ${X2 + 2} ${Y + 1} ${Z - 1} minecraft:poppy`);
+    await t.server.cmd(`minecraft:fill ${X2 - 1} ${Y + 1} ${Z + 2} ${X2 + 2} ${Y + 1} ${Z + 2} minecraft:poppy`);
+    await t.server.cmd(`minecraft:fill ${X2 - 1} ${Y + 1} ${Z} ${X2 - 1} ${Y + 1} ${Z + 1} minecraft:poppy`);
+    await t.server.cmd(`minecraft:fill ${X2 + 2} ${Y + 1} ${Z} ${X2 + 2} ${Y + 1} ${Z + 1} minecraft:poppy`);
+    await tp(t, p, X2 - 0.5, Y + 1, Z + 0.5, -90, 0);
+    await p.bot.lookAt(new Vec3(X2 + 1.0, Y + 0.3, Z + 0.5), true);
+    await t.sleep(300);
+    for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const b = p.bot.blockAt(new Vec3(X2 + dx, Y, Z + dz));
+      t.check(b && b.name === "water" && Number(b.getProperties().level) === 0, `第二个坑 (${X2 + dx},${Y},${Z + dz}) 是水源（实际 ${b && b.name} ${JSON.stringify(b && b.getProperties())}）`);
+    }
+    await t.server.cmd("minecraft:give TestPlayer diamond 1");
+    await p.waitItem(/diamond|钻石/);
+    await p.hold(/diamond|钻石/);
+    m = p.mark();
+    const pool2 = new Vec3(X2 + 0.5, Y + 1, Z + 0.5);
+    const itemNear = () => Object.values(p.bot.entities).some((e) => e.name === "item" && e.position.distanceTo(pool2) < 3);
+    await p.bot.toss(p.bot.heldItem.type, null, 1);
+    for (let i = 0; i < 40 && !itemNear(); i++) await t.sleep(50); // 等钻石实体出现
+    t.check(itemNear(), "钻石掉进了第二个水坑");
+    for (let i = 0; i < 60 && itemNear(); i++) await t.sleep(50); // 等插件收走钻石（实体消失）再动手
+    t.check(!itemNear(), "插件收走了钻石，开始建门");
+    await t.server.cmd(`minecraft:setblock ${X2} ${Y} ${Z} minecraft:stone`); // 趁 10 tick 还没建好把水坑换掉
+    const refund = await p.waitMsg(/水坑被改动了.*钻石已退回/, 8000, m);
+    t.check(true, `门没建成并提示退回钻石：${refund.text}`);
+    await t.sleep(500);
+    for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const b = p.bot.blockAt(new Vec3(X2 + dx, Y, Z + dz));
+      t.check(b && b.name !== "end_portal", `(${X2 + dx},${Y},${Z + dz}) 没有变成门（实际 ${b && b.name}）`);
+    }
+    t.eq(diamondCount(p), 1, "建门失败后钻石退回了背包");
+    t.eq(portalCount(t), 1, "中途失败的坑没有多出传送门记录");
 
     if (fresh) {
       t.step("没人到 Lv.20：走进门被弹开");

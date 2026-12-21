@@ -306,8 +306,12 @@ final class SpiritManager implements Listener {
         JiangHu.msg(p, "&d精灵：送你一个抓宠球，对着猫、狼、鹦鹉、美西螈、狐狸或兔子右键收进去，再回来结契");
     }
 
+    private boolean enabled() {
+        return plugin.getConfig().getBoolean("spirit.enabled", true);
+    }
+
     Result bindFromHand(Player p) {
-        if (!plugin.getConfig().getBoolean("spirit.enabled", true)) return new Result("精灵功能未开启", false);
+        if (!enabled()) return new Result("精灵功能未开启", false);
         ItemStack it = p.getInventory().getItemInMainHand();
         if (!plugin.moonItems.is(it, "pet_ball")) return new Result("手里先拿着一个装着动物的抓宠球", false);
         ItemMeta meta = it.getItemMeta();
@@ -428,7 +432,7 @@ final class SpiritManager implements Listener {
     }
 
     Result summon(Player p, String id) {
-        if (!plugin.getConfig().getBoolean("spirit.enabled", true)) return new Result("精灵功能未开启", false);
+        if (!enabled()) return new Result("精灵功能未开启", false);
         Species sp = Species.byId(id);
         if (sp == null) return new Result("没有这种精灵", false);
         if (!bound(p, sp)) return new Result("还没有和精灵「" + sp.name + "」结契", false);
@@ -477,7 +481,7 @@ final class SpiritManager implements Listener {
     }
 
     Result useSkill(Player p) {
-        if (!plugin.getConfig().getBoolean("spirit.enabled", true)) return new Result("精灵功能未开启", false);
+        if (!enabled()) return new Result("精灵功能未开启", false);
         Species sp = activeSpecies(p);
         if (sp == null) return new Result("先召唤一只精灵", false);
         Entity companion = companion(p);
@@ -620,7 +624,12 @@ final class SpiritManager implements Listener {
 
     /** 主任务：每 10 tick 跑一次，更新跟随与被动 */
     void tick() {
+        boolean on = enabled();
         for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!on) { // 精灵功能关闭：已经召唤的伙伴和被动一起清掉
+                removeCompanionEntity(p);
+                continue;
+            }
             Species sp = activeSpecies(p);
             if (sp == null) {
                 clearPassives(p);
@@ -669,6 +678,10 @@ final class SpiritManager implements Listener {
         lastTier.put(p.getUniqueId(), tier(p));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
+            if (!enabled()) {
+                removeCompanionEntity(p);
+                return;
+            }
             Species sp = activeSpecies(p);
             if (sp != null && companion(p) == null) {
                 spawnCompanion(p, sp);
@@ -687,6 +700,10 @@ final class SpiritManager implements Listener {
         Player p = e.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
+            if (!enabled()) {
+                removeCompanionEntity(p);
+                return;
+            }
             Species sp = activeSpecies(p);
             if (sp != null) {
                 removeCompanionEntity(p);
@@ -701,6 +718,10 @@ final class SpiritManager implements Listener {
         Player p = e.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return;
+            if (!enabled()) {
+                removeCompanionEntity(p);
+                return;
+            }
             Entity en = companion(p);
             if (en != null) en.teleport(near(p));
         }, 2L);

@@ -432,7 +432,10 @@ class Gameplay implements Listener {
         double avg = MOB_COINS.getOrDefault(m.getType(), 0.1);
         if (m instanceof org.bukkit.entity.Slime s && s.getSize() <= 1) avg = 0.05;
         Byte tag = m.getPersistentDataContainer().get(bloodKey, PersistentDataType.BYTE);
-        int kind = Math.max(tag == null ? 0 : tag, plugin.twilight != null && plugin.twilight.is(m.getWorld()) ? 0 : moon);
+        // 月相倍率只在主世界生效（下界、末地、暮色世界不吃）；被月相加强过、带标记的怪仍按标记算
+        boolean mainWorld = m.getWorld().getEnvironment() == World.Environment.NORMAL
+                && (plugin.twilight == null || !plugin.twilight.is(m.getWorld()));
+        int kind = Math.max(tag == null ? 0 : tag, mainWorld ? moon : 0);
         boolean blood = kind > 0;
         if (kind == 3) avg *= 10;
         else if (kind == 2) avg *= 4;

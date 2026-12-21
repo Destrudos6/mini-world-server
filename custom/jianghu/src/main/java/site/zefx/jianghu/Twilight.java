@@ -107,6 +107,8 @@ final class Twilight implements Listener {
     private final File file;
     private final Map<UUID, Long> lastUse = new ConcurrentHashMap<>();
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
+    /** 正在建的门的西北角（建好前的 10 tick 里重复扔钻石直接拒绝，避免一次扣两颗） */
+    private final Set<String> pendingRituals = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastWarn = new HashMap<>();
     /** 主世界（门 A 端所在世界）；日常走动时先按世界过滤，不用每个方块都查索引 */
     private final World main;
@@ -345,6 +347,11 @@ final class Twilight implements Listener {
             }
         }
         if (corner == null) return;
+        String ck = key(corner);
+        if (pendingRituals.contains(ck)) {
+            MoonItems.bar(p, "暮色之门正在建，别再扔钻石了", NamedTextColor.YELLOW);
+            return;
+        }
         // 四周一圈 12 格
         int flowers = 0, bad = 0;
         boolean grass = plugin.getConfig().getBoolean("twilight.portal-allow-grass", true);
@@ -363,18 +370,12 @@ final class Twilight implements Listener {
                     + flowers + " 朵" + (bad > 0 ? "，还有 " + bad + " 格空着" : ""), NamedTextColor.YELLOW);
             return;
         }
-        for (Block b : square(corner))
-            if (index.containsKey(key(b))) return;
-        if (!enabled() && !admin(p)) {
-            MoonItems.bar(p, "暮色世界暂时关闭了，门建不起来", NamedTextColor.GRAY);
+        String problem = ritualProblem(p, corner);
+        if (problem != null) {
+            MoonItems.bar(p, problem, NamedTextColor.YELLOW);
             return;
         }
-        // 领地：要有建造权限
-        for (Block b : square(corner))
-            if (!mi.canBreak(p, b) || !mi.canPlace(p, b, b.getRelative(0, -1, 0), Material.STONE)) {
-                MoonItems.bar(p, "这里是别人的领地，你没有建造权限", NamedTextColor.YELLOW);
-                return;
-            }
+        pendingRituals.add(ck);
         // 收走一颗钻石
         ItemStack st = item.getItemStack();
         if (st.getAmount() <= 1) item.remove();
@@ -386,7 +387,14 @@ final class Twilight implements Listener {
         corner.getWorld().strikeLightningEffect(center);
         Block c0 = corner;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (Block b : square(c0)) if (b.getType() != Material.WATER) return; // 这一会儿被人动过就算了
+            pendingRituals.remove(ck);
+            // 这 10 tick 里开关、水坑或领地可能有变化：重新检查，失败就退回钻石
+            String fail = ritualProblem(p, c0);
+            if (fail != null) {
+                refundDiamond(p, center);
+                if (p.isOnline()) MoonItems.bar(p, fail + "，钻石已退回", NamedTextColor.YELLOW);
+                return;
+            }
             for (Block b : square(c0)) b.setType(Material.END_PORTAL, false);
             Portal po = new Portal(newId());
             po.a = c0.getLocation();
@@ -398,6 +406,26 @@ final class Twilight implements Listener {
             c0.getWorld().playSound(center, Sound.BLOCK_END_PORTAL_SPAWN, 0.8f, 1.2f);
             if (p.isOnline()) JiangHu.msg(p, "&a暮色之门建好了！走进去就到暮色世界" + (canEnter(p, false) ? "" : "（服务器里有人达到 Lv." + minLevel() + " 后才进得去）"));
         }, 10L);
+    }
+
+    /** 建门前的检查：能建返回 null，否则返回提示文字 */
+    private String ritualProblem(Player p, Block corner) {
+        if (!enabled() && !admin(p)) return "暮色世界暂时关闭了，门建不起来";
+        for (Block b : square(corner))
+            if (index.containsKey(key(b))) return "这里已经有暮色之门了";
+        // 领地：要有建造权限
+        for (Block b : square(corner))
+            if (!mi.canBreak(p, b) || !mi.canPlace(p, b, b.getRelative(0, -1, 0), Material.STONE)) return "这里是别人的领地，你没有建造权限";
+        for (Block b : square(corner))
+            if (!source(b)) return "水坑被改动了，门建不起来";
+        return null;
+    }
+
+    private static void refundDiamond(Player p, Location at) {
+        if (p.isOnline()) {
+            for (ItemStack left : p.getInventory().addItem(new ItemStack(Material.DIAMOND)).values())
+                p.getWorld().dropItemNaturally(p.getLocation(), left);
+        } else at.getWorld().dropItemNaturally(at, new ItemStack(Material.DIAMOND));
     }
 
     private static List<Block> square(Block corner) {

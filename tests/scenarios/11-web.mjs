@@ -163,6 +163,60 @@ export default {
       await page.waitForSelector(".clock");
       t.eq(await page.locator(".nav button.on").innerText(), "专注", "还能从商店切回「专注」页");
 
+      t.step("网页商店：新商品附魔金苹果、不死图腾和图标（含盾牌）");
+      for (const id of ["shield", "enchanted_golden_apple", "totem_of_undying", "iron_shovel", "stone_axe", "stone_hoe", "oak_log", "bread", "torch", "diamond_sword", "enchanted_book"]) {
+        const r = await fetch(`${t.worker.url}/icons/${id}.png`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        t.check(r.status === 200 && /image\/png/.test(r.headers.get("content-type") || "") && buf.length > 200 && buf[0] === 0x89 && buf[1] === 0x50,
+          `/icons/${id}.png 返回正常 PNG（状态 ${r.status}，${buf.length} 字节）`);
+      }
+      await t.worker.admin("coins", "TestPlayer", 1000, "set");
+      await page.click(".nav button:has-text('游戏')");
+      await page.waitForSelector(".cats button");
+      await page.reload();
+      await page.waitForSelector(".cats button");
+      const cardOf = (name) => page.locator(".item", { hasText: name }).first();
+      const imgLoaded = async (loc) => {
+        await loc.scrollIntoViewIfNeeded();
+        const src = await loc.getAttribute("src");
+        await page.waitForFunction((s) => { const im = [...document.images].find((i) => i.src.includes(s)); return im && im.complete && im.naturalWidth > 0; }, src, { timeout: 15000 }).catch(() => {});
+        return loc.evaluate((im) => im.complete && im.naturalWidth > 0);
+      };
+      const buyCard = async (display, itemId, price, iconId) => {
+        const card = cardOf(display);
+        await card.waitFor({ timeout: 8000 });
+        t.check((await card.innerText()).includes(`${price} 金币`), `网页商店「${display}」标价 ${price} 金币`);
+        const src = await card.locator("img").getAttribute("src");
+        t.check(src.includes(`/icons/${iconId}.png`), `「${display}」使用图标 ${iconId}.png（实际 ${src}）`);
+        t.check(await imgLoaded(card.locator("img")), `「${display}」图标加载成功（不是破图）`);
+        const before = p.inventory().filter((i) => i.item === itemId).reduce((n, i) => n + i.count, 0);
+        const beforeCoins = (await t.worker.player("TestPlayer")).coins;
+        const bm = p.mark();
+        await card.locator("button:has-text('购买')").click();
+        await page.waitForSelector(".modal .qty");
+        t.check((await page.locator("#mbox").innerText()).includes(`${price} 金币`), `「${display}」购买弹窗显示 ${price} 金币`);
+        await page.click("#mbox button:has-text('购买')");
+        await p.waitMsg(/商城到货/, 15000, bm);
+        await t.sleep(800);
+        const after = p.inventory().filter((i) => i.item === itemId).reduce((n, i) => n + i.count, 0);
+        t.eq(after - before, 1, `游戏背包多了一个「${display}」`);
+        t.eq((await t.worker.player("TestPlayer")).coins, beforeCoins - price, `「${display}」扣金币正确`);
+      };
+      await page.locator(".cats button", { hasText: /^食物农牧$/ }).click();
+      await buyCard("附魔金苹果", "enchanted_golden_apple", 120, "enchanted_golden_apple");
+      await page.locator(".cats button", { hasText: /^装备$/ }).click();
+      const totemImg = cardOf("不死图腾").locator("img");
+      t.check(await imgLoaded(totemImg), "「不死图腾」图标加载成功（不是破图）");
+      const shieldCard = cardOf("盾牌");
+      await shieldCard.waitFor({ timeout: 8000 });
+      const shieldSrc = await shieldCard.locator("img").getAttribute("src");
+      t.check(shieldSrc.includes("/icons/shield.png"), `「盾牌」使用图标 shield.png（实际 ${shieldSrc}）`);
+      t.check(await imgLoaded(shieldCard.locator("img")), "「盾牌」图标加载成功（不再是破图）");
+      await page.screenshot({ path: t.screen("web-06b-shop-icons", "装备分类：不死图腾（360 金币）和盾牌（1 金币）卡片，图标都正常显示") });
+      await buyCard("不死图腾", "totem_of_undying", 360, "totem_of_undying");
+      await page.click(".nav button:has-text('专注')");
+      await page.waitForSelector(".clock");
+
       t.step("接口：/api/me、资源包下载");
       const meApi = await page.evaluate(async () => (await fetch("/api/me")).json());
       t.eq(meApi.name, "TestPlayer", "/api/me 返回自己");

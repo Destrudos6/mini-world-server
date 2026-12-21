@@ -124,5 +124,43 @@ export default {
         }
       }
     }
+
+    t.step("新商品：附魔金苹果、不死图腾");
+    await t.worker.admin("coins", "TestPlayer", 2000, "set");
+    await t.sleep(6000);
+
+    const buyOne = async (cat, name, item, price) => {
+      p.closeWindow();
+      p.cmd("shop");
+      await p.waitWindow(/^商店 · /);
+      const tab = p.findSlot(new RegExp("^" + cat + "$"));
+      t.check(!!tab, `商店有「${cat}」分类`);
+      if (!tab) return;
+      await p.click(tab.slot);
+      const w = await p.waitWindow(new RegExp("^商店 · " + cat));
+      const slot = p.slots(w).find((s) => s.name === name);
+      t.check(!!slot, `「${cat}」分类里有「${name}」`);
+      if (!slot) return;
+      t.check(slot.item === item, `「${name}」显示为 ${item}（实际 ${slot.item}）`);
+      t.check(/每份 ×1/.test(slot.lore), `「${name}」每份 ×1（${slot.lore}）`);
+      t.check(new RegExp(`${price} 金币`).test(slot.lore), `「${name}」价格 ${price} 金币（${slot.lore}）`);
+      t.check(/左键：买 1 份/.test(slot.lore), `Lv.0 能买「${name}」`);
+      const before = p.inventory().filter((i) => i.item === item).reduce((n, i) => n + i.count, 0);
+      const beforeCoins = (await t.worker.player("TestPlayer")).coins;
+      const bm = p.mark();
+      await p.click(slot.slot);
+      await p.waitWindow(new RegExp(`^花 ${price} 金币买`));
+      await p.click(/^确定$/);
+      await p.waitMsg(new RegExp(`已下单 .*花 ${price} 金币`), 8000, bm);
+      await p.waitMsg(/商城到货/, 15000, bm);
+      await t.sleep(800);
+      const after = p.inventory().filter((i) => i.item === item).reduce((n, i) => n + i.count, 0);
+      t.eq(after - before, 1, `背包里多了一个「${name}」`);
+      const web3 = await t.worker.player("TestPlayer");
+      t.eq(web3.coins, beforeCoins - price, `「${name}」扣金币正确`);
+    };
+
+    await buyOne("食物农牧", "附魔金苹果", "enchanted_golden_apple", 120);
+    await buyOne("装备", "不死图腾", "totem_of_undying", 360);
   },
 };

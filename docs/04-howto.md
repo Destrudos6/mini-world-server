@@ -275,6 +275,8 @@ custom:jianghu            本仓库 custom/<模块名>/
 
 然后 `python3 scripts/gen_shop.py <数据目录>`：标记行以上不动，以下重写。基准：原材料单价在脚本 `BASE` 表（专注 25 分钟 = 10 金币 ≈ 一组原木）。不卖的东西在脚本里排除。想单独调某件商品：把它挪到标记行以上手写，脚本会跳过手写区里已有的物品 ID（`have` 集合去重）。
 
+上架新商品（例如附魔金苹果、不死图腾）：直接在 `shop.txt` 标记行以上手写一行 `分类|物品ID|每份数量|价格|最低等级|显示名`（标记行以下不要手改）；如果该物品原来在 `gen_shop.py` 的 `EXCLUDE` 里（不卖清单），要同时从排除正则里删掉。手写区已有的 ID 生成时会跳过（`have`）。改完图标：`python3 scripts/build_assets.py <输出目录>` 重新生成并更新 `icons` 分支（Mojang 贴图版权原因只放 `icons` 分支，不提交进 main；Actions 的 `update.yml` 也会在推 main 后自动重建 `icons` 分支）。`build_assets.py` 目前支持普通/手持模型、方块模型、箱子、盾牌（`minecraft:special`）模型；床、旗帜、头颅、饰纹罐等其它 `special`/`composite` 模型会出现在脚本输出的「缺 N 个」里，需要在 `render()` 补渲染逻辑（见 docs/06 第 89 条）。网页商店图标走 Worker `/icons/<id>.png` 代理，改了网页或商店数据要按第 8 节重新部署 Worker。
+
 ---
 
 ## 10.5 新增世界时的性能设置

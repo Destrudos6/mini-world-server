@@ -115,13 +115,13 @@ for c in ["tube", "brain", "bubble", "fire", "horn"]:
 # 不卖：特殊、Boss、创造模式专用、拿不到的
 EXCLUDE = re.compile(r"(_spawn_egg$|^command_block|command_block_minecart$|^structure_|^jigsaw$|^barrier$|^light$|^debug_stick$|"
                      r"^bedrock$|^end_portal_frame$|^reinforced_deepslate$|^spawner$|^trial_spawner$|^vault$|^knowledge_book$|"
-                     r"^dragon_egg$|^dragon_head$|^dragon_breath$|^elytra$|^nether_star$|^beacon$|^enchanted_golden_apple$|"
+                     r"^dragon_egg$|^dragon_head$|^dragon_breath$|^elytra$|^nether_star$|^beacon$|"
                      r"^heavy_core$|^mace$|^trident$|^heart_of_the_sea$|^conduit$|netherite|^ancient_debris$|^petrified_oak_slab$|"
                      r"^player_head$|^written_book$|^filled_map$|^potion$|^splash_potion$|^lingering_potion$|^tipped_arrow$|"
                      r"^suspicious_stew$|^budding_amethyst$|^infested_|^farmland$|^dirt_path$|^test_|^air$|^bundle$|_bundle$|"
                      r"^firework_star$|^firework_rocket$|^enchanted_book$|^ominous_|^trial_key$|^frogspawn$|^chorus_plant$|"
                      r"^tadpole_bucket$|^axolotl_bucket$|^sculk_shrieker$|^written_book|^map$|^recovery_compass$|^end_crystal$|"
-                     r"^shulker_box$|_shulker_box$|^shulker_shell$|^lodestone$|^wither_skeleton_skull$|^totem_of_undying$|"
+                     r"^shulker_box$|_shulker_box$|^shulker_shell$|^lodestone$|^wither_skeleton_skull$|"
                      r"^sniffer_egg$|^echo_shard$|^disc_fragment_5$|^music_disc_|^creaking_heart$|^spawner|^bedrock|^suspicious_)")
 
 NOSTACK = re.compile(r"(_sword|_pickaxe|_axe|_shovel|_hoe|_helmet|_chestplate|_leggings|_boots|^bow$|^crossbow$|^shield$|_boat$|_raft$|"

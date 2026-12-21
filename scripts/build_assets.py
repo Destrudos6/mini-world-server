@@ -265,15 +265,78 @@ def render_chest(assets, kind):
     return canvas.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def rot(axis, deg):
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    if axis == "x":
+        return [[1, 0, 0], [0, c, -s], [0, s, c]]
+    if axis == "y":
+        return [[c, 0, s], [0, 1, 0], [-s, 0, c]]
+    return [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+
+
+def render_shield(assets):
+    """盾牌是 special 模型（两块长方体 + 实体贴图），按物品栏显示角度投影渲染"""
+    im = assets.tex("entity/shield/shield_base_nopattern")
+    if im is None:
+        return None
+    s = im.width / 64
+    # 物品栏显示旋转 [15, -25, -5]（x, y, z）
+    rm = rot("z", -5)
+    for axis, deg in (("y", -25), ("x", 15)):
+        r = rot(axis, deg)
+        rm = [[sum(rm[i][k] * r[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    boxes = [((-6, -11, -2), (6, 11, -1), (0, 0)), ((-1, -3, -1), (1, 3, 5), (26, 0))]
+    faces, corners = [], []
+    for (x0, y0, z0), (x1, y1, z1), (u, v) in boxes:
+        dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+        # 每面：三个模型顶点（左上、右上、左下）和贴图裁切框（标准盒式 UV 布局）
+        sides = [
+            (((x0, y0, z0), (x1, y0, z0), (x0, y1, z0)), (u + dz, v + dz, u + dz + dx, v + dz + dy)),
+            (((x1, y0, z1), (x0, y0, z1), (x1, y1, z1)), (u + 2 * dz + dx, v + dz, u + 2 * dz + 2 * dx, v + dz + dy)),
+            (((x0, y0, z0), (x0, y0, z1), (x0, y1, z0)), (u, v + dz, u + dz, v + dz + dy)),
+            (((x1, y0, z1), (x1, y0, z0), (x1, y1, z1)), (u + dz + dx, v + dz, u + 2 * dz + dx, v + dz + dy)),
+            (((x0, y0, z1), (x1, y0, z1), (x0, y0, z0)), (u + dz, v, u + dz + dx, v + dz)),
+            (((x0, y1, z0), (x1, y1, z0), (x0, y1, z1)), (u + dz + dx, v + dy + dz, u + dz + 2 * dx, v + dy + 2 * dz)),
+        ]
+        for pts3, (tu0, tv0, tu1, tv1) in sides:
+            p3 = [[sum(rm[i][k] * p[k] for k in range(3)) for i in range(3)] for p in pts3]
+            # 屏幕 y 向下，用投影面积符号判断面是否朝前（相机在 -z）
+            nz = (p3[1][0] - p3[0][0]) * (p3[2][1] - p3[0][1]) - (p3[1][1] - p3[0][1]) * (p3[2][0] - p3[0][0])
+            if nz <= 0:
+                continue
+            crop = im.crop((int(tu0 * s), int(tv0 * s), int(tu1 * s), int(tv1 * s)))
+            if crop.width <= 0 or crop.height <= 0:
+                continue
+            pts2 = [(p[0], p[1]) for p in p3]
+            corners += pts2 + [(pts2[1][0] + pts2[2][0] - pts2[0][0], pts2[1][1] + pts2[2][1] - pts2[0][1])]
+            faces.append((sum(p[2] for p in p3) / 3, crop, pts2))
+    if not faces:
+        return None
+    minx, maxx = min(p[0] for p in corners), max(p[0] for p in corners)
+    miny, maxy = min(p[1] for p in corners), max(p[1] for p in corners)
+    big = SIZE * R
+    margin = 3 * R  # 四周留 3 像素
+    k = (big - 2 * margin) / max(maxx - minx, maxy - miny)
+    ox = big / 2 - (minx + maxx) / 2 * k
+    oy = big / 2 - (miny + maxy) / 2 * k
+    canvas = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    faces.sort(key=lambda f: -f[0])  # 先画远的（z 大）
+    for _, crop, pts2 in faces:
+        affine_quad(canvas, crop, *[(x * k + ox, y * k + oy) for x, y in pts2])
+    return canvas.resize((SIZE, SIZE), Image.LANCZOS)
+
+
 def render(assets, item):
     p = f"assets/minecraft/items/{item}.json"
     if p not in assets.names:
         return None
     m = find_model(assets.json(p)["model"])
-    if isinstance(m, tuple):  # special：箱子等
-        kind = m[2].get("texture", "").replace("minecraft:", "")
-        if m[2].get("type", "").endswith("chest"):
-            return render_chest(assets, kind or "normal")
+    if isinstance(m, tuple):  # special：箱子、盾牌等
+        kind = m[2].get("type", "")
+        if kind.endswith("chest"):
+            return render_chest(assets, m[2].get("texture", "").replace("minecraft:", "") or "normal")
+        if kind.endswith("shield"):
+            return render_shield(assets)
         m = m[1]
     if not m:
         return None

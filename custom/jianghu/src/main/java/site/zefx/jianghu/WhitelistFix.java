@@ -239,10 +239,13 @@ class WhitelistFix implements Listener {
     /** 改了返回 true */
     private boolean fix(File f) {
         if (!f.isFile()) return false;
+        JsonArray in = readArray(f);
+        if (in == null) { // 存在但读不出来/不是 JSON 数组：告警并跳过，不拿空数组覆盖原文件
+            warnBadWl(f);
+            return false;
+        }
         try {
-            JsonElement root = JsonParser.parseString(Files.readString(f.toPath(), StandardCharsets.UTF_8));
-            if (!root.isJsonArray()) return false;
-            JsonArray in = root.getAsJsonArray(), out = new JsonArray();
+            JsonArray out = new JsonArray();
             java.util.Set<String> seen = new java.util.HashSet<>();
             boolean changed = false;
             for (JsonElement el : in) {

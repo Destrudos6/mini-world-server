@@ -139,7 +139,7 @@ final class ScoreboardHud implements Listener {
         out.add(L_HOURS.append(Component.text(fmt1(hours) + " 小时", NamedTextColor.YELLOW)));
         out.add(L_COINS.append(Component.text(String.valueOf(intField(c, "coins", 0)), NamedTextColor.GOLD)));
         out.add(L_TODAY.append(Component.text(intField(c, "today", 0) + " 分钟", NamedTextColor.WHITE)));
-        out.add(L_STREAK.append(Component.text(intField(c, "streak", 0) + " 天", NamedTextColor.WHITE)));
+        out.add(L_STREAK.append(Component.text(JiangHu.streakDays(c) + " 天", NamedTextColor.WHITE)));
         if (plugin.revives != null) {
             int[] rc = plugin.revives.hudCounts(p.getUniqueId(), p.getName());
             out.add(L_REVIVE
@@ -150,8 +150,11 @@ final class ScoreboardHud implements Listener {
         long now = System.currentTimeMillis();
         if (runUntil > now) {
             long left = runUntil - now;
-            out.add(L_TIMER.append(Component.text(
-                    String.format(Locale.ROOT, "还剩 %02d:%02d", left / 60000, (left % 60000) / 1000), NamedTextColor.AQUA)));
+            Component timer = L_TIMER.append(Component.text(
+                    String.format(Locale.ROOT, "还剩 %02d:%02d", left / 60000, (left % 60000) / 1000), NamedTextColor.AQUA));
+            String label = JiangHu.focusLabel(c);
+            if (!label.isEmpty()) timer = timer.append(Component.text(" · " + label, NamedTextColor.GRAY));
+            out.add(timer);
         } else {
             JsonElement nextEl = c.get("next");
             double nextHours = nextEl != null && nextEl.isJsonObject()

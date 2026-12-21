@@ -15,6 +15,17 @@ async function waitSidebar(t, bot, re, timeout = 20000) {
   throw new Error(`${bot.name} 的记分板 ${timeout / 1000} 秒内没出现 ${re}。当前：${JSON.stringify(last)}`);
 }
 
+async function waitBossBars(t, bot, ok, what, timeout = 20000) {
+  const t0 = Date.now();
+  let last = null;
+  while (Date.now() - t0 < timeout) {
+    last = bot.bossBarTitles();
+    if (ok(last)) return last;
+    await sleep(300);
+  }
+  throw new Error(`${bot.name} 的 BossBar ${timeout / 1000} 秒内没有${what}。当前：${JSON.stringify(last)}`);
+}
+
 export default {
   title: "屏幕右侧记分板（HUD）",
   timeout: 180000,
@@ -81,6 +92,11 @@ export default {
     if (frj.error) throw new Error("开始番茄失败：" + frj.error);
     sb = await waitSidebar(t, p, /番茄钟 还剩 0[0-2]:\d\d/);
     t.check(true, "番茄钟进行中记分板显示「番茄钟 还剩 MM:SS」");
+    const timerLine = sb.lines.find((l) => /番茄钟 还剩 0[0-2]:\d\d/.test(l));
+    t.check(/^番茄钟 还剩 0[0-2]:\d\d · HUD 测试$/.test(timerLine || ""), `专注行尾追加本人标签（${timerLine}）`);
+    t.eq(sb.lines.filter((l) => /番茄钟/.test(l)).length, 1, "只保留一行番茄钟，不新增也不重排");
+    await waitBossBars(t, p, (b) => b.some((x) => /^专注中 · HUD 测试 · 还剩 0[0-2]:\d\d$/.test(x)), "显示带标签的 BossBar");
+    t.check(true, "BossBar 标题为「专注中 · 标签 · 还剩 MM:SS」");
     const cr = await fetch(t.worker.url + "/api/focus/cancel", {
       method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}",
     });
@@ -88,6 +104,44 @@ export default {
     await waitSidebar(t, p, /下一境界 还差/);
     sb = p.sidebar();
     t.check(!sb.lines.some((l) => /番茄钟/.test(l)), "取消番茄后倒计时行消失");
+    await waitBossBars(t, p, (b) => !b.some((x) => /^专注中 ·/.test(x)), "移除专注 BossBar");
+    t.check(true, "取消番茄后专注 BossBar 消失");
+
+    t.step("专注标签：无标签保持旧格式，超长标签清洗后截到 9 字+…");
+    const startFocus = async (body, what) => {
+      const r = await fetch(t.worker.url + "/api/focus/start", {
+        method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+      });
+      const j = await r.json();
+      if (j.error) throw new Error(`${what}失败：${j.error}`);
+    };
+    const cancelFocus = async () => {
+      const r = await fetch(t.worker.url + "/api/focus/cancel", {
+        method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}",
+      });
+      if ((await r.json()).error) throw new Error("取消番茄失败");
+    };
+    await startFocus({ minutes: 2 }, "开始无标签番茄");
+    sb = await waitSidebar(t, p, /^番茄钟 还剩 0[0-2]:\d\d$/);
+    const bareLine = sb.lines.find((l) => /^番茄钟 /.test(l));
+    t.eq(bareLine?.replace(/0[0-2]:\d\d/, "MM:SS"), "番茄钟 还剩 MM:SS", "无标签时行尾没有多余的「 · 」");
+    await waitBossBars(t, p, (b) => b.some((x) => /^专注中 · 还剩 0[0-2]:\d\d$/.test(x)), "显示无标签 BossBar");
+    t.check(true, "无标签时 BossBar 标题保持「专注中 · 还剩 MM:SS」");
+    await cancelFocus();
+    await waitSidebar(t, p, /下一境界 还差/);
+    await waitBossBars(t, p, (b) => !b.some((x) => /^专注中 ·/.test(x)), "移除无标签专注 BossBar");
+
+    await startFocus({ minutes: 2, label: "§c一二三四五六七八九十十一" }, "开始超长标签番茄");
+    sb = await waitSidebar(t, p, /^番茄钟 还剩 0[0-2]:\d\d · 一二三四五六七八九…$/);
+    const cutLine = sb.lines.find((l) => /^番茄钟 /.test(l));
+    t.check(/^番茄钟 还剩 0[0-2]:\d\d · 一二三四五六七八九…$/.test(cutLine), `记分板标签去掉色码并截到 9 字+…（${cutLine}）`);
+    t.check(!cutLine.includes("§") && !cutLine.includes("十"), "记分板标签不含 § 或超长部分");
+    await waitBossBars(t, p, (b) => b.some((x) => /^专注中 · 一二三四五六七八九… · 还剩 0[0-2]:\d\d$/.test(x)), "显示截断后的标签 BossBar");
+    const cutBars = p.bossBarTitles();
+    t.check(!cutBars.some((x) => x.includes("§") || x.includes("十")), "BossBar 标签不含 § 或超长部分");
+    await cancelFocus();
+    await waitSidebar(t, p, /下一境界 还差/);
+    await waitBossBars(t, p, (b) => !b.some((x) => /^专注中 ·/.test(x)), "移除超长标签专注 BossBar");
 
     const f25 = await fetch(t.worker.url + "/api/focus/start", {
       method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ minutes: 25, label: "HUD 番茄" }),

@@ -204,6 +204,19 @@
 105. **`deploy.sh` 合并离线白名单不是原子写，且会沿用损坏的旧文件**：以前 `merge_list` 直接 `> whitelist.json` 截断写、`.lines/.tmp` 临时文件放在服务器根目录，中途被中断会留下半个 JSON；旧 `whitelist.json` 截断或损坏时还会把垃圾拼进新文件。现在临时文件都放 `.deploy/`（和根目录同一文件系统），先写 `.deploy/whitelist.json.tmpout` 再 `mv -f` 原子替换 `whitelist.json`，并清掉旧版留在根目录的 `.lines/.tmp`；读旧文件先去空白检查首 `[` 末 `]`，再用 awk 校验拆出的每条都是合法的扁平 JSON 对象（键为带引号字符串，值为字符串/数字/布尔/null），否则整份视为损坏、按空名单重建合法 JSON（`whitelist.txt`/`admins.txt` 的名单照常写入，控制台加的人及其 `level` 等字段照常保留）。不要靠 python3。
 106. **下载只有连接超时，没有总超时**：`curl --connect-timeout 15` 只管建立连接，`--retry` 遇到服务器慢慢吐数据或挂起时会反复等待，国内网络差时开服可能拖到面板超时。现在 `start.sh` 的 curl 加 `--max-time 300 --retry-max-time 600`，`deploy.sh` 的 curl 加 `--max-time 900 --retry-max-time 1200`（对齐 `scripts/test/run.sh` 的约定）；wget 分支保留 `-t/-T`，但 `-T` 只是读写不活动超时、没有总超时（面板一般自带 curl）。**改了 `start.sh` 必须让用户把新内容重新粘贴到面板的启动脚本里才生效**（面板里存的是一份拷贝）。
 
+## 专注标签与好友专注状态（2026-12-21）
+
+107. **专注标签清洗和截断口径要两头一致**：Worker `cleanFocusLabel(v, max = 30)` 只接受字符串（其他类型返回空串），按顺序去掉 `§x` 十六进制色码（`§x§f§f§0§0§0§0` 或 `§xff0000`）、`§[0-9a-fk-or]` 和残留 `§`；把 `Cc`/`Cf`/`Zl`/`Zp`（控制字符、零宽、双向控制、行段分隔）替换为空格；Unicode 空白（含 NBSP、全角空格）压成一个 ASCII 空格并 trim；按 Unicode 码点截到 30（`[...s]`，不用 `.slice()`，避免拆坏 emoji 代理对）。插件 `JiangHu.sanitizeFocusLabel` 用同样的规则再截到 10 个码点：不超过 10 原样，超过取前 9 个 + `…`（总长 10）。`&` 不删（`Component.text` 不解析，保留 `R&D` 之类内容）；所有展示必须用 `Component.text` 等纯文本构建，不能走 `LEGACY.deserialize` 拼颜色。
+108. **标签隐私边界**：`/api/server/sync` 是服务器密钥保护的服务器级接口，会返回所有在线玩家的 `running_label`（无进行中/空标签/非字符串时为空串）；插件只在本人 `cache.get(p.getUniqueId())` 的 BossBar、主菜单和记分板里调用 `focusLabel`。在线玩家列表、玩家详情、管理员页面不得调用 `focusLabel`，好友专注状态只能用 `focusStatus`（只读 `running` 时间戳，不读 `running_label`）显示为「专注中 · 剩 N 分钟」。Dialog 在线玩家页把状态放按钮 tooltip、箱子放头颅 lore，按钮/头颅名称保持玩家名不变（避免 170 宽裁切和 18 号剧本按名字点击失效）。`/api/board`、`/api/status`、`/api/server/admin`、`/api/admin` 和事件载荷都不带标签；`/api/history` 现在只向已登录本人返回自己的 `focus`/`tags`（包含本人标签，用来显示记录页），不得把别人的记录或标签带出来。
+109. **旧版本兼容与已知边界**：旧 Worker 的 sync 没有 `running_label` 时 `focusLabel` 返回空串，BossBar/主菜单/记分板按无标签旧格式显示，不能抛异常；新 Worker 多出字段会让旧插件 `next.equals(cache)` 先刷新一次（一次性正常行为），旧字段一个都不能删或改名。专注标签只由 `focusStart` 存库时清洗，旧数据库里已有的未清洗 label 只在 sync 输出时清洗，`/api/me` 仍可能返回旧原始标签。主菜单「在线 N 人 · 专注中 M 人」含自己（和在线玩家页「不含自己」不同），M 要等下一轮 sync（默认 5 秒）才更新，菜单打开瞬间可能短暂滞后；过期但尚未结算的 `running` 在 `tickBars` 里仍会短暂显示「专注中 · 标签 · 还剩 00:00」直到 finish/sync 变 0（既有逻辑，本次未改）；`/jh info` 和 `openPlayer` 详情页不显示专注状态/标签。
+
+## 番茄奖励说明、下一级解锁与专注记录（2026-12-21）
+
+110. **有效连续天数与倍率**：Worker `effectiveStreak(p, now)` 只在 `streak > 0` 且 `players.last_day` 是北京时间今天、昨天（或提前几秒结算跨到明天）时返回 `streak`，否则返回 0；原始 `players.streak` 仍保留在旧字段 `streak` 和响应 `streak` 里（升级/兼容用）。`profile()` / `/api/server/sync` 的 `streak_days/streak_mult/streak_next` 和 `/api/me` 用有效值，`streak_next` 在 ≥30 天时为 `null`；插件/网页遇到旧 Worker 缺字段时回退原始 `streak`（断签旧数据可能虚报，为了兼容旧接口可接受），新 Worker 明确 `streak_next:null` 时显示「已达最高档」。金币计算顺序固定为 `Math.round(minutes * COIN_PER_MIN * mult)` 后再在 `firstToday` 时 `gain *= 2`；`streak_bonus` 明确是乘数 1/1.1/1.2/1.3，插件解析兼容 0<x<1 当分数 1+x；前端/Java 百分比用 `Math.round((bonus - 1) * 100)`，显示倍率统一 `×M` 保留 1 位小数。
+111. **空档等级与「下一级解锁」**：`rankHasReward` 故意不算每级都给的 `coins`，否则 Lv5/29/37 会被误判有奖励；当前空档正好是 Lv5、Lv29、Lv37，所以 `nextUnlockRank` 映射 Lv0→1、Lv4/5→6、Lv28→30、Lv36→38、Lv39→40、Lv40→`null`。不要把旧的 `next`（紧邻下一级）改成跳级：网页进度条和「还差 X 小时升级」仍按紧邻等级，空档仍会升级并给金币；只新增 `next_unlock`。`MenuGui.openLevels` 等级物品名必须保持 `Lv.X 名称`（03 号剧本按 `^Lv\.\d+` 数 40 条），只在 lore 加「下一级解锁」；信息物品放 `infoSlot = Math.max(40, slot)` 和 `infoSlot + 1`，且 `infoSlot + 1 < 49` 防未来等级数增加覆盖返回按钮/底部栏。
+112. **`/api/history` 明细、标签和隐私**：接口仍只在登录 cookie 校验后处理，只查当前 `uuid`，不接受他人 uuid/查询参数，不进入 `/api/board`、`/api/status` 等公开接口。`focus` 只查 `status='done'`，最近 30 条，按 `COALESCE(finished,start) DESC, id DESC`，旧 done 行缺 `finished` 时回退 `start`，`minutes` 保留最多 2 位小数（测试版 0.1 分钟不被四舍五入成 0）；`tags` 用滚动近 7 天（`day(Date.now() - 6*86400000)` 的北京时间 0 点起算），SQL 读原始行、JS Map 里 trim 和聚合，避免 SQLite 默认 `trim` 不认全角空格。`label` 为空/NULL/纯空白统一「未填」（用户真输入「未填」会合并，可接受），前端所有标签用 `esc()` 防 XSS；旧 Worker 响应只有 `{ledger,days}` 时 `Array.isArray` 回退空数组并显示空态。加索引 `idx_focus_uuid_done ON focus(uuid,status,finished)`。
+113. **旧事件/旧 Worker 兼容与测试边界**：队列里的旧 `focus` 事件没有 `first_today/streak/streak_bonus` 时，`focusEventText` 必须输出和原来逐字一致的 `&a完成一个 X 分钟的番茄，获得 &eT 个番茄、C 金币`（有复活则 `（今日复活还剩 L 次）`）；有新字段时备注顺序「今日首个双倍、连续 N 天金币 +P%、今日复活还剩 L 次」，复活备注务必最后放，兼容 19 号剧本的 `.*今日复活还剩 N 次` 正则。字段类型异常（字符串/JsonNull）按缺失处理，`tomatoes` 缺省仍是 1；`focusFinish` 响应和 sync 事件保留所有旧字段。测试侧不新增日期覆盖接口：跨日 3/7/30 天倍率用 11 号前端/Worker 纯函数自检和 18 号 Java 自检（streak 0/1/2/3/6/7/29/30/31 倍率/need、空档、旧事件/旧缓存回退）覆盖，真实跨天 E2E 未做，见下面未实测清单。
+
 ## 已知但没修的小问题（代码层面）
 
 目前没有单独列出的代码层小问题（2026-12-21 原先列在这里的 `jh_ghost_cd` 与 `hpBoost` 缺省值两条已修，见 #99）。
@@ -241,6 +254,9 @@
 - [ ] 重生回床（EssentialsSpawn 覆盖修复）。
 - [ ] 每日复活：真实北京时间 0 点整的自然刷新（自动化测试用 `/jh revive day` 模拟跨天，在线玩家跨点是每秒巡检提示）；真客户端被踢后的踢出画面/拒绝登录提示文案；正式 Worker 部署后的番茄档位与 `/api/server/revive`（本地 wrangler 测试版已覆盖）。
 - [ ] 屏幕右侧记分板 HUD 在真客户端里的实际画面（文字宽度、右侧位置；机器人已能读到文字并验证月相/事件/番茄钟/复活番茄实时刷新）。
+- [ ] 专注标签在真客户端里的显示：原生 Dialog 主菜单的专注行/在线摘要、在线玩家页好友状态 tooltip，以及记分板番茄钟行尾带 10 码点标签后的宽度（quick 只覆盖箱子回退界面和机器人读到的 BossBar/记分板文字；12 号 full 截图只拍无专注状态的主菜单/在线玩家页）。
+- [ ] 连续 3/7/30 天金币加成、断签和多日跨日的真实 E2E 未跑：测试版没有日期覆盖接口，11 号只覆盖首日首番茄双倍/当前 ×1.0/下一档提示和纯函数边界，19 号只覆盖同日 25/45/60/90 分钟响应与聊天文案；跨日倍率/`effectiveStreak`（今天、昨天、提前几秒跨午夜、前天断签）由 11 号 Worker 纯函数自检、18 号 Java 自检和代码审查覆盖，真实北京时间 0 点附近跨午夜结算未实测。
+- [ ] 原生 Dialog 主菜单新增的连续加成/下一级解锁行和网页「记录」新布局：原生 Dialog 靠 12 号 full 截图看（本次未跑 full）；quick 的 18 号验证箱子回退菜单，11 号验证网页记录页截图 `web-15-history` 但未人工逐张看图。菜单/等级页/网页的数值和文案有 E2E/纯函数断言，视觉排版和手机宽度未截图检查。
 - [ ] 世界事件「战争」反击：猪/牛/羊在真客户端里转身、挥手、前扑和叫声的实际观感（四足模型不显示挥臂动画，靠转向+前扑+声音提示）；村民记仇结束后恢复交易/日常 AI 的完整表现。
 - [x] 常态化攻城玩法（28 号剧本）：工具怪拆墙、领地保护、攻城苦力怕体型/仇恨触发/切创造取消/贴墙自爆、民兵转化/分散巡逻/装备切换/自动战斗与警报。
 - [ ] 攻城怪与民兵的真客户端手感：工具怪拆不同材质方块的速率、苦力怕 1.7 倍体型及名字在真客户端的视觉、玩家躲墙后的实际压迫感；民兵外形目前暂用原版村民+装备/铭牌，专门模型待用户后续替换。

@@ -96,9 +96,10 @@
 
 | 功能 | 说明 |
 |---|---|
-| 番茄钟 | 网页开始/完成/放弃；计时存在服务器端，刷新、关页面不打断；完成时按结束时刻记日期；25/45/60/90 分钟 = 1/2/3/4 个番茄（`daily.sessions` 记今日番茄数，完成事件和同步结果带 `tomatoes/today_tomatoes`） |
+| 番茄钟 | 网页开始/完成/放弃；计时存在服务器端，刷新、关页面不打断；完成时按结束时刻记日期；25/45/60/90 分钟 = 1/2/3/4 个番茄（`daily.sessions` 记今日番茄数，完成事件和同步结果带 `tomatoes/today_tomatoes`）；`focusFinish` 响应和 `focus` 事件另带 `first_today`、`streak`、`streak_bonus`（乘数 1/1.1/1.2/1.3，旧字段和 `firstToday` 保留），金币为 `round(minutes × 0.4 × 连续倍率)` 后今日首个番茄再 ×2；可选的专注标签由 `cleanFocusLabel` 清洗（去 `§` 色码/控制与零宽双向字符、空白压成单空格、按 Unicode 码点最多 30 个），经 `/api/server/sync` 的 `running_label` 下发给插件（只在本人界面展示，截到 10 码点；`/api/board`、`/api/status`、管理列表和事件都不含标签） |
+| 专注记录 | `/api/history`（需登录）在原 `ledger`/`days` 上新增 `focus`（本人最近 30 条 `status='done'` 明细，按 `COALESCE(finished,start)` 倒序，空/纯空白标签归一为「未填」，每条 `{start,finished,minutes,label,coins}`）和 `tags`（滚动近 7 天按标签汇总 `{label,sessions,minutes,coins}`，分钟降序、标签码点升序）；只查当前登录玩家，不进 `/api/board`、`/api/status` 等公开接口 |
 | 等级 | `levelFor(hours)` 按 `ranks.json` 的门槛算；升级时写事件 `levelup` 给插件 |
-| 金币 | 账本表 `ledger`；专注 0.4 金币/分钟、每日首个番茄双倍、连续天数加成；打怪 `earn`；扣费 `charge`；道具发放 `grant` |
+| 金币 | 账本表 `ledger`；专注 0.4 金币/分钟 × 连续倍率（连续 3/7/30 天 ×1.1/1.2/1.3），每日首个番茄再 ×2；打怪 `earn`；扣费 `charge`；道具发放 `grant` |
 | 商店 | `buy`：等级门槛、每日限购次数、折扣；物品通过 `give` 事件发到游戏；飞行券直接加到账户 |
 | 网页账号 | 游戏 ID + 密码（PBKDF2-SHA256 10 万次）；注册要玩家在线并在游戏聊天点确认；连错 5 次锁 10 分钟；会话 cookie `jh` 180 天 |
 | 网页管理 | admins.txt 名单里的人（插件同步，见下）+ 当前是 OP 的人：看玩家列表、改金币/小时/等级/飞行券、清零下单次数、重置玩家、重置服务器密钥 |
@@ -109,7 +110,7 @@
 
 ### 数据表（Durable Object SQLite）
 
-`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`、`admins` 同步来的管理员名单）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）；幂等请求编号去重表 `earned_rid`、`charged_rid`（`maintain()` 清理 7 天前记录）。
+`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`（`start/minutes/status/finished/coins/label`，索引 `idx_focus_uuid_done(uuid,status,finished)` 供历史明细/汇总）、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`、`admins` 同步来的管理员名单）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）；幂等请求编号去重表 `earned_rid`、`charged_rid`（`maintain()` 清理 7 天前记录）。
 
 ### 接口一览
 
@@ -118,7 +119,7 @@
 | 路径 | 用途 |
 |---|---|
 | `POST /api/server/register` | 首次注册密钥（已有登记时 403；网页管理页「重置服务器密钥」后可重新注册） |
-| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、`admins.txt` 名单（`admins`，Worker 清洗后存 meta，空数组也覆盖）、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
+| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、`admins.txt` 名单（`admins`，Worker 清洗后存 meta，空数组也覆盖）、已处理事件 id；返回在线玩家数据（含 `running`/`running_total`/`running_label`，以及连续/解锁派生字段 `streak_days`/`streak_mult`/`streak_next`/`next_unlock`；同时保留旧 `streak`/`next`。`running_label` 清洗后最多 30 码点，无进行中或空标签时为空串；只在这个服务器密钥接口返回。`streak_days` 只在 `last_day` 是今天、昨天或提前结算的明天时有效，否则为 0；`streak_next` 为 `{days,need,mult}` 或 `null`；`next_unlock` 为 `{level,name,hours,reward}` 或满级 `null`，会跳过没有奖励/内容的等级）和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
 | `POST /api/server/revive` | 每日复活：被锁定的玩家登录时立刻核对今日番茄数（返回 `{ok, day, today_tomatoes}`） |
 | `POST /api/server/pack` | 上传资源包（`content-type: application/zip`） |
 | `POST /api/server/buy` | 游戏内下单 |
@@ -127,13 +128,13 @@
 | `POST /api/server/grant` | 道具发东西：`fly_global`/`fly_claim`（≤20 张）、`coins`（≤100000，也用于收费未执行的退款）、`title` |
 | `POST /api/server/fly`、`/title`、`/focus`、`/setpw`、`/pwconfirm`、`/admin` | 用飞行券、设称号、番茄完成/放弃、游戏内设网页密码、确认网页注册、管理操作 |
 
-网页接口：`/api/config`（公开，ranks + shop）、`/api/board`、`/api/status`（公开：是否注册、上次同步几秒前、在线人数、OP 数）、`/api/register`、`/api/login`、`/api/me`、`/api/logout`、`/api/focus/start|finish|cancel`、`/api/shop/buy`、`/api/fly`、`/api/title`、`/api/history`、`/api/admin`。改数据的接口只接受本站 `POST` + `application/json`（防跨站）。
+网页接口：`/api/config`（公开，ranks + shop）、`/api/board`、`/api/status`（公开：是否注册、上次同步几秒前、在线人数、OP 数）、`/api/register`、`/api/login`、`/api/me`（保留旧 `streak`/`next`，新增 `streak_days`/`streak_mult`/`streak_next`/`next_unlock`）、`/api/logout`、`/api/focus/start|finish|cancel`、`/api/shop/buy`、`/api/fly`、`/api/title`、`/api/history`（需登录；返回 `{ledger,days,focus,tags}`，`focus`/`tags` 只含本人）、`/api/admin`。改数据的接口只接受本站 `POST` + `application/json`（防跨站）。
 
 ## 6. 数据流（插件 ↔ 网页）
 
 1. **开服**：插件读 `plugins/MiniWorld/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
-2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + `admins.txt` 名单 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、更新网页管理员名单（有同步记录时以同步名单为准，允许清空；无记录回退 `DATA.admins`）、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
-3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示；在线与否都更新每日复活番茄数）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly/pwconfirm` 留在库里等上线再发（插件离线只处理 `focus/setlevel/claim/title`）。处理完的事件 id 在下次同步时确认。
+2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + `admins.txt` 名单 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、更新网页管理员名单（有同步记录时以同步名单为准，允许清空；无记录回退 `DATA.admins`）、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄 `running`/`running_total`/`running_label`、折扣、限购……）和 `events`。`running_label` 是专注标签（清洗后最多 30 码点），插件只在本人 BossBar/主菜单/记分板读取，好友在线列表只用 `running` 时间戳判断是否专注中。
+3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（事件带 `first_today`/`streak`/`streak_bonus` 和旧字段，插件拼「今日首个双倍、连续 N 天金币 +P%、今日复活还剩 L 次」备注并兼容没有新字段的旧事件；在线与否都更新每日复活番茄数）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly/pwconfirm` 留在库里等上线再发（插件离线只处理 `focus/setlevel/claim/title`）。处理完的事件 id 在下次同步时确认。
 4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量，带 `rid` 幂等编号）、道具发放（含收费未执行退款）、设称号、用飞行券。**Worker 需先于插件上线**：新插件会对不确定的扣费/加币用同一 `rid` 重试，旧 Worker 不认 `rid` 会重复扣/加；新 Worker 兼容旧插件（不带 `rid` 按旧行为）。
 5. **网页配置**：插件每 30 分钟 `GET /api/config` 拿 ranks 和商店表（商店/菜单都用它）。
 6. **密钥被拒（403）**：插件每分钟最多自动重新注册一次。如果网页已登记别的密钥（比如删档重装后生成了新密钥），需要网页管理员点「重置服务器密钥」，插件会自动重新注册。

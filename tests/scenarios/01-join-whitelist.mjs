@@ -36,6 +36,12 @@ export default {
     const p = await t.bot("TestPlayer");
     t.eq(p.mode, "survival", "TestPlayer 是生存模式");
 
+    t.step("进服提示有可点的「先看新手指南」（/menu guide）");
+    const joinTip = await p.waitMsg(/先看新手指南/, 8000);
+    t.check(/\[打开菜单\]/.test(joinTip.text) && /Shift\+F/.test(joinTip.text), `保留 [打开菜单] 和 Shift+F 提示（${joinTip.text}）`);
+    const joinRaw = JSON.stringify(joinTip.json?.json ?? joinTip.json);
+    t.check(/run_command|runCommand/.test(joinRaw) && /\/menu guide/.test(joinRaw), `[先看新手指南] 的点击事件执行 /menu guide（${joinRaw.slice(0, 500)}）`);
+
     t.step("Hachimew（admins.txt）进服：默认不是 OP");
     const h = await t.bot("Hachimew");
     t.eq(h.mode, "survival", "Hachimew 进服是生存模式");

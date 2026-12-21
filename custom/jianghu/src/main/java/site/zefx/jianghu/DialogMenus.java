@@ -115,6 +115,7 @@ final class DialogMenus {
 
     // ---------- 主菜单 ----------
     void openMain(Player p) {
+        long now = System.currentTimeMillis();
         JsonObject c = plugin.cache.get(p.getUniqueId());
         List<DialogBody> body = new ArrayList<>();
         if (c == null) {
@@ -124,22 +125,37 @@ final class DialogMenus {
             String rankName = rank == null ? "" : rank.get("name").getAsString();
             body.add(line("Lv." + c.get("level").getAsInt() + " " + rankName
                     + " · 专注 " + String.format("%.1f", c.get("hours").getAsDouble()) + " 小时"));
-            body.add(line("今天 " + c.get("today").getAsInt() + " 分钟 · 连续 " + c.get("streak").getAsInt() + " 天"
+            body.add(line("今天 " + c.get("today").getAsInt() + " 分钟 · 连续 " + JiangHu.streakDays(c) + " 天"
                     + " · 金币 " + c.get("coins").getAsInt()));
+            body.add(line(JiangHu.streakLine(c)));
             if (c.has("next") && !c.get("next").isJsonNull()) {
                 JsonObject next = c.getAsJsonObject("next");
                 double left = next.get("hours").getAsDouble() - c.get("hours").getAsDouble();
                 body.add(line(String.format("距「%s」还差 %.1f 小时", next.get("name").getAsString(), Math.max(0, left))));
             }
-            long runUntil = c.has("running") ? c.get("running").getAsLong() : 0;
-            if (runUntil > System.currentTimeMillis()) {
-                long mins = Math.max(1, (runUntil - System.currentTimeMillis() + 59_999) / 60_000);
-                body.add(DialogBody.plainMessage(text("专注中 · 还剩 " + mins + " 分钟", NamedTextColor.AQUA)));
+            body.add(line(JiangHu.nextUnlockLine(c, plugin.nextUnlockOf(c))));
+            long mins = JiangHu.focusRemainingMinutes(c, now);
+            if (mins > 0) {
+                String label = JiangHu.focusLabel(c);
+                body.add(DialogBody.plainMessage(text(
+                        label.isEmpty() ? "专注中 · 还剩 " + mins + " 分钟" : "专注中 · " + label + " · 还剩 " + mins + " 分钟",
+                        NamedTextColor.AQUA)));
             }
         }
+        ReviveManager.Snapshot rs = plugin.revives == null ? null : plugin.revives.snapshot(p.getUniqueId());
+        if (rs != null) {
+            body.add(line("今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
+                    + (rs.locked() ? "（已用完锁定）" : "")));
+        }
+        body.add(line(plugin.onlineSummary(now)));
 
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(button("专注 / 网页", "打开专注网页和登录链接", NamedTextColor.AQUA, () -> plugin.sendWeb(p)));
+        buttons.add(button("新手指南", "6 步上手：专注、家、等级、领地、暮色、事件", NamedTextColor.AQUA, () -> openGuide(p)));
+        if (rs != null) {
+            buttons.add(button("今日复活", "今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
+                    + (rs.locked() ? "（已用完锁定）" : ""), NamedTextColor.GOLD, () -> openRevive(p)));
+        }
         buttons.add(button("商店", "用金币购买物资", NamedTextColor.GREEN, () -> chest(p, x -> plugin.shopGui.openDefault(x))));
         buttons.add(button("等级奖励", "查看各等级解锁内容", NamedTextColor.WHITE, () -> chest(p, x -> plugin.menuGui.openLevels(x, 0))));
         if (plugin.spirits != null) {
@@ -173,6 +189,60 @@ final class DialogMenus {
             }
         }
         show(p, "迷你世界菜单", body, buttons);
+    }
+
+    // ---------- 今日复活 ----------
+    void openRevive(Player p) {
+        List<DialogBody> body = new ArrayList<>();
+        ReviveManager rm = plugin.revives;
+        if (rm == null) {
+            body.add(line("每日复活没有启用。"));
+        } else {
+            ReviveManager.Snapshot rs = rm.snapshot(p.getUniqueId());
+            body.add(DialogBody.plainMessage(text("今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
+                    + (rs.locked() ? "（已用完锁定）" : ""), NamedTextColor.YELLOW)));
+            body.add(line("今天（" + rs.day() + "）：基础 " + rm.dailyLives() + " 次 + 番茄 " + rs.tomatoes()
+                    + " 次 − 已用 " + rs.used() + " 次"));
+            body.add(line(rs.locked()
+                    ? "状态：已用完锁定，去网页完成番茄后重新登录会自动扣 1 个番茄进服。"
+                    : "状态：未锁定，次数用完后再死会被踢出并锁定。"));
+            body.add(line("基础每天 " + rm.dailyLives() + " 次；网页每得 1 个番茄当天 +1（25/45/60/90 分钟 = 1/2/3/4 个）。"));
+            body.add(line("被锁后完成番茄登录会自动扣 1 个进服；每天北京时间 0 点刷新，没用完的番茄作废。"));
+        }
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("打开专注网页", "把专注网页链接和设置网页密码入口发到聊天栏", NamedTextColor.AQUA, () -> plugin.sendWeb(p)));
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "今日复活", body, buttons);
+    }
+
+    // ---------- 新手指南 ----------
+    void openGuide(Player p) {
+        int twLv = plugin.twilight != null ? plugin.twilight.minLevel() : plugin.getConfig().getInt("twilight.min-level", 20);
+        List<DialogBody> body = List.of(
+                line("1. 打开专注网页（或点「设置网页密码」）：用游戏 ID 和网页密码登录，在网页开番茄钟；专注时长换等级和金币。"),
+                line("2. 设第一个家：打开我的家，在脚下新建第一个家，以后能随时回家。"),
+                line("3. 看等级奖励：每升一级解锁新功能、金币和更多领地格，清单在「等级奖励」。"),
+                line("4. 圈地并信任朋友：拿金铲子右键领地的两个对角圈地；在「我的领地」里信任朋友一起玩。"),
+                line("5. 暮色门与 Lv." + twLv + " 解锁：2×2 水 + 周围 12 格种花 + 往水里扔一颗钻石；服务器里有人达到 Lv." + twLv + " 后所有人能进。"),
+                line("6. 世界事件：看当前事件和规则，不同事件有不同玩法和固定天气。"));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("1. 打开专注网页", "把专注网页链接和 [设置网页密码] 发到聊天栏", NamedTextColor.AQUA, () -> plugin.sendWeb(p)));
+        buttons.add(button("设置网页密码", "在游戏里设置或修改网页登录密码", NamedTextColor.AQUA, () -> plugin.dialogs().openWebPassword(p)));
+        buttons.add(button("2. 设第一个家", "打开我的家，在脚下新建家", NamedTextColor.GREEN, () -> openHomes(p)));
+        buttons.add(button("3. 看等级奖励", "查看每一级解锁什么", NamedTextColor.WHITE, () -> chest(p, x -> plugin.menuGui.openLevels(x, 0))));
+        buttons.add(button("4. 圈地并信任朋友", "圈地方法、我的领地和信任朋友", NamedTextColor.GOLD, () -> openClaims(p)));
+        if (plugin.twilight != null) {
+            buttons.add(button("5. 暮色世界怎么去", "暮色门建法和 Lv." + twLv + " 解锁说明", NamedTextColor.GOLD, () -> plugin.twilight.sendGuide(p)));
+        } else {
+            buttons.add(button("5. 暮色世界（未启用）", null, NamedTextColor.DARK_GRAY, () -> JiangHu.msg(p, "&7暮色世界没有启用")));
+        }
+        if (plugin.worldEvents != null) {
+            buttons.add(button("6. 看世界事件", "当前事件和四个事件的规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
+        } else {
+            buttons.add(button("6. 世界事件（未启用）", null, NamedTextColor.DARK_GRAY, () -> JiangHu.msg(p, "&7世界事件没有启用")));
+        }
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "新手指南", body, buttons);
     }
 
     // ---------- 家（Essentials 多个） ----------
@@ -323,6 +393,7 @@ final class DialogMenus {
 
     // ---------- 在线玩家 ----------
     void openPlayers(Player p) {
+        long now = System.currentTimeMillis();
         List<Player> others = new ArrayList<>();
         for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(p)) others.add(o);
         List<DialogBody> body = new ArrayList<>();
@@ -332,7 +403,9 @@ final class DialogMenus {
         for (Player o : others) {
             if (count++ >= 20) break;
             JsonObject c = plugin.cache.get(o.getUniqueId());
-            String tip = c == null ? "点击查看操作" : "Lv." + c.get("level").getAsInt() + " · 点击查看操作";
+            String base = c == null ? "" : "Lv." + c.get("level").getAsInt() + " · ";
+            String status = JiangHu.focusStatus(c, now);
+            String tip = (status.isEmpty() ? base : base + status + " · ") + "点击查看操作";
             buttons.add(button(o.getName(), tip, NamedTextColor.WHITE, () -> openPlayer(p, o.getName())));
         }
         if (others.isEmpty()) body.add(line("现在没有其他玩家在线。"));

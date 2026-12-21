@@ -142,6 +142,7 @@ final class MenuGui implements Listener {
 
     // ---------- 主菜单 ----------
     void open(Player p) {
+        long now = System.currentTimeMillis();
         Gui g = create("menu", 6, "菜单");
         JsonObject c = plugin.cache.get(p.getUniqueId());
 
@@ -151,21 +152,38 @@ final class MenuGui implements Listener {
             JsonObject r = plugin.rank(c.get("level").getAsInt());
             info.add("Lv." + c.get("level").getAsInt() + " " + (r == null ? "" : r.get("name").getAsString()));
             info.add(String.format("累计专注 %.1f 小时", c.get("hours").getAsDouble()));
-            info.add("今天 " + c.get("today").getAsInt() + " 分钟 · 连续 " + c.get("streak").getAsInt() + " 天");
+            info.add("今天 " + c.get("today").getAsInt() + " 分钟 · 连续 " + JiangHu.streakDays(c) + " 天");
+            info.add(JiangHu.streakLine(c));
             if (c.has("next") && !c.get("next").isJsonNull())
                 info.add(String.format("还差 %.1f 小时升到「%s」", c.getAsJsonObject("next").get("hours").getAsDouble() - c.get("hours").getAsDouble(),
                         c.getAsJsonObject("next").get("name").getAsString()));
+            info.add(JiangHu.nextUnlockLine(c, plugin.nextUnlockOf(c)));
         } else info.add("正在和网页同步…");
+        info.add(plugin.onlineSummary(now));
         set(g, 4, head(p, p.getName(), info.toArray(new String[0])), e -> { p.closeInventory(); p.performCommand("jh info"); });
-        long run = c != null && c.has("running") ? c.get("running").getAsLong() : 0;
-        if (run > System.currentTimeMillis()) {
-            long left = run - System.currentTimeMillis();
-            set(g, 0, item(Material.CLOCK, String.format("专注中 · 还剩 %d 分钟", (left + 59999) / 60000), NamedTextColor.AQUA, "在网页上计时，到点自动结算"), null);
+        long mins = JiangHu.focusRemainingMinutes(c, now);
+        if (mins > 0) {
+            String label = JiangHu.focusLabel(c);
+            String title = label.isEmpty() ? "专注中 · 还剩 " + mins + " 分钟" : "专注中 · " + label + " · 还剩 " + mins + " 分钟";
+            set(g, 0, item(Material.CLOCK, title, NamedTextColor.AQUA, "在网页上计时，到点自动结算"), null);
         } else {
             set(g, 0, item(Material.CLOCK, "开始专注", NamedTextColor.AQUA, "专注计时在网页上开", "点我拿网页登录链接"), run(p, "web"));
         }
         set(g, 8, item(Material.GOLD_INGOT, (c == null ? "?" : c.get("coins").getAsInt()) + " 金币", NamedTextColor.GOLD, "点我打开商店"),
                 e -> plugin.shopGui.openDefault(p));
+        if (plugin.revives != null) {
+            ReviveManager.Snapshot rs = plugin.revives.snapshot(p.getUniqueId());
+            String summary = "今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
+                    + (rs.locked() ? "（已用完锁定）" : "");
+            List<String> rl = new ArrayList<>();
+            rl.add("基础 " + plugin.revives.dailyLives() + " 次 + 每个番茄 +1 · 0 点刷新");
+            rl.add(rs.locked() ? "已用完锁定：完成番茄后登录自动扣 1 个进服" : "锁定时：完成番茄后登录自动扣 1 个进服");
+            rl.add("点一下看规则");
+            set(g, 1, item(Material.TOTEM_OF_UNDYING, summary, rs.locked() ? NamedTextColor.RED : NamedTextColor.GOLD,
+                    rl.toArray(new String[0])), e -> openRevive(p));
+        }
+        set(g, 2, item(Material.KNOWLEDGE_BOOK, "新手指南", NamedTextColor.AQUA,
+                "6 步上手：专注网页、家、等级、领地、暮色、事件", "点一下看每步怎么走和直达按钮"), e -> openGuide(p));
 
         // 第二排：专注相关
         set(g, 10, item(Material.EMERALD, "商店", NamedTextColor.GREEN, "用金币换物资"), e -> plugin.shopGui.openDefault(p));
@@ -355,13 +373,18 @@ final class MenuGui implements Listener {
 
     // ---------- 在线玩家（传送/私聊/信任） ----------
     void openPlayers(Player p) {
+        long now = System.currentTimeMillis();
         Gui g = create("players", 6, "在线玩家");
         int slot = 0;
         for (Player o : Bukkit.getOnlinePlayers()) {
             if (o.equals(p) || slot >= 45) continue;
             JsonObject c = plugin.cache.get(o.getUniqueId());
-            set(g, slot++, head(o, o.getName(), c == null ? "点击查看操作" : "Lv." + c.get("level").getAsInt(), "传送、叫过来、私聊、信任/取消信任"),
-                    e -> openPlayer(p, o.getName()));
+            List<String> lore = new ArrayList<>();
+            lore.add(c == null ? "点击查看操作" : "Lv." + c.get("level").getAsInt());
+            String status = JiangHu.focusStatus(c, now);
+            if (!status.isEmpty()) lore.add(status);
+            lore.add("传送、叫过来、私聊、信任/取消信任");
+            set(g, slot++, head(o, o.getName(), lore.toArray(new String[0])), e -> openPlayer(p, o.getName()));
         }
         if (slot == 0) set(g, 22, item(Material.PAPER, "现在没有其他玩家在线", NamedTextColor.GRAY), null);
         set(g, 45, item(Material.LIME_DYE, "接受传送", NamedTextColor.GREEN), run(p, "tpaccept"));
@@ -423,6 +446,68 @@ final class MenuGui implements Listener {
         set(g, 14, item(Material.WRITABLE_BOOK, "写信", NamedTextColor.WHITE, "对方不在线也能收到"), e -> { p.closeInventory(); plugin.dialogs().openMail(p); });
         set(g, 16, item(Material.NAME_TAG, "网页密码", NamedTextColor.AQUA, "设置或修改网页登录密码"), e -> { p.closeInventory(); plugin.dialogs().openWebPassword(p); });
         set(g, 22, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    // ---------- 今日复活 ----------
+    void openRevive(Player p) {
+        Gui g = create("revive", 3, "今日复活");
+        ReviveManager rm = plugin.revives;
+        if (rm == null) {
+            set(g, 4, item(Material.BARRIER, "每日复活没有启用", NamedTextColor.GRAY), null);
+        } else {
+            ReviveManager.Snapshot rs = rm.snapshot(p.getUniqueId());
+            String summary = "今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
+                    + (rs.locked() ? "（已用完锁定）" : "");
+            set(g, 4, item(Material.TOTEM_OF_UNDYING, summary, rs.locked() ? NamedTextColor.RED : NamedTextColor.GOLD,
+                    "今天（" + rs.day() + "）：基础 " + rm.dailyLives() + " 次 + 番茄 " + rs.tomatoes() + " 次 − 已用 " + rs.used() + " 次",
+                    rs.locked() ? "状态：已用完锁定（完成番茄后重新登录，自动扣 1 个番茄进服）"
+                            : "状态：未锁定（次数用完后再死会被踢出并锁定）"), null);
+            set(g, 10, item(Material.PAPER, "基础 " + rm.dailyLives() + " 次 + 番茄 +1", NamedTextColor.WHITE,
+                    "每天基础 " + rm.dailyLives() + " 次复活",
+                    "网页每得 1 个番茄当天 +1：25/45/60/90 分钟 = 1/2/3/4 个"), null);
+            set(g, 12, item(Material.PAPER, "已用完锁定后怎么进服", NamedTextColor.WHITE,
+                    "次数用完后再死会被踢出并锁定，没有番茄进不来",
+                    "去网页完成番茄后重新登录",
+                    "登录时自动扣 1 个番茄换 1 次复活"), null);
+            set(g, 14, item(Material.PAPER, "每天北京时间 0 点刷新", NamedTextColor.WHITE,
+                    "已用、番茄、锁定全部清零",
+                    "没用完的番茄作废，重新从基础 " + rm.dailyLives() + " 次开始"), null);
+        }
+        set(g, 16, item(Material.COMPASS, "打开专注网页", NamedTextColor.AQUA,
+                "点一下关闭菜单，把专注网页链接和设置网页密码入口发到聊天栏"),
+                e -> { p.closeInventory(); plugin.sendWeb(p); });
+        set(g, 22, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    // ---------- 新手指南 ----------
+    void openGuide(Player p) {
+        int twLv = plugin.twilight != null ? plugin.twilight.minLevel() : plugin.getConfig().getInt("twilight.min-level", 20);
+        Gui g = create("guide", 6, "新手指南");
+        set(g, 4, item(Material.KNOWLEDGE_BOOK, "新手指南（6 步）", NamedTextColor.AQUA,
+                "点下面每一步的物品直接跳到对应页面", "也可以随时用 /menu guide 打开这一页"), null);
+        set(g, 10, item(Material.COMPASS, "1. 打开网页专注 / 设密码", NamedTextColor.AQUA,
+                "在网页上用游戏 ID 和网页密码登录", "开番茄钟：专注时长换等级和金币",
+                "点一下把专注网页链接和 [设置网页密码] 发到聊天栏"),
+                e -> { p.closeInventory(); plugin.sendWeb(p); });
+        set(g, 11, item(Material.RED_BED, "2. 设第一个家", NamedTextColor.GREEN,
+                "打开我的家，在脚下新建第一个家", "以后能随时回家"), e -> openHomes(p));
+        set(g, 12, item(Material.EXPERIENCE_BOTTLE, "3. 看等级奖励", NamedTextColor.WHITE,
+                "每升一级解锁新功能、金币和更多领地格", "点一下看全部等级奖励"), e -> openLevels(p, 0));
+        set(g, 13, item(Material.GOLDEN_SHOVEL, "4. 圈地并信任朋友", NamedTextColor.GOLD,
+                "拿金铲子右键领地的两个对角圈地", "在「我的领地」里信任朋友"), e -> openClaims(p));
+        set(g, 14, item(plugin.twilight != null ? Material.DARK_OAK_SAPLING : Material.GRAY_DYE, "5. 暮色门与 Lv." + twLv + " 解锁",
+                plugin.twilight != null ? NamedTextColor.GOLD : NamedTextColor.DARK_GRAY,
+                "2×2 水 + 周围 12 格种花 + 往水里扔一颗钻石",
+                "服务器里有人达到 Lv." + twLv + " 后所有人能进",
+                plugin.twilight != null ? "点一下把暮色世界说明发到聊天栏" : "暮色世界没有启用"),
+                e -> { p.closeInventory(); if (plugin.twilight != null) plugin.twilight.sendGuide(p); else JiangHu.msg(p, "&7暮色世界没有启用"); });
+        set(g, 15, item(Material.BELL, "6. 世界事件", NamedTextColor.GOLD,
+                "看当前事件和四个事件的规则", "不同事件有不同玩法和固定天气"), e -> openEvents(p));
+        set(g, 49, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
     }
@@ -540,6 +625,7 @@ final class MenuGui implements Listener {
         Gui g = create("levels", 6, "等级奖励");
         JsonObject c = plugin.cache.get(p.getUniqueId());
         int my = c == null ? 0 : c.get("level").getAsInt();
+        JsonObject nu = plugin.nextUnlockOf(c);
         List<JsonObject> rs = new ArrayList<>();
         for (JsonElement el : plugin.ranks) if (el.getAsJsonObject().get("level").getAsInt() > 0) rs.add(el.getAsJsonObject());
         int slot = 0;
@@ -548,9 +634,29 @@ final class MenuGui implements Listener {
             int lv = r.get("level").getAsInt();
             Material m = lv <= my ? Material.LIME_STAINED_GLASS_PANE : Material.WHITE_STAINED_GLASS_PANE;
             if (lv == my) m = Material.NETHER_STAR;
+            List<String> lore = new ArrayList<>();
+            lore.add(r.get("hours").getAsInt() + " 小时");
+            lore.add(r.get("reward").getAsString());
+            lore.add("另送 " + r.get("coins").getAsInt() + " 金币");
+            if (nu != null && JiangHu.intOr(nu, "level", 0) == lv) lore.add("下一级解锁");
             ItemStack it = item(m, "Lv." + lv + " " + r.get("name").getAsString(), lv <= my ? NamedTextColor.GREEN : NamedTextColor.WHITE,
-                    r.get("hours").getAsInt() + " 小时", r.get("reward").getAsString(), "另送 " + r.get("coins").getAsInt() + " 金币");
+                    lore.toArray(new String[0]));
             set(g, slot++, it, null);
+        }
+        int infoSlot = Math.max(40, slot);
+        if (infoSlot + 1 < 49) {
+            set(g, infoSlot, item(Material.CLOCK, "连续专注 " + JiangHu.streakDays(c) + " 天", NamedTextColor.GOLD,
+                    "当前金币加成 " + JiangHu.streakMultText(JiangHu.streakMultOf(c)), JiangHu.streakTierHint(JiangHu.streakNextOf(c))), null);
+            if (nu == null) {
+                set(g, infoSlot + 1, item(Material.EXPERIENCE_BOTTLE, "下一级解锁", NamedTextColor.GOLD,
+                        "已满级，全部等级奖励已解锁"), null);
+            } else {
+                String name = JiangHu.strOr(nu, "name", "");
+                String reward = JiangHu.strOr(nu, "reward", "").trim();
+                set(g, infoSlot + 1, item(Material.EXPERIENCE_BOTTLE, "下一级解锁", NamedTextColor.GOLD,
+                        "Lv." + JiangHu.intOr(nu, "level", 0) + " " + name + (reward.isEmpty() ? "" : " · " + reward),
+                        JiangHu.nextUnlockWhenText(c, nu)), null);
+            }
         }
         set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
@@ -571,8 +677,8 @@ final class MenuGui implements Listener {
     }
 
     // ---------- 管理员（分标签：最后一排切换，上面五排放按钮） ----------
-    private static final String[][] ADMIN_TABS = {{"common", "常用"}, {"players", "玩家"}, {"world", "世界"}, {"events", "事件"}, {"moon", "月相"}, {"twilight", "暮色"}, {"system", "系统"}};
-    private static final Material[] ADMIN_TAB_ICONS = {Material.NETHER_STAR, Material.PLAYER_HEAD, Material.GRASS_BLOCK, Material.BELL, Material.CLOCK, Material.DARK_OAK_SAPLING, Material.COMMAND_BLOCK};
+    private static final String[][] ADMIN_TABS = {{"common", "常用"}, {"players", "玩家"}, {"world", "世界"}, {"events", "事件"}, {"moon", "月相"}, {"twilight", "暮色"}, {"system", "系统"}, {"revive", "复活"}};
+    private static final Material[] ADMIN_TAB_ICONS = {Material.NETHER_STAR, Material.PLAYER_HEAD, Material.GRASS_BLOCK, Material.BELL, Material.CLOCK, Material.DARK_OAK_SAPLING, Material.COMMAND_BLOCK, Material.TOTEM_OF_UNDYING};
 
     void openAdmin(Player p) {
         openAdmin(p, "common");
@@ -670,6 +776,33 @@ final class MenuGui implements Listener {
                 set(g, 10, item(Material.COMPASS, "网页管理", NamedTextColor.WHITE, "网页上能看到所有玩家"), run(p, "web"));
                 set(g, 11, item(Material.WRITABLE_BOOK, "保存世界", NamedTextColor.WHITE), run(p, "save-all"));
             }
+            case "revive" -> {
+                if (plugin.revives == null) {
+                    set(g, 22, item(Material.BARRIER, "每日复活没有启用", NamedTextColor.GRAY), null);
+                    break;
+                }
+                int slot = 0;
+                for (Player o : Bukkit.getOnlinePlayers()) {
+                    if (slot >= 44) break;
+                    ReviveManager.Snapshot rs = plugin.revives.snapshot(o.getUniqueId());
+                    set(g, slot++, head(o, o.getName(),
+                            "今日剩余 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个",
+                            "基础 " + plugin.revives.dailyLives() + " + 番茄 " + rs.tomatoes() + " − 已用 " + rs.used() + " 次",
+                            rs.locked() ? "已用完锁定" : "未锁定",
+                            "点一下重置他的今日复活状态（要确认）"),
+                            e -> confirm(p, "重置 " + o.getName() + " 的今日复活状态？",
+                                    () -> resetReviveOne(p, o.getName()),
+                                    () -> openAdmin(p, "revive")));
+                }
+                if (slot == 0) set(g, 22, item(Material.PAPER, "现在没有玩家在线", NamedTextColor.GRAY), null);
+                set(g, 44, item(Material.RED_DYE, "重置全部今日复活", NamedTextColor.RED,
+                        "清空所有已知记录的今日复活状态",
+                        "包括离线玩家（和 /jh revive reset all 一样）",
+                        "点一下要先确认"),
+                        e -> confirm(p, "重置所有人的今日复活状态（包括离线记录）？",
+                                () -> resetRevive(p, "all"),
+                                () -> openAdmin(p, "revive")));
+            }
             default -> { // 常用：改自己（箱子界面关掉再执行，不受 MCGUI 影响）
                 set(g, 10, item(Material.GRASS_BLOCK, "我切生存", NamedTextColor.WHITE), run(p, "gamemode survival"));
                 set(g, 11, item(Material.DIAMOND_BLOCK, "我切创造", NamedTextColor.WHITE), run(p, "gamemode creative"));
@@ -687,7 +820,29 @@ final class MenuGui implements Listener {
         p.openInventory(g.inv);
     }
 
-    /** 最后一排：六个标签 + 返回菜单 */
+    /** 重置全部复活状态（走 /jh revive reset all 同一路径），然后回到管理员「复活」标签 */
+    private void resetRevive(Player p, String who) {
+        p.closeInventory();
+        if (!AdminMode.active(p) || plugin.revives == null) return;
+        plugin.revives.command(p, new String[]{"revive", "reset", who});
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline() && AdminMode.active(p)) openAdmin(p, "revive");
+        }, 3L);
+    }
+
+    /** 管理员单人重置：直接调 resetOne，不经过命令字符串（避免在线玩家名为 all 时被当成重置全部） */
+    private void resetReviveOne(Player p, String who) {
+        p.closeInventory();
+        if (!AdminMode.active(p) || plugin.revives == null) return;
+        String name = plugin.revives.resetOne(who);
+        if (name == null) JiangHu.msg(p, "&c找不到玩家 " + who);
+        else JiangHu.msg(p, "&a已重置 " + name + " 的今日复活状态");
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline() && AdminMode.active(p)) openAdmin(p, "revive");
+        }, 3L);
+    }
+
+    /** 最后一排：八个标签 + 返回菜单 */
     private void adminTabBar(Gui g, Player p, String cur) {
         for (int i = 0; i < ADMIN_TABS.length; i++) {
             String key = ADMIN_TABS[i][0];
@@ -699,16 +854,16 @@ final class MenuGui implements Listener {
         bottomBar(g);
     }
 
-    /** 月相 / 暮色道具列表，点一下给自己一份；一页 45 个 */
+    /** 月相 / 暮色道具列表，点一下给自己一份；一页 43 个（44、45 留给翻页，最后一行是管理员标签栏） */
     void openAdminItems(Player p, boolean twilight, int page) {
         if (!AdminMode.active(p)) return;
         List<MoonItems.Def> defs = new ArrayList<>();
         for (MoonItems.Def d : MoonItems.DEFS.values()) if ((d.pool() >= 5) == twilight) defs.add(d);
-        int pages = Math.max(1, (defs.size() + 44) / 45);
+        int pages = Math.max(1, (defs.size() + 42) / 43);
         int pg = Math.max(0, Math.min(pages - 1, page));
         String tab = twilight ? "twilight" : "moon";
         Gui g = create("admin-" + tab + ":items", 6, (twilight ? "暮色道具" : "月相道具") + (pages > 1 ? "（" + (pg + 1) + "/" + pages + "）" : ""));
-        for (int i = pg * 45, slot = 0; i < defs.size() && slot < 45; i++, slot++) {
+        for (int i = pg * 43, slot = 0; i < defs.size() && slot < 43; i++, slot++) {
             MoonItems.Def d = defs.get(i);
             ItemStack it = plugin.moonItems.create(d.id(), Math.max(1, Math.min(d.amount(), 64)));
             ItemMeta meta = it.getItemMeta();
@@ -723,8 +878,8 @@ final class MenuGui implements Listener {
         }
         adminTabBar(g, p, tab + ":items");
         if (pages > 1) {
-            set(g, 51, item(Material.ARROW, "上一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg - 1));
-            set(g, 52, item(Material.ARROW, "下一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg + 1));
+            set(g, 43, item(Material.ARROW, "上一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg - 1));
+            set(g, 44, item(Material.ARROW, "下一页", NamedTextColor.WHITE), e -> openAdminItems(p, twilight, pg + 1));
         }
         p.openInventory(g.inv);
     }

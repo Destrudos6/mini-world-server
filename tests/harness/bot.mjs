@@ -196,6 +196,18 @@ export class Bot {
       lines: sb.items.map((i) => plain(i.displayName?.toString?.() ?? i.name)),
     };
   }
+
+  /** 当前屏幕上的 BossBar 标题（纯文字） */
+  bossBarTitles() {
+    return (this.bot.bossBars || []).map((b) => {
+      const t = b.title;
+      if (typeof t === "string") return plain(t);
+      try {
+        if (t && typeof t.toString === "function" && (t.json || typeof t.toJSON === "function")) return plain(t.toString());
+      } catch {}
+      return plain(textOf(t));
+    });
+  }
 }
 
 export function itemName(it) {

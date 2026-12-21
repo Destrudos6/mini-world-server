@@ -71,7 +71,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 08-moon | 血月/黑月/死月开关（标题、怪被加强、结束广播）；死月怪物拆石头、带数据的箱子保留、天亮后复原；月相金币倍率只在主世界生效（黑月/死月下界、末地杀普通怪没有倍率，主世界对照有 4/10 倍，下界带月相标记的怪仍按标记 4 倍）；月相凋零召唤、伤害按倍数折算、能打死 |
 | 09-moon-items | 代表性月相道具：飞行券包、催熟粉、连锁斧、雷击箭等实际使用的效果 |
 | 10-resource-pack | 资源包合成（只剩首领模型 + 道具外观，不再含/提示 MCGUI 菜单界面；解压后检查 pack.mcmeta 和 credits.txt 的新文案）→ 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
-| 11-web | 网页（见上）；网页商店新商品购买、`/icons/*.png`（含盾牌和新商品）返回 200 PNG、盾牌/不死图腾/附魔金苹果卡片图片真正加载成功（`naturalWidth > 0`）；另直接调 Worker 接口验证 `/api/server/sync` 对离线玩家只下发 `focus`/`setlevel`/`claim`/`title`、不下发 `give`/`levelup`/`fly`/`pwconfirm`（在线玩家的事件都下发且排在离线事件前，离线 `pwconfirm` 上线后仍会下发），`/api/board` 的 `focusing` 只含未到期会话、过期 `running` 会话仍能 `/api/focus/finish` 正常结算（今日分钟/番茄数照旧；用不在游戏里的玩家，避开在线时插件先自动结算） |
+| 11-web | 网页（见上）；网页商店新商品购买、`/icons/*.png`（含盾牌和新商品）返回 200 PNG、盾牌/不死图腾/附魔金苹果卡片图片真正加载成功（`naturalWidth > 0`）；配置加载失败页（拦截 `/api/config` 模拟断网、非 JSON、`{error}`，登录页和已登录页都显示「配置加载失败」+重试按钮、无 pageerror、重试后恢复）；直接调 Worker 接口验证 `/api/server/earn` 带 `rid` 幂等（同 rid 返回原 granted + 当前 today/coins/cap、跨玩家/非法 rid 被拒）与无 rid 兼容、`/api/server/charge` 带 `rid` 幂等（重放不重复扣、业务失败不记 rid、无 rid 兼容）、Boss 上限返回 `cap=100`；`/api/server/sync` 对离线玩家只下发 `focus`/`setlevel`/`claim`/`title`、不下发 `give`/`levelup`/`fly`/`pwconfirm`（在线玩家的事件都下发且排在离线事件前，离线 `pwconfirm` 上线后仍会下发），`/api/board` 的 `focusing` 只含未到期会话、过期 `running` 会话仍能 `/api/focus/finish` 正常结算（今日分钟/番茄数照旧；用不在游戏里的玩家，避开在线时插件先自动结算） |
 | 12-client-screens | 真客户端截图（只在 full）：暮色三首领、背包里全部月相道具、精灵猫和原生 Dialog 主菜单及「我的家」「我的领地」「在线玩家」子页 |
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼成功后消耗（背包里消失、界面回到「结契抓宠球」、1/6→2/6，不能再用同一颗球签第二只）、普通牛收进球再放出来不消耗、空球/普通动物/已结契的猫结契失败不消耗且球里的猫还在、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、空手右键精灵狼正常坐下/站起且不弹「不能收进球里」、拿抓宠球右键仍拦截、专注 55 小时解锁三阶狼技能；低矮兔子按真实客户端补发 `use_item` 抓取不会立刻放出、满球再点动物不放出、保护窗口后正常放宠、两包隔 80ms 到达仍能抓 |
@@ -84,10 +84,11 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 22-plugin-reliability | 插件可靠性：正常击杀 1 金币只入账一次（多等一轮 flush 不重复）；Boss 击杀（远古守卫者）按 `boss` 入账 10 金币且不重复；停掉本地网页后击杀并下线 → 记待重试日志、金币保留在队列，重启网页后自动补发且只补一次；显式开启/结束世界事件、重置复活后 `world-events.yml`/`revives.yml` 内容可读且不残留 `.tmp`（`MWT_ATTACH=1` 时只跳过断网部分，状态文件检查照常跑） |
 | 23-main-thread-sync | 异步 HTTP 回调回主线程：`/web confirm` 无效 token、`/jh fly` 没券、`/jh title` 等级不够、`/jh admin` 成功/找不到玩家的提示都能正常收到；管理员箱子面板把玩家改到满级后，回调更新缓存并立刻刷新最大生命（36，不等下一轮同步），收尾重置回 Lv.0 后恢复 20 |
 | 24-whitelist-merge | 正版白名单合并纯逻辑（不连 Mojang）：Paper 缓存返回的旧离线/坏 UUID 结果不覆盖现有条目、不新增进白名单；有效正版 UUID 替换旧离线条目并去重 |
-| 25-command-gate | 命令闸门：EssentialsX 别名 `eheal`/`eworkbench` 走未解锁提示；`/ermhome home` 先弹二次确认（确认前家还在、确认后才删）；`/home` 后立刻 `/espawn`、`/ehome` 被传送冷却拦截；收费 `/heal` 连发两条只扣一次 10 金币、满血再发不扣、死亡时金币不变且 Essentials 提示「你不能医治死者」；`/jh admin hours 3 reward` 净加 3 小时并发升级奖励，`coins`/`fly_claim` 带第 5 参数仍按加处理，帮助文本含 `hours ... [reward]` |
+| 25-command-gate | 命令闸门：EssentialsX 别名 `eheal`/`eworkbench` 走未解锁提示；`/ermhome home` 先弹二次确认（确认前家还在、确认后才删）；`/home` 后立刻 `/espawn`、`/ehome` 被传送冷却拦截；收费 `/heal` 连发两条只扣一次 10 金币、满血再发不扣、死亡时金币不变且 Essentials 提示「你不能医治死者」、重生后再掉血 `/heal` 生成新 `rid` 正常再扣 10 金币；`/jh admin hours 3 reward` 净加 3 小时并发升级奖励，`coins`/`fly_claim` 带第 5 参数仍按加处理，帮助文本含 `hours ... [reward]` |
 | 26-fast-saddle | 快马鞍（给驯服的马装快马鞍后骑上去）：骑乘时马的速度约 ×1.6、跳跃约 ×1.4；下马后属性修饰符被清除、回到基础值；再次骑乘中拆掉快马鞍加成消失；重新装鞍再骑加成恢复、再下马又清除（`/attribute <马> minecraft:movement_speed|jump_strength get` 读总值） |
 | 27-teleport-cooldown | 传送冷却（测试服 `server-overrides.txt` 缩到 5 秒）：失败的家命令不耗冷却，紧接着 `/home` 成功；连续 `/home` 被拒并提示剩余秒数；`/spawn`、`/espawn`、`/essentials:home`、`/call` 别名共享冷却不能绕过；冷却后 `/spawn` 成功；冷却中菜单点回家被拒、冷却后菜单回家成功；`/tpa` 接受后也进入共享冷却；`/tpaccept` 按实际被传送者检查（发送者冷却中时接受被拒，冷却后同一请求可接受）；管理员管理模式连续 `/spawn` 无冷却且管理 `/tp` 可移动冷却中的玩家 |
 | 28-siege-militia | 常态化攻城怪 + 村民民兵 + 领地奖励缩水：Lv8 奖励为 100、降回 Lv0 后 bonus 归零且已圈好的 11×11 领地保留（GP `gpinfo`）；领地内工具僵尸不拆墙、开放场地石墙被铁镐拆开；攻城苦力怕体型 1.5–2 倍、先见玩家才蓄力、切创造后熄灭引信、墙后按最后目击点贴墙自爆且抗性保护下玩家存活；徽章配方注册、管理员给徽章、两只村民都可转化且锚定附近钟、无敌人时分散巡逻、捡铁剑/铁胸甲/弓切换战士/弓箭手、发现僵尸给动作栏警报并击杀；测试服覆盖 `creeper-chance: 1.0` |
+| 29-web-rid | 网页管理员名单动态同步：直接调 `/api/server/sync` 验证 `admins` 清洗（trim/小写/去重/丢弃非法项）与空数组覆盖（允许清空）；改测试服 `.deploy/src/admins.txt` 加入 `AdminWeb` → 插件同步后 `/api/me.admin=true`、`/api/admin` 可进；清空名单 → 同步后不再有管理员权限、`/api/admin` 403；最后原样还原 `admins.txt` 并等同步回原名册 |
 
 ## 4. 写新剧本
 

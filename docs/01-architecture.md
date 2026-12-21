@@ -69,7 +69,7 @@
 
 触发：每天 UTC 20:00（北京时间 04:00）；手动 Run workflow；推送到 main 且改了 `plugins.txt`、`ranks.txt`、`shop.txt`、`web/**`、`server.conf`、`custom/**`、`scripts/**`、工作流本身。
 
-> 注意：`admins.txt`、`whitelist.txt`、`patches.txt`、`properties.txt`、`server/**` 不在触发路径里。它们由 deploy.sh 开服时直接读，不需要 Actions；但**网页管理员名单是构建网页时从 admins.txt 写进 Worker 的**，改了 admins.txt 要手动部署网页（见 docs/04）。
+> 注意：`admins.txt`、`whitelist.txt`、`patches.txt`、`properties.txt`、`server/**` 不在触发路径里。它们由 deploy.sh 开服时直接读，不需要 Actions。网页管理员名单也由插件每轮同步上报 `admins.txt`（Worker 存进 meta，改了名单重启服务器后几秒生效，不用重新部署网页；只有首次同步前的旧插件/新库才回退构建时写进 Worker 的 `DATA.admins` 名单）。
 
 步骤：
 
@@ -87,7 +87,7 @@
 ## 5. Cloudflare Worker「mc-jianghu」（https://mc.zefx.site）
 
 - 代码：`web/worker.js`（Worker + Durable Object 类 `Hub`，SQLite 存储），前端单页 `web/app.html`（登录后底部切换「专注」「游戏」两页，专注页只放番茄钟和等级进度，游戏页放商店等分类）。
-- 构建：`scripts/build_worker.py` 把 `ranks.json`、`shop.txt`（解析成数组）、`admins.txt`（小写名单）、物品中文名、`app.html` 塞进 `worker.js` 的 `/*__DATA__*/` 和 `/*__HTML__*/` 占位，输出 `build-out/worker.js`。
+- 构建：`scripts/build_worker.py` 把 `ranks.json`、`shop.txt`（解析成数组）、`admins.txt`（小写名单，仅作插件首次同步前的回退）、物品中文名、`app.html` 塞进 `worker.js` 的 `/*__DATA__*/` 和 `/*__HTML__*/` 占位，输出 `build-out/worker.js`。
 - 部署：`scripts/deploy_worker.py` 直接调 Cloudflare API `PUT /accounts/<id>/workers/scripts/mc-jianghu`（不用 wrangler），绑定 Durable Object `HUB` → 类 `Hub`。首次创建时要 `CF_NEW=1`（带 migrations）。
 - 自定义域名 `mc.zefx.site` 已绑定；workers.dev 地址也能用（未核实具体子域名）。
 - 只有一个 Durable Object 实例：`env.HUB.idFromName("main")`，所有数据都在里面，强一致，不会重复扣钱。
@@ -101,7 +101,7 @@
 | 金币 | 账本表 `ledger`；专注 0.4 金币/分钟、每日首个番茄双倍、连续天数加成；打怪 `earn`；扣费 `charge`；道具发放 `grant` |
 | 商店 | `buy`：等级门槛、每日限购次数、折扣；物品通过 `give` 事件发到游戏；飞行券直接加到账户 |
 | 网页账号 | 游戏 ID + 密码（PBKDF2-SHA256 10 万次）；注册要玩家在线并在游戏聊天点确认；连错 5 次锁 10 分钟；会话 cookie `jh` 180 天 |
-| 网页管理 | admins.txt 名单里的人 + 当前是 OP 的人：看玩家列表、改金币/小时/等级/飞行券、清零下单次数、重置玩家、重置服务器密钥 |
+| 网页管理 | admins.txt 名单里的人（插件同步，见下）+ 当前是 OP 的人：看玩家列表、改金币/小时/等级/飞行券、清零下单次数、重置玩家、重置服务器密钥 |
 | 资源包托管 | `/pack.zip`（`?v=<sha1>` 时长缓存）、`/pack.sha1`；分块存（每块 1 MB，整包上限 20 MB） |
 | 图标代理 | `/icons/<id>.png` → GitHub `icons` 分支（raw.githubusercontent.com，失败再试 jsDelivr），边缘缓存 7 天 |
 | 攻略页 | `app.html` 里的「攻略」（未登录也能看），解锁等级从 ranks 自动读 |
@@ -109,7 +109,7 @@
 
 ### 数据表（Durable Object SQLite）
 
-`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）。
+`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`、`admins` 同步来的管理员名单）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）；幂等请求编号去重表 `earned_rid`、`charged_rid`（`maintain()` 清理 7 天前记录）。
 
 ### 接口一览
 
@@ -118,13 +118,13 @@
 | 路径 | 用途 |
 |---|---|
 | `POST /api/server/register` | 首次注册密钥（已有登记时 403；网页管理页「重置服务器密钥」后可重新注册） |
-| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
+| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、`admins.txt` 名单（`admins`，Worker 清洗后存 meta，空数组也覆盖）、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
 | `POST /api/server/revive` | 每日复活：被锁定的玩家登录时立刻核对今日番茄数（返回 `{ok, day, today_tomatoes}`） |
 | `POST /api/server/pack` | 上传资源包（`content-type: application/zip`） |
 | `POST /api/server/buy` | 游戏内下单 |
-| `POST /api/server/earn` | 打怪金币（普通怪每日上限 20，Boss 每日上限 100） |
-| `POST /api/server/charge` | 修理/吃饱/回血扣金币 |
-| `POST /api/server/grant` | 道具发东西：`fly_global`/`fly_claim`（≤20 张）、`coins`（≤100000）、`title` |
+| `POST /api/server/earn` | 打怪金币（普通怪每日上限 20，Boss 每日上限 100，返回对应 `cap`）；可选 `rid`：同 rid 重放不重复加币，返回原 `granted` 和当前 `today`/`coins`/`cap`；不带 rid 保持旧行为 |
+| `POST /api/server/charge` | 修理/吃饱/回血扣金币；可选 `rid`：同 rid 重放不重复扣，返回 `{ok:true, coins: 当前}`；业务失败不记 rid |
+| `POST /api/server/grant` | 道具发东西：`fly_global`/`fly_claim`（≤20 张）、`coins`（≤100000，也用于收费未执行的退款）、`title` |
 | `POST /api/server/fly`、`/title`、`/focus`、`/setpw`、`/pwconfirm`、`/admin` | 用飞行券、设称号、番茄完成/放弃、游戏内设网页密码、确认网页注册、管理操作 |
 
 网页接口：`/api/config`（公开，ranks + shop）、`/api/board`、`/api/status`（公开：是否注册、上次同步几秒前、在线人数、OP 数）、`/api/register`、`/api/login`、`/api/me`、`/api/logout`、`/api/focus/start|finish|cancel`、`/api/shop/buy`、`/api/fly`、`/api/title`、`/api/history`、`/api/admin`。改数据的接口只接受本站 `POST` + `application/json`（防跨站）。
@@ -132,9 +132,9 @@
 ## 6. 数据流（插件 ↔ 网页）
 
 1. **开服**：插件读 `plugins/MiniWorld/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
-2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
+2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + `admins.txt` 名单 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、更新网页管理员名单（有同步记录时以同步名单为准，允许清空；无记录回退 `DATA.admins`）、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
 3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示；在线与否都更新每日复活番茄数）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly/pwconfirm` 留在库里等上线再发（插件离线只处理 `focus/setlevel/claim/title`）。处理完的事件 id 在下次同步时确认。
-4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量）、道具发放、设称号、用飞行券。
+4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量，带 `rid` 幂等编号）、道具发放（含收费未执行退款）、设称号、用飞行券。**Worker 需先于插件上线**：新插件会对不确定的扣费/加币用同一 `rid` 重试，旧 Worker 不认 `rid` 会重复扣/加；新 Worker 兼容旧插件（不带 `rid` 按旧行为）。
 5. **网页配置**：插件每 30 分钟 `GET /api/config` 拿 ranks 和商店表（商店/菜单都用它）。
 6. **密钥被拒（403）**：插件每分钟最多自动重新注册一次。如果网页已登记别的密钥（比如删档重装后生成了新密钥），需要网页管理员点「重置服务器密钥」，插件会自动重新注册。
 

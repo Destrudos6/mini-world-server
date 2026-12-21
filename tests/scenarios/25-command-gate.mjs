@@ -1,6 +1,6 @@
 // 命令闸门修复：
 // 1) EssentialsX 别名（espawn / ermhome / eheal / eworkbench 等）和主命令一样受传送冷却、敏感命令确认、未解锁提示约束；
-// 2) 收费功能（以 /heal 为例）：连发两条只扣一次金币，满血再发不扣，死亡状态不扣（交给 Essentials 提示）；
+// 2) 收费功能（以 /heal 为例）：连发两条只扣一次金币，满血再发不扣，死亡状态不扣（交给 Essentials 提示），重生后再发是新的扣费请求；
 // 3) /jh admin 第 5 个参数只影响 level/hours 的 reward，不会把 coins/hours/fly 的「加」变成「设」。
 import { resetPlayer, setLevel, adminOn, adminOff, waitWebPlayer } from "./_lib.mjs";
 
@@ -156,6 +156,18 @@ export default {
     p.bot.respawn();
     await waitFor(() => p.bot.isAlive && p.bot.health > 0, "TestPlayer 重生", 8000);
     await t.sleep(500);
+
+    t.step("收费 /heal：重生后再掉血，新的请求编号正常再扣 10 金币（旧 rid 不会挡住）");
+    await t.server.cmd("minecraft:damage TestPlayer 8 minecraft:generic");
+    await waitFor(() => p.bot.health > 0 && p.bot.health < 20, "TestPlayer 重生后掉血", 8000);
+    await t.sleep(200);
+    const mr = p.mark();
+    await cmd(p, "heal");
+    await p.waitMsg(/回血花了 10 金币，还剩 80/, 8000, mr);
+    await p.waitMsg(/你已被治疗/, 8000, mr);
+    await t.sleep(1000);
+    t.eq(await coins(t), 80, "重生后再 /heal 正常扣 10 金币（90 → 80）");
+    t.eq(p.msgs.slice(mr).filter((x) => /回血花了/.test(x.text)).length, 1, "再次收费只出现一次扣费提示");
     await t.server.cmd("lp user TestPlayer permission unset essentials.heal");
     await t.server.cmd("jh revive reset TestPlayer", /已重置/, 8000);
 

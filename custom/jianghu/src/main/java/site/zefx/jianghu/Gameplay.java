@@ -47,6 +47,7 @@ import java.util.concurrent.ConcurrentHashMap;
 class Gameplay implements Listener {
     private static final int MAX_EARN_AMOUNT = 5000;
     private static final long RETRY_BASE_MS = 5000L, RETRY_MAX_MS = 60000L;
+    private static final int MAX_UNCERTAIN_FAILURES = 20; // 结果不确定（超时/响应中断/非 JSON）时同一 rid 最多重试这么多次
 
     private record EarnKey(UUID player, String kind) {}
 
@@ -55,7 +56,10 @@ class Gameplay implements Listener {
         int amount;
         boolean inFlight;
         int failures;
+        int uncertain;
         long nextTryAt;
+        String rid; // 一批金币从首次发送到拿到明确结果都用同一个 rid，重试金额也用 sent，网页按 rid 去重
+        int sent;
     }
 
     private final JiangHu plugin;
@@ -442,7 +446,7 @@ class Gameplay implements Listener {
         else if (blood) avg *= 2;
         int coins = (int) Math.floor(avg) + (rnd.nextDouble() < avg - Math.floor(avg) ? 1 : 0);
         if (coins <= 0) return;
-        if (BOSSES.contains(m.getType())) { // Boss 不占每日上限，单独按 boss 记账
+        if (BOSSES.contains(m.getType())) { // Boss 不占打怪上限，单独按 boss 记账（每天 100）
             Bukkit.broadcast(Component.text("[迷你世界] ", NamedTextColor.GRAY).append(Component.text(k.getName() + " 击败了 " + m.getName() + "！", NamedTextColor.GOLD)));
             queueCoins(k.getUniqueId(), "boss", coins);
         } else queueCoins(k.getUniqueId(), "mob", coins);
@@ -466,11 +470,15 @@ class Gameplay implements Listener {
             PendingCoins q = e.getValue();
             if (q.inFlight || q.amount <= 0 || now < q.nextTryAt) continue;
             if (!earningNow.add(key.player())) continue;
-            int n = Math.min(q.amount, MAX_EARN_AMOUNT); // 网页单次上限 5000，多了下一轮再发
+            if (q.rid == null) { // 新一批：生成 rid；在途期间新击杀继续累加 amount，等这批成功后再换新 rid
+                q.rid = UUID.randomUUID().toString();
+                q.sent = Math.min(q.amount, MAX_EARN_AMOUNT); // 网页单次上限 5000，多了下一轮再发
+            }
+            int n = q.sent;
             q.inFlight = true;
             try {
-                plugin.api.post("/api/server/earn", Map.of("uuid", key.player().toString(), "amount", n, "kind", key.kind()))
-                        .whenComplete((r, err) -> Bukkit.getScheduler().runTask(plugin, () -> coinResult(key, n, r, err)));
+                plugin.api.post("/api/server/earn", Map.of("uuid", key.player().toString(), "amount", n, "kind", key.kind(), "rid", q.rid))
+                        .whenComplete((r, err) -> Bukkit.getScheduler().runTask(plugin, () -> coinResult(key, r, err)));
             } catch (RuntimeException ex) { // 请求还没发出去，肯定没入账
                 q.inFlight = false;
                 earningNow.remove(key.player());
@@ -479,22 +487,23 @@ class Gameplay implements Listener {
         }
     }
 
-    private void coinResult(EarnKey key, int n, JsonObject r, Throwable err) {
+    private void coinResult(EarnKey key, JsonObject r, Throwable err) {
         earningNow.remove(key.player());
         PendingCoins q = pendingCoins.get(key);
-        if (q == null) return;
+        if (q == null || q.rid == null) return;
         q.inFlight = false;
+        int n = q.sent;
         if (err != null) {
             String why = Api.failureReason(err);
             if (Api.notSent(err)) retryLater(key, q, why);
-            else giveUp(key, q, n, why); // 请求可能已经到网页，自动重试会重复加币
+            else retryUncertain(key, q, why);
             return;
         }
         // Api.post 把传输异常转成了 {error,_status:0,_not_sent,_why}，这里按同一套语义处理
         if (r != null && r.has("_not_sent")) {
             String why = r.has("_why") ? r.get("_why").getAsString() : "网络中断";
             if (r.get("_not_sent").getAsBoolean()) retryLater(key, q, why);
-            else giveUp(key, q, n, why);
+            else retryUncertain(key, q, why);
             return;
         }
         int status = r != null && r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
@@ -502,14 +511,19 @@ class Gameplay implements Listener {
             earned(key, q, n, r);
             return;
         }
-        if (status >= 400) retryLater(key, q, "网页返回 " + status); // 网页明确拒绝/失败，未入账
-        else giveUp(key, q, n, status > 0 ? "网页返回 " + status + " 但内容无法解析" : "网页响应异常");
+        boolean notJson = r != null && r.has("_not_json");
+        // 2xx 非 JSON、5xx 或异常响应：网页可能已经加过币，用同一 rid 重试（网页去重）；4xx/业务错误是明确没加
+        if (status >= 400 && status < 500 && !notJson) retryLater(key, q, "网页返回 " + status);
+        else retryUncertain(key, q, status > 0 ? "网页返回 " + status + (notJson ? " 但内容无法解析" : "") : "网页响应异常");
     }
 
     private void earned(EarnKey key, PendingCoins q, int n, JsonObject r) {
         q.amount = Math.max(0, q.amount - n);
         q.failures = 0;
+        q.uncertain = 0;
         q.nextTryAt = 0;
+        q.rid = null;
+        q.sent = 0;
         if (q.amount <= 0) pendingCoins.remove(key);
         JsonObject c = plugin.cache.get(key.player());
         if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
@@ -532,12 +546,26 @@ class Gameplay implements Listener {
             plugin.getLogger().warning("击杀金币提交失败，稍后重试（第 " + q.failures + " 次，待入账 " + q.amount + " 金币）：" + key.player() + "（" + why + "）");
     }
 
-    private void giveUp(EarnKey key, PendingCoins q, int n, String why) {
+    // 结果不确定（可能已到网页）：保持同一 rid、同一金额退避重试；网页按 rid 去重，不会重复加币；重试过多才放弃
+    private void retryUncertain(EarnKey key, PendingCoins q, String why) {
+        q.uncertain++;
+        if (q.uncertain > MAX_UNCERTAIN_FAILURES) {
+            giveUp(key, q, why + "，重试 " + MAX_UNCERTAIN_FAILURES + " 次仍无结果");
+            return;
+        }
+        retryLater(key, q, why);
+    }
+
+    private void giveUp(EarnKey key, PendingCoins q, String why) {
+        int n = q.sent;
         q.amount = Math.max(0, q.amount - n);
         q.failures = 0;
+        q.uncertain = 0;
         q.nextTryAt = 0;
+        q.rid = null;
+        q.sent = 0;
         if (q.amount <= 0) pendingCoins.remove(key);
-        plugin.getLogger().warning("金币可能未入账（无法确认网页是否已收到，为避免重复加币未自动重试）：" + key.player() + " " + n + " 金币（" + key.kind() + "，" + why + "）");
+        plugin.getLogger().warning("金币可能未入账（已用同一请求编号重试仍无结果）：" + key.player() + " " + n + " 金币（" + key.kind() + "，" + why + "）");
     }
 
     // ---------- 右键成熟作物：收割并自动补种 ----------

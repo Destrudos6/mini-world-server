@@ -61,7 +61,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 
 | 剧本 | 测什么 |
 |---|---|
-| 01-join-whitelist | 白名单里的人能进、名单外被挡；默认不是 OP；离线 UUID；仓库 `properties.txt` 是 `online-mode=true` 而测试服强制 `online-mode=false`；`deploy.sh` 正版分支不生成离线 UUID、离线分支照旧（临时目录轻量验证）；插件把在线玩家同步到网页；`/jh info` |
+| 01-join-whitelist | 白名单里的人能进、名单外被挡；默认不是 OP；离线 UUID；仓库 `properties.txt` 是 `online-mode=true` 而测试服强制 `online-mode=false`；`deploy.sh` 正版分支不生成离线 UUID、离线分支照旧；部署脚本加固（临时目录轻量验证）：`server.properties` 保留 `motd` 字面 `\u00a7` 与其他反斜杠、`patches` 的 `from` 按字面匹配（含 `\t`/`\`）且 `to` 的 `\n` 展开为多行、CRLF 保留 `\r`；离线白名单合法旧文件保留控制台条目并清理 `.lines/.tmp` 残留、截断或内部损坏的旧文件按空名单重建合法 JSON 且保留名单玩家；`start.sh`/`deploy.sh` 的 curl 总超时静态检查与 `sh -n`；插件把在线玩家同步到网页；`/jh info` |
 | 02-admin-mode | 管理模式：菜单开（确认）→ OP、能切创造；关 → 撤 OP；控制台 deop 后 65 秒不会被加回；重进默认关 |
 | 03-menu | 箱子菜单：按钮齐全、未解锁按钮灰色并写「Lv.X 解锁」、等级奖励页、商店、关闭 |
 | 04-twilight-portal | 机器人亲手建暮色之门（倒 4 桶水、种 12 朵花、往水里连扔两颗钻石只收走 1 颗、只建 1 扇门）；建门中途把水坑换成石头则门不建成、钻石退回；没人到 Lv.20 走进门被挡；到 Lv.20 全服解锁、进门、回程门回主世界 |
@@ -170,7 +170,7 @@ export default {
 | `tests/scenarios/12-client-screens.mjs`、`tests/harness/client.mjs` | 截图剧本和真客户端启动器本身 |
 | `.github/workflows/test.yml` | 本工作流（改了要确认 full 那条路也还能走通） |
 
-> 注：合并 #6 时当前令牌没有 workflow 权限，`FULL_PATHS` 里还留着已删除的 MCGUI/字体/WebGui 路径，也还没加入 `DialogMenus.java`；有权限后按上表更新（多余路径无害，少 `DialogMenus.java` 时改它不会自动跑 full）。
+> 注：2026-12-21 的 `f423e7e3` 已把 `FULL_PATHS` 按上表更新：去掉已删除的 MCGUI/字体/WebGui 路径，加入 `DialogMenus.java`，并用 `set -f` 关闭 shell 通配符展开，避免 `**` 被提前展开。`update.yml` 的自动提交推送重试、镜像备份校验、未配 `CF_API_TOKEN` 时打警告见 docs/01 第 4 节。
 
 **不算**外观（只跑 quick）：箱子菜单 `MenuGui.java`、对话框 `ShopDialogs.java`、暂停菜单数据包 `server/world/datapacks/zhuanzhu-menu/**`（截图剧本拍不到，机器人剧本 03/06 等已覆盖箱子菜单逻辑）、网页 `web/**`（11 号剧本在 quick 里就有网页截图）、其他玩法 Java、配置。插件升级（`plugins.lock`）由机器人提交，不触发本工作流，靠每天的 full 兜底。
 
@@ -196,6 +196,7 @@ export default {
 - 月相道具只测了代表性的几件的效果；全部 62 件只看了图标。快马鞍（26 号剧本）测了骑乘加成、下马清理、骑乘中拆鞍和重新装鞍再骑再下马；马死亡/区块卸载、插件停用/重载时的清理未自动化。
 - 异步线程安全与配置快照的并发竞态无法从机器人剧本完整观测：HTTP 回调在哪个线程执行、空/坏 `/api/config` 是否沿用旧快照、无变化同步是否真的跳过全量刷新，这些靠代码审查保证；23 号剧本覆盖可观察的回调提示和管理面板改缓存后的实时刷新，脚本日志检查覆盖回调里没有抛异常。
 - `spirit.enabled: false` 时不召唤精灵、清掉已召唤的伙伴和被动：测试服所有剧本共用一个已启动的服务器，改 `config.yml` 需要重启，quick 没有自动化；代码在 `tick`/进服/重生/切世界都会检查开关，改配置后建议人工确认一次。
+- 部署脚本加固（01 号剧本）只在本地 `sh`（dash）+ mawk 下用临时目录轻量跑过 `deploy.sh`：面板实际的 awk 实现（mawk/gawk/busybox）、curl `--max-time`/`--retry-max-time` 在慢流下的表现、只有 wget 时的慢流（`-T` 不是总超时）未实测；`start.sh` 加了总超时，需要用户重新粘贴到面板启动脚本才生效。
 - 网页商店图标：11 号剧本检查盾牌、附魔金苹果、不死图腾和若干常用商品的 `/icons/<id>.png`（200 `image/png`）以及装备/食物农牧分类里对应卡片图片加载，没有逐个验证全部 1299 个图标；床、16 色旗帜、4 个头颅和饰纹罐共 38 件商品仍缺图标（见 docs/06 第 89 条）。线上 Worker 部署和浏览器缓存刷新未在本地测试。
 - 抓宠球结契消耗：抓宠球最大堆叠为 1，堆叠 >1 时「扣 1 并清空剩余球生物数据」的兼容分支只有靠 `/data` 等非常规方式才造得出，未自动化；15 号剧本覆盖箱子界面点击成功、`/spirit bind` 命令失败和普通动物/空球失败路径，`/spirit bind` 命令成功路径只在 full 的 12 号截图剧本里调用。结契只认主手（沿用原逻辑），副手拿抓宠球不能结契，副手场景未测。
 

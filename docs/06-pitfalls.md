@@ -182,6 +182,10 @@
 94. **民兵巡逻点用黄金角分布**：每只民兵按 `militia_slot` 分配 137.5° 方位角，在据点 `patrol-radius` 内找 `groundNear` 落脚；不要用随机点（会重合）或都绕钟转（会推挤）。同一目标用 `targetId` 计数限制最多 `max-attackers-per-target` 个民兵出战，其余守原位。
 95. **旧领地缩水用 PDC 对账**：`JiangHu.syncClaim()` 按当前等级的 `claim-rewards` 总额与 PDC `claim_synced` 比较，用 `adjustbonusclaimblocks` 补/扣差额；`syncClaim` 每轮 sync 跑（delta=0 只读 PDC），不要只在 `levelup`/`claim` 事件里改，否则管理员后台改等级、网页侧调整或降级迁移会不同步。老玩家已有领地不回收，降级只扣未使用的 bonus 格子，GP 自己会按剩余可圈格处理。
 
+104. **`deploy.sh` 用 `awk -v` 传值会吃掉反斜杠/转义**：`properties.txt` 的 `motd=\u00a7…` 和 `patches.txt` 含 `\t`/`\` 的原文经 `awk -v` 传入时，gawk 等实现会把 `\u00a7` 解成 §、mawk 会把 `\t` 变成真 TAB、`\n` 变成换行，导致 `server.properties` 写错或补丁永远对不上。现在 properties 和 patches 的原文/替换内容都改用 `ENVIRON` 传值：properties 原样写回；`patches` 的 `from` 按字面比较，`to` 在 awk 里只把 `\n` 展开成换行（保留多行补丁能力），行尾 `\r` 的 CRLF 处理不变。`properties.txt` 里的 `\u00a7` 保持字面不要改成 §（Java Properties 开服时会解码）。以后不要在脚本里用 `awk -v` 传配置值。
+105. **`deploy.sh` 合并离线白名单不是原子写，且会沿用损坏的旧文件**：以前 `merge_list` 直接 `> whitelist.json` 截断写、`.lines/.tmp` 临时文件放在服务器根目录，中途被中断会留下半个 JSON；旧 `whitelist.json` 截断或损坏时还会把垃圾拼进新文件。现在临时文件都放 `.deploy/`（和根目录同一文件系统），先写 `.deploy/whitelist.json.tmpout` 再 `mv -f` 原子替换 `whitelist.json`，并清掉旧版留在根目录的 `.lines/.tmp`；读旧文件先去空白检查首 `[` 末 `]`、拆出的每条必须是完整的 `{...}`，否则按空名单重建合法 JSON（`whitelist.txt`/`admins.txt` 的名单照常写入，控制台加的人及其 `level` 等字段照常保留）。不要靠 python3。
+106. **下载只有连接超时，没有总超时**：`curl --connect-timeout 15` 只管建立连接，`--retry` 遇到服务器慢慢吐数据或挂起时会反复等待，国内网络差时开服可能拖到面板超时。现在 `start.sh` 的 curl 加 `--max-time 300 --retry-max-time 600`，`deploy.sh` 的 curl 加 `--max-time 900 --retry-max-time 1200`（对齐 `scripts/test/run.sh` 的约定）；wget 分支保留 `-t/-T`，但 `-T` 只是读写不活动超时、没有总超时（面板一般自带 curl）。**改了 `start.sh` 必须让用户把新内容重新粘贴到面板的启动脚本里才生效**（面板里存的是一份拷贝）。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。
@@ -200,6 +204,8 @@
 - [ ] Cloudflare 质询是否拦部分玩家下载资源包。
 - [ ] SkinsRestorer 皮肤是否显示（正版模式下直接显示正版皮肤；离线模式按名字拉皮肤）。
 - [x] 白名单（离线模式测试服）：名单内能进、名单外被挡、`whitelist.json` 是离线 UUID（01 剧本）；`deploy.sh` 正版/离线分支（01 剧本轻量验证）。
+- [x] 部署脚本加固（2026-12-21，01 剧本轻量验证）：properties 保留字面 `\u00a7`/`\t`；patches 的 `from` 按字面匹配（含 `\t`/`\`）、`to` 只把 `\n` 展开为多行且 CRLF 保留 `\r`；离线白名单合法旧文件保留控制台条目、`.deploy` 临时文件无残留，截断/损坏旧文件重建合法 JSON 且保留名单玩家；`start.sh`/`deploy.sh` 的 curl 带总超时（静态检查）与 `sh -n`。
+- [ ] 部署脚本在面板真实环境：面板用的 awk 实现（mawk/gawk/busybox）、curl `--max-time`/`--retry-max-time` 在慢流下的表现、只有 wget 时的慢流（`-T` 不是总超时）；`start.sh` 本次加了总超时，**需要用户重新粘贴到面板启动脚本**才生效。
 - [ ] 白名单：控制台 `whitelist add` 后几秒内能进（离线模式）；正版模式下控制台 `whitelist add` 直接按正版 UUID 记录。
 - [x] 正版/离线 UUID 数据同步（2026-12-20）：21 号剧本用临时目录夹具自动验证双向同步（含 SimpleBackpack `.overflow.yml`）、备份、幂等、pending、双向 pending 目标侧后来更新保留（含正版→离线跳过与准确提示、`pending_since`/旧 state 退化）、普通 pending 复制前继续名单与中途中断续完（含预写入保留原 `pending_since`）、反向切换含 pending/rescue 保留、反向切换新失败按方向分开不混合、首次补救含成功 pair + 缺映射 pending 中断预写入 `pending_rescue=1` 及重试保留较新正版侧、目标游玩→反向保护→再切回正版完整切换保留较新目标（含 `pending_target_stamps` 基线快照与回退日期 mtime）、歧义跳过、`rescue_names` 无需同步清理、独立复核补：跨玩家共享领地指纹掩码、旧版 pending_continue_names 续完、旧版 -1 目标不存在同模式/完整切换、旧版 rescue_names 同模式与反向切换保护、mid-write 单文件写入检查点续完、`deploy.sh` 调用/失败不阻断/多版本 JDBC jar 按版本排序、SQLite/DuckDB 迁移及 SQLite `-journal` 伴随备份（`--no-mojang`，不连外网）；第七轮补：共享文件非本人改动保留 pending 且反向切换不覆盖待同步侧、旧版分号拼接多条 `pending_write` 逐条解析续完、旧版 0 哨兵完整切换时间兜底、32 位无连字符 UUID 掩码。
 - [ ] 正版/离线 UUID 数据同步：真实服务器切换 `online-mode` 后正版账号进服看到旧数据、真实 Mojang 查询成功/失败（国内网络、超时 3s/4s、每次最多 3 个、总请求上限 12、`.deploy/uuid-sync-mojang-cache` 缓存命中与 5 分钟/24 小时过期）、大量玩家时的耗时；GSit/CoreProtect 只在夹具数据库验证过，未在真实插件运行中的库上切过；首次安全补救的时间比较只用夹具 mtime/真实 `timestamps.logout`/旧 `lastLogoff` 测过，未在线上真实存档上验证。

@@ -20,8 +20,9 @@ GH_PREFIXES=" https://ghfast.top/ https://gh-proxy.com/"
 
 fetch() {  # fetch URL 输出文件
   if command -v curl >/dev/null 2>&1; then
-    curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 -A "$UA" -o "$2" "$1"
+    curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 900 --retry-max-time 1200 -A "$UA" -o "$2" "$1"
   else
+    # wget 的 -T 只是读写不活动超时，没有总超时；面板一般自带 curl
     wget -q -t 3 -T 30 -U "$UA" -O "$2" "$1"
   fi
 }
@@ -78,7 +79,8 @@ if [ -f "$SRC/properties.txt" ] && [ -f server.properties ]; then
   grep -v '^[[:space:]]*#' "$SRC/properties.txt" | sed 's/\r//' | while IFS= read -r line; do
     [ -z "$line" ] && continue
     key=${line%%=*}
-    awk -v k="$key" -v l="$line" 'BEGIN{d=0} index($0,k"=")==1{print l;d=1;next}{print} END{if(!d)print l}' \
+    # 用 ENVIRON 传值：awk -v 会把值里的反斜杠转义（如 motd 的字面 \u00a7）吃掉
+    PROP_KEY="$key" PROP_LINE="$line" awk 'BEGIN{k=ENVIRON["PROP_KEY"]; l=ENVIRON["PROP_LINE"]; d=0} index($0,k"=")==1{print l;d=1;next}{print} END{if(!d)print l}' \
       server.properties > server.properties.tmp && mv server.properties.tmp server.properties
   done
   echo "[部署] 已应用 properties.txt"
@@ -91,8 +93,10 @@ if [ -f "$SRC/patches.txt" ]; then
     [ -z "$file" ] && continue
     [ -f "$file" ] || continue
     # 比较时忽略行尾的 \r：有的插件（如 TAB）生成的配置是 Windows 换行（CRLF），原样比较永远对不上
-    if awk -v a="$from" '{ sub(/\r$/, "") } $0 == a { f = 1 } END { exit !f }' "$file"; then
-      awk -v a="$from" -v b="$to" '{ l = $0; cr = ""; if (sub(/\r$/, "", l)) cr = "\r"; if (l == a) print b cr; else print }' \
+    # 用 ENVIRON 传原文：awk -v 会把 from 里的反斜杠/转义（如 \t）解释掉
+    if PATCH_FROM="$from" awk 'BEGIN{a=ENVIRON["PATCH_FROM"]} { sub(/\r$/, "") } $0 == a { f = 1 } END { exit !f }' "$file"; then
+      # to 只用 ENVIRON 传字面值，在 awk 里只把 \n 展开成换行，其余反斜杠原样保留
+      PATCH_FROM="$from" PATCH_TO="$to" awk 'BEGIN{a=ENVIRON["PATCH_FROM"]; b=ENVIRON["PATCH_TO"]; gsub(/\\n/, "\n", b)} { l = $0; cr = ""; if (sub(/\r$/, "", l)) cr = "\r"; if (l == a) print b cr; else print }' \
         "$file" > "$file.tmp" && mv "$file.tmp" "$file" && echo "[部署] 已修补 $file：$from"
     fi
   done
@@ -113,21 +117,52 @@ offline_uuid() {  # 和服务端一样：md5("OfflinePlayer:名字")，再标成
 names_of() { [ -f "$1" ] && grep -v '^[[:space:]]*#' "$1" | sed 's/\r//; s/[[:space:]]//g' | grep -v '^$'; }
 merge_list() {  # merge_list 目标json 是否OP 名字...
   out="$1"; op="$2"; shift 2
-  [ -f "$out" ] || printf '[]' > "$out"
+  base=$(basename "$out")
+  lines="$STATE/$base.lines"
+  work="$STATE/$base.tmp"
+  outtmp="$STATE/$base.tmpout"
+  # 临时文件都放 .deploy（和 whitelist.json 同一文件系统），顺便清掉旧版留在根目录的残留
+  rm -f "$out.lines" "$out.tmp" "$lines" "$work" "$outtmp"
+  # 旧文件去空白后首 [ 末 ] 才沿用旧条目；截断/损坏的文件当作空名单重建合法 JSON
+  old=""
+  if [ -f "$out" ]; then
+    old=$(tr -d '[:space:]' < "$out" 2>/dev/null) || old=""
+    case "$old" in
+      \[*\] ) ;;
+      *) old=""; echo "[部署] $out 内容损坏，按空名单重建" ;;
+    esac
+  fi
   # 一行一个条目；控制台加的人原样保留，名单里的人换成按名字算的 UUID（以前正版的 UUID 不再有效）
-  tr -d '\n' < "$out" | sed 's/^[[:space:]]*\[//; s/\][[:space:]]*$//; s/}[[:space:]]*,[[:space:]]*{/}\
-{/g' | grep '{' > "$out.lines" || :
+  printf '%s' "$old" | sed 's/^\[//; s/\]$//; s/},{/}\
+{/g' | grep '{' > "$lines" || :
+  # 分出来的每一行都必须是完整的 {...}，否则整份旧文件视为损坏
+  bad=0
+  while IFS= read -r rec; do
+    case "$rec" in
+      \{*\}) ;;
+      *) bad=1; break ;;
+    esac
+  done < "$lines"
+  if [ "$bad" = 1 ]; then
+    : > "$lines"
+    echo "[部署] $out 内容损坏，按空名单重建"
+  fi
   for n in "$@"; do
     u=$(offline_uuid "$n")
-    if grep -i "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$out.lines" | grep -q "$u"; then continue; fi
-    grep -vi "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$out.lines" > "$out.tmp" || :
-    mv "$out.tmp" "$out.lines"
-    if [ "$op" = 1 ]; then echo "{\"uuid\":\"$u\",\"name\":\"$n\",\"level\":4,\"bypassesPlayerLimit\":false}" >> "$out.lines"
-    else echo "{\"uuid\":\"$u\",\"name\":\"$n\"}" >> "$out.lines"; fi
+    if grep -i "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$lines" | grep -q "$u"; then continue; fi
+    grep -vi "\"name\"[[:space:]]*:[[:space:]]*\"$n\"" "$lines" > "$work" || :
+    mv -f "$work" "$lines"
+    if [ "$op" = 1 ]; then echo "{\"uuid\":\"$u\",\"name\":\"$n\",\"level\":4,\"bypassesPlayerLimit\":false}" >> "$lines"
+    else echo "{\"uuid\":\"$u\",\"name\":\"$n\"}" >> "$lines"; fi
     echo "[部署] $out 加入 $n"
   done
-  { printf '['; paste -sd, "$out.lines"; printf ']\n'; } | tr -d '\n' > "$out"; echo >> "$out"
-  rm -f "$out.lines"
+  if { printf '['; paste -sd, "$lines"; printf ']\n'; } | tr -d '\n' > "$outtmp"; then
+    printf '\n' >> "$outtmp"
+    mv -f "$outtmp" "$out"
+  else
+    echo "[部署] 写 $out 失败，保留旧文件"
+  fi
+  rm -f "$lines" "$work" "$outtmp"
 }
 # 看 server.properties 里实际生效的 online-mode（步骤 2 刚应用过 properties.txt；文件还没有就看 properties.txt，默认正版）
 online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' server.properties 2>/dev/null | tail -n 1 | tr -d '\r' | tr 'A-Z' 'a-z')

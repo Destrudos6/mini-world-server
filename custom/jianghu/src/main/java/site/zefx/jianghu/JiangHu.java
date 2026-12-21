@@ -1569,7 +1569,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/jh trail &7开关粒子尾迹（需等级）");
                 msg(p, "&e/jh title 文字 &7设置自定义称号（需等级）");
                 msg(p, "&e/jh 暮色 &7暮色世界怎么去（建门方法，菜单「常用 → 暮色世界」里也有）");
-                msg(p, "&e/spirit &7打开精灵界面，或用 /spirit bind 结契抓宠球里的动物");
+                msg(p, "&e/spirit &7打开精灵界面，或用 /spirit bind 结契抓宠球里的动物（消耗 1 个抓宠球）");
                 msg(p, "&e/jh event &7查看世界事件（战争/饥荒/瘟疫/死亡）；管理员可加事件名和天数开启");
                 msg(p, "&e/jh revive &7查看今天还剩几次复活（每天 5 次，网页每得 1 个番茄当天多 1 次）");
                 if (AdminMode.listed(p.getName()))

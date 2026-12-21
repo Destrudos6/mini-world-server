@@ -84,7 +84,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 22-plugin-reliability | 插件可靠性：正常击杀 1 金币只入账一次（多等一轮 flush 不重复）；Boss 击杀（远古守卫者）按 `boss` 入账 10 金币且不重复；停掉本地网页后击杀并下线 → 记待重试日志、金币保留在队列，重启网页后自动补发且只补一次；显式开启/结束世界事件、重置复活后 `world-events.yml`/`revives.yml` 内容可读且不残留 `.tmp`（`MWT_ATTACH=1` 时只跳过断网部分，状态文件检查照常跑） |
 | 23-main-thread-sync | 异步 HTTP 回调回主线程：`/web confirm` 无效 token、`/jh fly` 没券、`/jh title` 等级不够、`/jh admin` 成功/找不到玩家的提示都能正常收到；管理员箱子面板把玩家改到满级后，回调更新缓存并立刻刷新最大生命（36，不等下一轮同步），收尾重置回 Lv.0 后恢复 20 |
 | 24-whitelist-merge | 正版白名单合并纯逻辑（不连 Mojang）：Paper 缓存返回的旧离线/坏 UUID 结果不覆盖现有条目、不新增进白名单；有效正版 UUID 替换旧离线条目并去重 |
-
+| 25-command-gate | 命令闸门：EssentialsX 别名 `eheal`/`eworkbench` 走未解锁提示；`/ermhome home` 先弹二次确认（确认前家还在、确认后才删）；`/home` 后立刻 `/espawn`、`/ehome` 被传送冷却拦截；收费 `/heal` 连发两条只扣一次 10 金币、满血再发不扣、死亡时金币不变且 Essentials 提示「你不能医治死者」；`/jh admin hours 3 reward` 净加 3 小时并发升级奖励，`coins`/`fly_claim` 带第 5 参数仍按加处理，帮助文本含 `hours ... [reward]` |
 ## 4. 写新剧本
 
 在 `tests/scenarios/` 加 `NN-名字.mjs`（两位数字开头才会被当成剧本；`_lib.mjs` 是共用小步骤）：

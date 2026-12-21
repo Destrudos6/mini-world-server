@@ -215,6 +215,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        charging.clear();
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
         if (revives != null) revives.shutdown();
@@ -1112,11 +1113,22 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return "已把家「" + old + "」改名为「" + name + "」";
     }
 
+    /** 命令别名（ehome、essentials:home 等）归一成命令主名（home）；查不到就退回去掉命名空间的原词 */
+    static String canonicalLabel(String cmd) {
+        String label = cmd.trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
+        if (label.contains(":")) label = label.substring(label.indexOf(':') + 1);
+        try {
+            Command c = Bukkit.getServer().getCommandMap().getCommand(label);
+            if (c != null) label = c.getName().toLowerCase(Locale.ROOT);
+        } catch (RuntimeException ignored) {
+        }
+        return label;
+    }
+
     /** 这条命令是否需要确认；需要就返回说明 */
     String riskyCommand(Player p, String cmd) {
         String[] a = cmd.trim().split("\\s+");
-        String l = a[0].toLowerCase(Locale.ROOT);
-        if (l.contains(":")) l = l.substring(l.indexOf(':') + 1);
+        String l = canonicalLabel(a[0]);
         String arg = a.length > 1 ? a[1] : "";
         switch (l) {
             case "sethome", "esethome", "createhome", "ecreatehome" -> {
@@ -1145,7 +1157,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return "执行 /" + cmd.trim() + "（可能清东西或掉东西）";
             }
             default -> {
-                if (p.isOp() && List.of("ban", "kick", "op", "deop", "stop", "restart", "reload", "whitelist", "co", "lp", "difficulty", "gamerule").contains(l))
+                if (p.isOp() && List.of("ban", "kick", "op", "deop", "stop", "restart", "reload", "whitelist", "co", "lp", "luckperms", "difficulty", "gamerule").contains(l))
                     return "执行管理命令 /" + cmd.trim();
                 return null;
             }
@@ -1171,7 +1183,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             return;
         }
         String cmd = c[0].trim();
-        if (cmd.equalsIgnoreCase("abandonallclaims")) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
+        if (canonicalLabel(cmd).equals("abandonallclaims")) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
         if (paidGate(p, cmd) && tpAllowed(p, cmd.split(" ")[0])) p.performCommand(cmd);
     }
 
@@ -1193,8 +1205,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     /** 没解锁就提示几级解锁、还差多少小时，返回 false */
     boolean unlocked(Player p, String cmd) {
-        String label = cmd.trim().split("\\s+")[0].toLowerCase(Locale.ROOT);
-        if (label.contains(":")) label = label.substring(label.indexOf(':') + 1);
+        String label = canonicalLabel(cmd);
         String[] f = LOCKED.get(label);
         if (f == null || p.hasPermission(f[0])) return true;
         int lv = menuGui.unlockLevel(f[0]);
@@ -1236,6 +1247,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     /** 这个功能现在要多少金币；0 = 不收（免费、不满足条件、或交给 Essentials 自己报错） */
     int utilityPrice(Player p, String kind) {
+        if (p.isDead() || p.getHealth() <= 0) return 0;
         if (freeUtilities(p) || !p.hasPermission("essentials." + kind)) return 0;
         switch (kind) {
             case "repair" -> {
@@ -1257,29 +1269,45 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
     }
 
+    /** 收费功能正在扣费中的玩家，防止连发命令重复扣费 */
+    private final Set<UUID> charging = ConcurrentHashMap.newKeySet();
+
     /** 收费命令：先扣金币，扣成功再执行。返回 false 表示这条命令已被接管 */
     boolean paidGate(Player p, String cmd) {
         String[] parts = cmd.trim().split("\\s+");
-        String lbl = parts[0].toLowerCase(Locale.ROOT);
-        final String label = lbl.startsWith("essentials:") ? lbl.substring(11) : lbl;
+        final String label = canonicalLabel(parts[0]);
         String kind = PAID.get(label);
         if (kind == null) return true;
         if (parts.length > 1 && !parts[1].equalsIgnoreCase("hand")) return true; // 带参数的（修全部、给别人）交给 Essentials 判权限
         int price = utilityPrice(p, kind);
         if (price <= 0) return true;
+        if (!charging.add(p.getUniqueId())) {
+            msg(p, "&7正在处理，稍等…");
+            return false;
+        }
         String name = Map.of("repair", "修理", "feed", "吃饱", "heal", "回血").get(kind);
-        api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name)).thenAccept(r ->
-                runMain(() -> {
-                    if (!p.isOnline()) return;
-                    if (r.has("error")) {
-                        msg(p, "&c" + name + "：" + r.get("error").getAsString());
-                        return;
-                    }
-                    JsonObject c = cache.get(p.getUniqueId());
-                    if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
-                    p.performCommand(label.equals("fix") ? "repair" : cmd);
-                    msg(p, "&7" + name + "花了 &6" + price + " &7金币，还剩 " + (r.has("coins") ? r.get("coins").getAsInt() : "?") + "（满级后免费）");
-                }));
+        try {
+            api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name)).whenComplete((r, err) ->
+                    runMain(() -> {
+                        charging.remove(p.getUniqueId());
+                        if (!p.isOnline()) return;
+                        if (err != null || r == null) {
+                            msg(p, "&c" + name + "：网页连不上，稍后再试");
+                            return;
+                        }
+                        if (r.has("error")) {
+                            msg(p, "&c" + name + "：" + r.get("error").getAsString());
+                            return;
+                        }
+                        JsonObject c = cache.get(p.getUniqueId());
+                        if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
+                        p.performCommand(label.equals("fix") ? "repair" : cmd);
+                        msg(p, "&7" + name + "花了 &6" + price + " &7金币，还剩 " + (r.has("coins") ? r.get("coins").getAsInt() : "?") + "（满级后免费）");
+                    }));
+        } catch (RuntimeException ex) {
+            charging.remove(p.getUniqueId());
+            throw ex;
+        }
         return false;
     }
 
@@ -1331,8 +1359,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     /** 传送类命令的冷却：返回 false 表示还在冷却 */
     boolean tpAllowed(Player p, String label) {
         if (p.isOp()) return true;
-        label = label.toLowerCase(Locale.ROOT);
-        if (label.startsWith("essentials:")) label = label.substring(11);
+        label = canonicalLabel(label);
         if (label.equals("tpaccept") || label.equals("tpyes") || label.equals("etpaccept")) return true; // 同意别人不算自己传送，不受冷却限制
         if (!getConfig().getStringList("teleport-commands").contains(label)) return true;
         double base = getConfig().getDouble("teleport-cooldown", 20);
@@ -1582,7 +1609,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 }
                 if (args.length < 4) {
                     msg(p, "&e/jh admin coins <玩家> <数量> &7加减金币（负数为扣）");
-                    msg(p, "&e/jh admin hours <玩家> <小时> &7加减专注时长，会自动升降级");
+                    msg(p, "&e/jh admin hours <玩家> <小时> [reward] &7加减专注时长，会自动升降级，加 reward 时发升级奖励");
                     msg(p, "&e/jh admin fly_claim|fly_global <玩家> <张数> &7加减飞行券");
                     msg(p, "&e/jh admin level <玩家> <等级> [reward] &7直接设等级，加 reward 往上调时发奖励");
                     msg(p, "&e/jh admin reset <玩家> 0 &7清零这个玩家");
@@ -1590,8 +1617,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     return true;
                 }
                 String act = args[1].toLowerCase(Locale.ROOT);
+                boolean rewards = (act.equals("level") || act.equals("hours")) && args.length > 4 && args[4].equalsIgnoreCase("reward");
                 api.post("/api/server/admin", Map.of("by", p.getName(), "action", act, "target", args[2], "amount", args[3],
-                                "mode", act.equals("level") || args.length > 4 ? "set" : "add", "rewards", args.length > 4 && args[4].equals("reward")))
+                                "mode", act.equals("level") ? "set" : "add", "rewards", rewards))
                         .thenAccept(r -> runMain(() -> {
                             if (!p.isOnline()) return;
                             if (r.has("error")) msg(p, "&c" + r.get("error").getAsString());

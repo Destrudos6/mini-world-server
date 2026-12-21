@@ -10,7 +10,7 @@
 - **服务端**：Paper 26.3，跑在简幻欢面板（play.simpfun.cn，游戏端口 43057）。面板只开放游戏端口，**不能新开端口**。
 - **一键部署**：面板「启动脚本」里只粘贴 `start.sh`。每次开服它从 GitHub 拉本仓库最新版，交给 `deploy.sh` 铺配置、装插件、开服。**仓库就是服务器的全部配置**（世界存档和玩家数据除外）。
 - **专注系统**：网页番茄钟 https://mc.zefx.site （Cloudflare Worker `mc-jianghu`，代码在 `web/`），专注时长换「专注等级」（40 级）和金币，金币在商店换游戏物品。
-- **自写插件 MiniWorld**（`plugin.yml` 显示名；模块目录 `custom/jianghu`，包名 `site.zefx.jianghu`，旧版数据目录 `plugins/JiangHu` 由部署脚本自动迁到 `plugins/MiniWorld`）：把网页和游戏连起来，并实现了绝大部分自定义玩法：等级特权、商店、飞行券、月相（血月/黑月/死月）、月相道具和月相凋零、精灵伙伴、暮色世界和三个首领、原生 Dialog 菜单与箱子界面、管理模式、资源包合成下发等。
+- **自写插件 MiniWorld**（`plugin.yml` 显示名；模块目录 `custom/jianghu`，包名 `site.zefx.jianghu`，旧版数据目录 `plugins/JiangHu` 由部署脚本自动迁到 `plugins/MiniWorld`；另含独立命令行 `UuidSync`，部署开服前做正版/离线 UUID 玩家数据同步）：把网页和游戏连起来，并实现了绝大部分自定义玩法：等级特权、商店、飞行券、月相（血月/黑月/死月）、月相道具和月相凋零、精灵伙伴、暮色世界和三个首领、原生 Dialog 菜单与箱子界面、管理模式、资源包合成下发等。
 - **用户**：中文用户，英文弱，偏好 GUI（菜单点选）而不是命令；为 2027 年考研自律而做专注系统（满级 985 小时）。
 
 ## 2. 文件地图
@@ -18,7 +18,7 @@
 | 路径 | 作用 | 谁改 |
 |---|---|---|
 | `start.sh` | 粘贴到面板的启动脚本，只负责拉仓库（POSIX sh） | 很少改；改了要让用户重新粘贴 |
-| `deploy.sh` | 真正干活：铺 `server/`、`server-init/`、改 `server.properties`、打补丁、合并白名单（离线模式；正版模式交给插件按正版 UUID 同步）、按 lock 装插件、开服 | 人 |
+| `deploy.sh` | 真正干活：铺 `server/`、`server-init/`、改 `server.properties`、打补丁、合并白名单（离线模式；正版模式交给插件按正版 UUID 同步）、按 lock 装插件、调用 `UuidSync` 按 `online-mode` 切换自动同步正版/离线 UUID 玩家数据、开服 | 人 |
 | `server.conf` | `MC_VERSION`、`RESERVE`（给面板留的内存 MB）、`AUTO_UPDATE` | 人 |
 | `plugins.txt` | 插件清单（Modrinth slug / `jenkins:` / `hangar:` / `custom:`） | 人 |
 | `plugins.lock` | 每个插件的下载地址 + sha256 | **Actions 自动生成，别手改** |

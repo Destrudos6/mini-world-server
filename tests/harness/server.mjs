@@ -50,7 +50,7 @@ export class TestServer {
   fakeJava() {
     // deploy.sh 最后会 exec java 开服；这里只想让它装东西，开服由测试自己来（好接控制台）
     const f = path.join(this.ctx.work, "fake-java.sh");
-    fs.writeFileSync(f, `#!/bin/sh\ncase "$*" in *-version*) exec "${this.java}" "$@" ;; esac\necho "[测试] deploy.sh 想开服，这里跳过（由测试框架开服）"\nexit 0\n`);
+    fs.writeFileSync(f, `#!/bin/sh\ncase "$*" in *-version*|*site.zefx.jianghu.UuidSync*) exec "${this.java}" "$@" ;; esac\necho "[测试] deploy.sh 想开服，这里跳过（由测试框架开服）"\nexit 0\n`);
     fs.chmodSync(f, 0o755);
     return f;
   }

@@ -66,6 +66,13 @@ if [ -d "$SRC/server-init" ]; then
 fi
 
 # ---------- 2. server.properties 里要强制的几项 ----------
+# 应用 properties.txt 之前先记下旧的 online-mode（用来判断这次是不是切换了正版验证）
+old_online=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' server.properties 2>/dev/null | tail -n 1 | tr -d '\r' | tr 'A-Z' 'a-z')
+case "$old_online" in
+  true) prev_mode=online ;;
+  false) prev_mode=offline ;;
+  *) prev_mode=unknown ;;
+esac
 # properties.txt 每行 key=value；端口等面板自动写的项别放进去
 if [ -f "$SRC/properties.txt" ] && [ -f server.properties ]; then
   grep -v '^[[:space:]]*#' "$SRC/properties.txt" | sed 's/\r//' | while IFS= read -r line; do
@@ -123,10 +130,11 @@ merge_list() {  # merge_list 目标json 是否OP 名字...
   rm -f "$out.lines"
 }
 # 看 server.properties 里实际生效的 online-mode（步骤 2 刚应用过 properties.txt；文件还没有就看 properties.txt，默认正版）
-online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' server.properties 2>/dev/null | tail -n 1)
+online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' server.properties 2>/dev/null | tail -n 1 | tr -d '\r' | tr 'A-Z' 'a-z')
 if [ -z "$online_mode" ] && [ -f "$SRC/properties.txt" ]; then
-  online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' "$SRC/properties.txt" | tail -n 1)
+  online_mode=$(sed -n 's/^online-mode=\([^[:space:]]*\).*/\1/p' "$SRC/properties.txt" | tail -n 1 | tr -d '\r' | tr 'A-Z' 'a-z')
 fi
+if [ "$online_mode" = "false" ]; then new_mode=offline; else new_mode=online; fi
 if [ "$online_mode" != "false" ]; then
   echo "[部署] 正版模式（online-mode=true）：跳过离线 UUID 合并，白名单由插件按正版 UUID 同步"
 elif command -v md5sum >/dev/null 2>&1; then
@@ -208,6 +216,23 @@ echo "[部署] Java：$JAVA_BIN，堆内存 ${maxmem}MB"
 # Java 25 起才有紧凑对象头，旧版 Java 不加这个参数
 EXTRA=""
 "$JAVA_BIN" -XX:+UseCompactObjectHeaders -version >/dev/null 2>&1 && EXTRA="-XX:+UseCompactObjectHeaders"
+
+# 正版/离线 UUID 玩家数据双向同步：切换 online-mode 时把切换前那一侧的数据同步到切换后那一侧。
+# 只依赖 JDK 和插件 jar；可选数据库驱动从服务器 libraries/ 里找，找不到也没关系。失败不影响开服。
+if [ -f plugins/jianghu.jar ]; then
+  UUID_CP="plugins/jianghu.jar"
+  for pat in 'sqlite-jdbc*.jar' 'duckdb_jdbc*.jar' 'slf4j-api*.jar'; do
+    j=$(find libraries -type f -name "$pat" 2>/dev/null | sort -V 2>/dev/null | tail -n 1)
+    [ -n "$j" ] || j=$(find libraries -type f -name "$pat" 2>/dev/null | sort | tail -n 1)
+    if [ -n "$j" ]; then
+      UUID_CP="$UUID_CP:$j"
+    fi
+  done
+  echo "[部署] 检查正版/离线 UUID 玩家数据同步（$prev_mode -> $new_mode）"
+  if ! "$JAVA_BIN" -cp "$UUID_CP" site.zefx.jianghu.UuidSync --root "$ROOT" --src "$SRC" --prev "$prev_mode" --mode "$new_mode"; then
+    echo "[部署] UUID 同步程序运行失败（可能是旧版插件还没有这个功能），已跳过，继续开服"
+  fi
+fi
 
 exec "$JAVA_BIN" -Xms${maxmem}M -Xmx${maxmem}M \
   -XX:+AlwaysPreTouch -XX:+DisableExplicitGC -XX:+PerfDisableSharedMem \

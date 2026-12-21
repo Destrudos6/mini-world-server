@@ -62,11 +62,8 @@ jobs:
           # 改这个列表要同步 docs/10-testing.md 第 7 节。
           FULL_PATHS='
           server/plugins/BetterModel/**
-          server/plugins/MCGUI/**
           custom/jianghu/src/main/resources/pack/**
-          custom/jianghu/src/main/resources/gui/**
-          custom/jianghu/src/main/resources/fonts/**
-          custom/jianghu/src/main/java/site/zefx/jianghu/WebGui.java
+          custom/jianghu/src/main/java/site/zefx/jianghu/DialogMenus.java
           custom/jianghu/src/main/java/site/zefx/jianghu/LookPack.java
           custom/jianghu/src/main/java/site/zefx/jianghu/TwilightModels.java
           custom/jianghu/src/main/java/site/zefx/jianghu/MoonItems.java
@@ -93,9 +90,11 @@ jobs:
               fi ;;
           esac
           if [ -n "$range" ]; then
-            # 用 :(glob) 让 ** 能跨目录
+            # 用 :(glob) 让 ** 能跨目录；set -f 关闭 shell 通配符展开，避免 ** 被提前展开
+            set -f
             set --
             for p in $FULL_PATHS; do set -- "$@" ":(glob)$p"; done
+            set +f
             hits=$(git diff --name-only "$range" -- "$@" 2>/dev/null) || { hits="（git diff $range 失败，保险起见跑 full）"; }
             if [ -n "$hits" ]; then
               mode=full; why="改到了外观相关文件"

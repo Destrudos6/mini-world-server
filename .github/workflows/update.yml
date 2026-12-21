@@ -77,14 +77,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p build-out/mirror
           grep -v '^#' plugins.lock | while IFS='|' read -r path url rest; do
             [ -z "$url" ] && continue
             case "$url" in https://github.com/*) continue ;; esac
-            curl -sfL --retry 3 -o "build-out/mirror/$(basename "$path")" "$url" || echo "备份失败 $url"
+            name=$(basename "$path")
+            tmp="build-out/mirror/$name.tmp"
+            rm -f "$tmp"
+            if curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 600 -o "$tmp" "$url" && unzip -tq "$tmp" >/dev/null 2>&1; then
+              mv "$tmp" "build-out/mirror/$name"
+            else
+              echo "::warning::备份失败，保留旧备份：$url"
+              rm -f "$tmp"
+            fi
           done
-          gh release view plugins-mirror >/dev/null 2>&1 || gh release create plugins-mirror --title "插件备份（自动）" --notes "国内服务器下载原站失败时用，Actions 自动更新" --latest=false
-          gh release upload plugins-mirror build-out/mirror/*.jar --clobber
+          shopt -s nullglob
+          files=(build-out/mirror/*.jar)
+          if [ "${#files[@]}" -gt 0 ]; then
+            gh release view plugins-mirror >/dev/null 2>&1 || gh release create plugins-mirror --title "插件备份（自动）" --notes "国内服务器下载原站失败时用，Actions 自动更新" --latest=false
+            gh release upload plugins-mirror "${files[@]}" --clobber
+          else
+            echo "::warning::本次没有成功备份任何插件，跳过上传"
+          fi
 
       - name: 生成境界分组
         run: python3 scripts/gen_ranks.py
@@ -98,7 +113,12 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add .version
           git commit -m "自动更新插件版本 $(date -u +%F)"
-          git push
+          if ! git push; then
+            git pull --rebase --autostash origin main \
+              || { git rebase --abort 2>/dev/null || true; echo "::error::自动更新提交推送失败：与人工提交冲突，请手动处理"; exit 1; }
+            git push \
+              || { echo "::error::自动更新提交推送失败，请手动处理"; exit 1; }
+          fi
 
       # ---------- 网页：图标和 Worker ----------
       - name: 生成物品图标（shop.txt 或版本变了才需要）
@@ -117,6 +137,12 @@ jobs:
         run: |
           python3 scripts/build_worker.py build-out/icons/names.json
           python3 scripts/deploy_worker.py
+
+      - name: 提示网页没有部署
+        if: env.CF_API_TOKEN == ''
+        run: |
+          echo "::warning::没有配置 CF_API_TOKEN，本次没有部署网页（web/** 改动未上线，需手动部署 Worker）"
+          echo "- 网页部署：跳过（没有配置 CF_API_TOKEN）" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 没找到的插件
         if: always()

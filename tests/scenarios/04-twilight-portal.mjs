@@ -124,10 +124,13 @@ export default {
     await p.hold(/diamond|钻石/);
     m = p.mark();
     const pool2 = new Vec3(X2 + 0.5, Y + 1, Z + 0.5);
-    const itemNear = () => Object.values(p.bot.entities).some((e) => e.name === "item" && e.position.distanceTo(pool2) < 3);
+    // 上一个水坑被拒绝的钻石可能还掉在附近（距第二个坑不到 3 格），只认这次新扔出的实体
+    let oldItems = new Set();
+    const itemNear = () => Object.values(p.bot.entities).some((e) => e.name === "item" && !oldItems.has(e.id) && e.position.distanceTo(pool2) < 3);
     // 服务端 10 tick 才复查水坑；慢 CI 上 0.5 秒可能短于一次脚本往返，临时降到 5 TPS 把窗口拉到 2 秒
     await t.server.cmd("tick rate 5");
     try {
+      oldItems = new Set(Object.values(p.bot.entities).filter((e) => e.name === "item").map((e) => e.id));
       await p.bot.toss(p.bot.heldItem.type, null, 1);
       for (let i = 0; i < 120 && !itemNear(); i++) await t.sleep(50); // 等钻石实体出现
       t.check(itemNear(), "钻石掉进了第二个水坑");

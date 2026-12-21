@@ -77,6 +77,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final AtomicBoolean resyncRequested = new AtomicBoolean(false);
     private final AtomicBoolean runMainWarned = new AtomicBoolean(false);
     private volatile long lastConfigWarn;
+    private volatile long lastRefundWarn;
     private final List<Long> acks = new ArrayList<>();
     private final Set<Long> handled = new LinkedHashSet<>();
     private final Map<UUID, BossBar> bars = new HashMap<>();
@@ -134,6 +135,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onEnable() {
         runMainWarned.set(false);
         lastConfigWarn = 0;
+        lastRefundWarn = 0;
         syncing.set(false);
         resyncRequested.set(false);
         saveDefaultConfig();
@@ -452,7 +454,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         acks.clear();
         List<String> ops = new ArrayList<>();
         for (org.bukkit.OfflinePlayer o : Bukkit.getOperators()) ops.add(o.getUniqueId().toString());
-        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops)).whenComplete((r, err) -> runMain(() -> {
+        // admins 是 admins.txt 名单（WhitelistFix 按文件 mtime/大小缓存），网页据此实时更新网页管理员
+        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops, "admins", WhitelistFix.admins())).whenComplete((r, err) -> runMain(() -> {
             syncing.set(false);
             if (err != null || r == null || r.has("error")) {
                 acks.addAll(sending);
@@ -1309,7 +1312,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
     }
 
-    /** 收费功能正在扣费中的玩家，防止连发命令重复扣费 */
+    private static final int CHARGE_MAX_RETRIES = 2; // 扣费结果不确定时同一 rid 最多再试 2 次（1 秒、2 秒后）
+    /** 收费功能正在扣费中（含重试）的玩家：有最终结果前一直保留，连发命令不会重复扣费 */
     private final Set<UUID> charging = ConcurrentHashMap.newKeySet();
 
     /** 收费命令：先扣金币，扣成功再执行。返回 false 表示这条命令已被接管 */
@@ -1326,29 +1330,115 @@ public final class JiangHu extends JavaPlugin implements Listener {
             return false;
         }
         String name = Map.of("repair", "修理", "feed", "吃饱", "heal", "回血").get(kind);
+        // 一次收费从首次请求到最终结果都用同一个 rid，网页按 rid 去重，重试不会重复扣
+        sendCharge(p, cmd, label, name, price, "chg-" + UUID.randomUUID(), 0);
+        return false;
+    }
+
+    private void sendCharge(Player p, String cmd, String label, String name, int price, String rid, int retries) {
         try {
-            api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name)).whenComplete((r, err) ->
-                    runMain(() -> {
-                        charging.remove(p.getUniqueId());
-                        if (!p.isOnline()) return;
-                        if (err != null || r == null) {
-                            msg(p, "&c" + name + "：网页连不上，稍后再试");
+            api.post("/api/server/charge", Map.of("uuid", p.getUniqueId().toString(), "amount", price, "reason", name, "rid", rid))
+                    .whenComplete((r, err) -> runMain(() -> chargeResult(p, cmd, label, name, price, rid, retries, r, err)));
+        } catch (RuntimeException ex) { // 请求还没发出去，肯定没扣
+            charging.remove(p.getUniqueId());
+            getLogger().warning("收费请求未发出：" + p.getName() + " " + name + " " + price + " 金币（" + ex + "）");
+            if (p.isOnline()) msg(p, "&c" + name + "：网页连不上，稍后再试");
+        }
+    }
+
+    private void chargeResult(Player p, String cmd, String label, String name, int price, String rid, int retries, JsonObject r, Throwable err) {
+        if (err != null || r == null) {
+            String why = err != null ? Api.failureReason(err) : "网页响应异常";
+            if (err != null && Api.notSent(err)) failCharge(p, name, "&c" + name + "：网页连不上，稍后再试");
+            else retryCharge(p, cmd, label, name, price, rid, retries, why);
+            return;
+        }
+        if (r.has("_not_sent")) {
+            String why = r.has("_why") ? r.get("_why").getAsString() : "网络中断";
+            if (r.get("_not_sent").getAsBoolean()) failCharge(p, name, "&c" + name + "：网页连不上，稍后再试"); // 肯定没扣，直接让玩家稍后再来
+            else retryCharge(p, cmd, label, name, price, rid, retries, why);
+            return;
+        }
+        int status = r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+        if (!r.has("error")) {
+            paid(p, cmd, label, name, price, r);
+            return;
+        }
+        boolean notJson = r.has("_not_json");
+        // 2xx 非 JSON / 5xx / 异常响应：网页可能已经扣了，用同一 rid 重试；4xx 和 200+error 是明确没扣
+        if (notJson || status <= 0 || status >= 500) {
+            retryCharge(p, cmd, label, name, price, rid, retries, status > 0 ? "网页返回 " + status + (notJson ? " 但内容无法解析" : "") : "网页响应异常");
+        } else {
+            String e = r.get("error").isJsonPrimitive() ? r.get("error").getAsString() : "使用失败";
+            failCharge(p, name, "&c" + name + "：" + e);
+        }
+    }
+
+    private void retryCharge(Player p, String cmd, String label, String name, int price, String rid, int retries, String why) {
+        if (retries >= CHARGE_MAX_RETRIES) {
+            charging.remove(p.getUniqueId());
+            getLogger().warning("收费命令扣费结果未知（已用同一请求编号重试 " + retries + " 次）：" + p.getName() + " "
+                    + name + " " + price + " 金币（" + why + "，" + rid + "）");
+            if (p.isOnline()) msg(p, "&c" + name + "：网页没有响应，扣费结果未知。请先不要重复使用，到网页「记录」里确认金币，或稍后找管理员。");
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskLater(this, () -> sendCharge(p, cmd, label, name, price, rid, retries + 1), 20L << retries); // 1 秒、2 秒
+        } catch (RuntimeException ex) { // 插件停用/调度失败：不会再重试，明确告警并释放
+            charging.remove(p.getUniqueId());
+            getLogger().warning("收费命令重试未排上：" + p.getName() + " " + name + " " + price + " 金币（" + why + "，" + rid + "）");
+        }
+    }
+
+    private void failCharge(Player p, String name, String text) {
+        charging.remove(p.getUniqueId());
+        if (p.isOnline()) msg(p, text);
+    }
+
+    private void paid(Player p, String cmd, String label, String name, int price, JsonObject r) {
+        charging.remove(p.getUniqueId());
+        JsonObject c = cache.get(p.getUniqueId());
+        boolean hasCoins = r.has("coins") && r.get("coins").isJsonPrimitive();
+        if (c != null && hasCoins) c.addProperty("coins", r.get("coins").getAsInt());
+        if (!p.isOnline()) { refundCharge(p, name, price, "已离线"); return; }
+        if (p.isDead() || p.getHealth() <= 0) { refundCharge(p, name, price, "已死亡"); return; }
+        boolean ran;
+        try {
+            ran = p.performCommand(label.equals("fix") ? "repair" : cmd);
+        } catch (RuntimeException ex) {
+            refundCharge(p, name, price, "命令执行出错");
+            return;
+        }
+        if (!ran) { refundCharge(p, name, price, "命令未执行"); return; }
+        msg(p, "&7" + name + "花了 &6" + price + " &7金币，还剩 " + (hasCoins ? r.get("coins").getAsInt() : "?") + "（满级后免费）");
+    }
+
+    // 扣费成功但没法执行（玩家掉线/死亡/命令未执行）：通过 /api/server/grant 退回金币并记日志；退款失败限频告警
+    private void refundCharge(Player p, String name, int price, String why) {
+        UUID uuid = p.getUniqueId();
+        getLogger().info("收费命令未执行（" + why + "），退回 " + price + " 金币：" + p.getName() + " " + name + "（" + uuid + "）");
+        try {
+            api.post("/api/server/grant", Map.of("uuid", uuid.toString(), "kind", "coins", "amount", price, "reason", "退款" + name))
+                    .whenComplete((r, err) -> runMain(() -> {
+                        if (err == null && r != null && !r.has("error")) {
+                            JsonObject c = cache.get(uuid);
+                            if (c != null && c.has("coins") && c.get("coins").isJsonPrimitive())
+                                c.addProperty("coins", c.get("coins").getAsInt() + price);
+                            if (p.isOnline()) msg(p, "&7" + name + "没有执行（" + why + "），已退回 &6" + price + " &7金币");
                             return;
                         }
-                        if (r.has("error")) {
-                            msg(p, "&c" + name + "：" + r.get("error").getAsString());
-                            return;
-                        }
-                        JsonObject c = cache.get(p.getUniqueId());
-                        if (c != null && r.has("coins")) c.addProperty("coins", r.get("coins").getAsInt());
-                        p.performCommand(label.equals("fix") ? "repair" : cmd);
-                        msg(p, "&7" + name + "花了 &6" + price + " &7金币，还剩 " + (r.has("coins") ? r.get("coins").getAsInt() : "?") + "（满级后免费）");
+                        warnRefund("退款失败（" + name + " " + price + " 金币，" + uuid + "）：" + (err != null ? err.getMessage() : String.valueOf(r)));
                     }));
         } catch (RuntimeException ex) {
-            charging.remove(p.getUniqueId());
-            throw ex;
+            warnRefund("退款请求未发出（" + name + " " + price + " 金币，" + uuid + "）：" + ex);
         }
-        return false;
+    }
+
+    private void warnRefund(String message) {
+        long now = System.currentTimeMillis();
+        if (now - lastRefundWarn < 60_000) return;
+        lastRefundWarn = now;
+        getLogger().warning(message);
     }
 
     // ---------- 传送请求提醒：Essentials 只在聊天栏说一句，开着菜单或聊得多时根本看不到 ----------

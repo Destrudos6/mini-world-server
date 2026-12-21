@@ -69,6 +69,8 @@ final class Api {
         if (o == null) {
             o = new JsonObject();
             o.addProperty("error", "网页返回 " + r.statusCode());
+            // 2xx 但响应不是 JSON（比如网关错误页）：调用方分不清网页有没有处理，要按「结果不确定」处理
+            o.addProperty("_not_json", true);
         }
         o.addProperty("_status", r.statusCode());
         if (r.statusCode() >= 400 && (!o.has("error") || !o.get("error").isJsonPrimitive()
@@ -82,7 +84,7 @@ final class Api {
         JsonObject o = new JsonObject();
         o.addProperty("error", "网页连不上，稍后再试");
         o.addProperty("_status", 0);
-        // 给金币队列等调用方保留失败阶段：请求发出前的失败可安全重试，超时等不确定情况不能
+        // 给金币队列/收费等调用方保留失败阶段：请求发出前的失败可安全重试；超时等不确定情况用同一请求编号重试或保守处理
         o.addProperty("_not_sent", notSent(cause));
         o.addProperty("_why", failureReason(cause));
         return o;

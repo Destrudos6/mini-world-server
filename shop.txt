@@ -3,7 +3,7 @@
 # 定价参考：一个 25 分钟番茄 = 10 金币 ≈ 一组原木 / 两组圆石
 # 物品ID 用游戏里的英文 ID（F3+H 可在物品提示里看到）
 # 特权券：ticket:fly_claim（领地飞行 1 小时）、ticket:fly_global（全图飞行 1 小时）
-# 不卖：龙蛋、龙头、鞘翅、下界合金、不死图腾、信标、下界之星、潜影盒、三叉戟、重锤等 Boss / 稀有战利品，以及创造模式专用方块
+# 不卖：龙蛋、龙头、鞘翅、下界合金、信标、下界之星、潜影盒、三叉戟、重锤等 Boss / 稀有战利品，以及创造模式专用方块
 # 标记行以下由 scripts/gen_shop.py 按合成配方自动定价生成（含全部附魔书）
 
 特权券|ticket:fly_claim|1|30|5|领地飞行券（1 小时）
@@ -69,6 +69,7 @@
 食物农牧|golden_carrot|16|12
 食物农牧|apple|16|6
 食物农牧|golden_apple|1|15|12
+食物农牧|enchanted_golden_apple|1|120|0|附魔金苹果
 食物农牧|wheat_seeds|32|2
 食物农牧|carrot|16|4
 食物农牧|potato|16|4
@@ -144,6 +145,8 @@
 染料|green_dye|32|5
 染料|blue_dye|32|5
 染料|black_dye|32|5
+
+装备|totem_of_undying|1|360|0|不死图腾
 
 # ---- 以下由 scripts/gen_shop.py 自动生成，别手改（要改价格就挪到上面手写区） ----
 建材|acacia_slab|64|1

@@ -912,9 +912,13 @@ export default {
       w(f2("usercache.json"), json([{ name: "Alice", uuid: A_ON }, { name: "Bob", uuid: B_ON }]));
       w(f2(".deploy/uuid-sync.state"), "last_mode=online\npending_source=offline\npending_names=Alice\npending_rescue=0\n");
       w(f2(`world/players/data/${A_OFF}.dat`), "ALICE-OFF-FULL");
+      setMtime(f2(`world/players/data/${A_OFF}.dat`), "2026-12-05T00:00:00Z");
       w(f2(`world/players/data/${A_ON}.dat`), "ALICE-ON-PARTIAL");
+      setMtime(f2(`world/players/data/${A_ON}.dat`), "2026-12-01T00:00:00Z");
       w(f2(`plugins/Essentials/userdata/${B_ON}.yml`), "last-account-name: Bob\nmoney: '200.0'\n");
+      setMtime(f2(`plugins/Essentials/userdata/${B_ON}.yml`), "2026-12-01T00:00:00Z");
       w(f2(`plugins/Essentials/userdata/${B_OFF}.yml`), "last-account-name: Bob\nmoney: '2.0'\n");
+      setMtime(f2(`plugins/Essentials/userdata/${B_OFF}.yml`), "2026-12-01T00:00:00Z");
       const essDir2 = f2("plugins/Essentials/userdata");
       fs.chmodSync(essDir2, 0o555);
       try {

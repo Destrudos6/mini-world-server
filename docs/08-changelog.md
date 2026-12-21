@@ -144,7 +144,7 @@
 
 | （商店新商品与盾牌图标 PR） | 2026-12-21 | 金币商店上架附魔金苹果（120 金币，食物农牧）和不死图腾（360 金币，装备），写进 `shop.txt` 手写区（Lv0、1 个 1 份），`gen_shop.py` 从不卖排除表移除；网页商店、游戏内箱子/对话框商店沿用通用购买/发货链路，无需改插件和 Worker；修复网页商店盾牌图标破图：`build_assets.py` 支持 `minecraft:special` 盾牌模型的 3D 投影渲染，重新生成并更新 `icons` 分支；06 号剧本补新商品上架/价格/购买到货/扣金币，11 号剧本补网页购买、盾牌与商品图标 URL/图片加载断言 |
 
-| （部署脚本加固 PR） | 2026-12-21 | `deploy.sh` 写 `properties.txt` 和打 `patches.txt` 改用 `ENVIRON` 传值（不再用 `awk -v`）：`server.properties` 保留 `motd` 字面 `\u00a7` 和其他反斜杠；`patches` 的 `from` 按字面匹配（含 `\t`/`\`），`to` 只把 `\n` 展开为换行（多行补丁保持、CRLF 保留 `\r`）；离线白名单 `merge_list` 临时文件移到 `.deploy/`、`whitelist.json` 先写临时文件再 `mv -f` 原子替换，旧文件去空白首 `[` 末 `]` 且每条完整 `{...}` 才沿用（截断/损坏按空名单重建合法 JSON，控制台条目保留，清理旧 `.lines/.tmp` 残留）；`start.sh`/`deploy.sh` 的 curl 分别加 `--max-time 300 --retry-max-time 600` / `--max-time 900 --retry-max-time 1200` 总超时（wget 分支保留并注明 `-T` 不是总超时）；01 号剧本补 properties/patches/白名单原子与损坏重建/curl 静态检查回归，`dash -n` 通过；文档同步（`start.sh` 改动需用户重新粘贴到面板启动脚本；docs/10 更新已过时的 `FULL_PATHS` 注记，docs/09 标注未配 `CF_API_TOKEN` 已有警告） |
+| （部署脚本加固 PR） | 2026-12-21 | `deploy.sh` 写 `properties.txt` 和打 `patches.txt` 改用 `ENVIRON` 传值（不再用 `awk -v`）：`server.properties` 保留 `motd` 字面 `\u00a7` 和其他反斜杠；`patches` 的 `from` 按字面匹配（含 `\t`/`\`），`to` 只把 `\n` 展开为换行（多行补丁保持、CRLF 保留 `\r`）；离线白名单 `merge_list` 临时文件移到 `.deploy/`、`whitelist.json` 先写临时文件再 `mv -f` 原子替换，旧文件去空白首 `[` 末 `]` 且每条经 awk 校验为合法扁平 JSON 对象才沿用（截断/损坏按空名单重建合法 JSON，控制台条目保留，清理旧 `.lines/.tmp` 残留）；`start.sh`/`deploy.sh` 的 curl 分别加 `--max-time 300 --retry-max-time 600` / `--max-time 900 --retry-max-time 1200` 总超时（wget 分支保留并注明 `-T` 不是总超时）；01 号剧本补 properties/patches/白名单原子与损坏重建/curl 静态检查回归，`dash -n` 通过；文档同步（`start.sh` 改动需用户重新粘贴到面板启动脚本；docs/10 更新已过时的 `FULL_PATHS` 注记，docs/09 标注未配 `CF_API_TOKEN` 已有警告） |
 
 ## 2026-12-21
 

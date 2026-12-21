@@ -48,7 +48,7 @@
 | 1 | `cp -R server/. 服务器根目录/`（**覆盖**）；`server-init/` 里的文件只在服务器上不存在时才复制 | `server/`、`server-init/` |
 | 2 | 写之前先读 `server.properties` 里原来的 `online-mode`（记为 `prev_mode`，没有则 `unknown`）；然后把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加；值用 `ENVIRON` 传给 awk，字面反斜杠如 `motd` 的 `\u00a7` 原样保留），并得出写后的 `new_mode`。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
 | 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换；原文按字面比较，换成的内容里只有 `\n` 展开为换行，CRLF 文件保留行尾 `\r`） | `patches.txt` |
-| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留。临时文件都放 `.deploy/`，先写临时文件再 `mv -f` 原子替换；旧 `whitelist.json` 去空白后首 `[` 末 `]` 且每条是完整 `{...}` 才沿用，截断/损坏的按空名单重建合法 JSON | `whitelist.txt`、`admins.txt` |
+| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留。临时文件都放 `.deploy/`，先写临时文件再 `mv -f` 原子替换；旧 `whitelist.json` 去空白后首 `[` 末 `]` 且拆出的每条通过 awk 校验为合法的扁平 JSON 对象（键为带引号字符串，值为字符串/数字/布尔/null）才沿用，截断/损坏的按空名单重建合法 JSON | `whitelist.txt`、`admins.txt` |
 | 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；curl 带 `--max-time 900 --retry-max-time 1200` 总超时（wget 只有 `-T` 读写不活动超时）；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
 | 4b | lock 里删掉的插件：删除之前由脚本装的 jar | |
 | 4c | 清理已停用的 BlueMap（jar、`plugins/BlueMap/`、`bluemap/` 缓存） | |

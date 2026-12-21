@@ -143,6 +143,24 @@ export default {
     }
     t.eq(junk(bad.dep).join(",") + junk(path.join(bad.dep, ".deploy")).join(","), "", "损坏重建后没有临时文件残留");
 
+    t.step("deploy.sh 合并白名单：首 [ 末 ] 但条目语法坏的旧文件重建合法 JSON（轻量验证）");
+    for (const [tag, content] of [
+      ["trailing-comma", `[{"uuid":"${consoleUuid}","name":"ConsoleFriend",},{"uuid":"2222","name":"Broken"}]`],
+      ["no-separator", `[{"uuid":"${consoleUuid}","name":"ConsoleFriend"}{"uuid":"2222","name":"Broken"}]`],
+    ]) {
+      const mal = await deployOnce(t, `deploy-whitelist-malformed-${tag}`, {
+        online: false,
+        before: (dep) => fs.writeFileSync(path.join(dep, "whitelist.json"), content),
+      });
+      const malWl = JSON.parse(readText(path.join(mal.dep, "whitelist.json")));
+      t.check(!malWl.some((x) => x.name === "ConsoleFriend" || x.name === "Broken"), `${tag}：语法坏的条目整份丢弃`);
+      for (const n of ["Hachimew", "aleusive"]) {
+        const e = malWl.find((x) => x.name === n);
+        t.check(e && e.uuid === offlineUuid(n), `${tag}：重建后 ${n} 仍在名单里`);
+      }
+      t.eq(junk(mal.dep).join(",") + junk(path.join(mal.dep, ".deploy")).join(","), "", `${tag}：无临时文件残留`);
+    }
+
     t.step("部署脚本：curl 带总超时（轻量静态检查）");
     const startSh = readText(path.join(t.ctx.root, "start.sh"));
     const deploySh = readText(path.join(t.ctx.root, "deploy.sh"));

@@ -135,15 +135,8 @@ merge_list() {  # merge_list 目标json 是否OP 名字...
   # 一行一个条目；控制台加的人原样保留，名单里的人换成按名字算的 UUID（以前正版的 UUID 不再有效）
   printf '%s' "$old" | sed 's/^\[//; s/\]$//; s/},{/}\
 {/g' | grep '{' > "$lines" || :
-  # 分出来的每一行都必须是完整的 {...}，否则整份旧文件视为损坏
-  bad=0
-  while IFS= read -r rec; do
-    case "$rec" in
-      \{*\}) ;;
-      *) bad=1; break ;;
-    esac
-  done < "$lines"
-  if [ "$bad" = 1 ]; then
+  # 分出来的每一行都必须是合法的扁平 JSON 对象（键为带引号字符串，值为字符串/数字/布尔/null），否则整份旧文件视为损坏
+  if ! awk 'BEGIN{k="\"[^\"]*\""; v="(\"[^\"]*\"|-?[0-9]+(\\.[0-9]+)?([eE][-+]?[0-9]+)?|true|false|null)"; re="^[{]" k ":" v "(," k ":" v ")*[}]$"} $0 !~ re { bad=1 } END { exit bad }' "$lines"; then
     : > "$lines"
     echo "[部署] $out 内容损坏，按空名单重建"
   fi

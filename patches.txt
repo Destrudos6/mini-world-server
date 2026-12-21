@@ -30,6 +30,11 @@ plugins/TAB/config.yml|    - "GROUPS:owner,admin,mod,helper,builder,vip,default"
 plugins/Essentials/config.yml|update-check: true|update-check: false
 # Essentials：回血/吃饱改成花金币，去掉自带的 60 秒冷却（不然扣了钱还被冷却拦住）
 plugins/Essentials/config.yml|heal-cooldown: 60|heal-cooldown: 0
+# MiniWorld：传送冷却改成所有入口共享、成功后才计时，默认从 20 秒改成 10 秒（旧线上配置迁移；新的默认值在插件资源里）
+plugins/MiniWorld/config.yml|teleport-cooldown: 20|teleport-cooldown: 10
+plugins/MiniWorld/config.yml|teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]|teleport-commands: [home, back, spawn, tpa, tpahere, tpaccept, warp, jump, top, bottom, tpr, trapped, tp, tphere, tpo, tpohere, tppos, tpall, tpaall, tpoffline, togglejail]
+# 插件保存过配置后列表是分行写法（- home / - homes / …），用 `- homes` 那一行换成新命令（去掉 homes 别名，避免每次开服重复追加）
+plugins/MiniWorld/config.yml|- homes|- jump\n- top\n- bottom\n- tpr\n- trapped\n- tphere\n- tpo\n- tpohere\n- tppos\n- tpall\n- tpaall\n- tpoffline\n- togglejail
 # AuraSkills 技能插件用中文
 plugins/AuraSkills/config.yml|default_language: en|default_language: zh-CN
 # 领地插件：关掉「没有领地的新玩家第一次放箱子就自动圈一块领地」（用户发现放箱子莫名其妙变成领地；-1 = 关闭）

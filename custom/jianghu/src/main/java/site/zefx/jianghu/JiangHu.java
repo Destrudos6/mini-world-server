@@ -32,6 +32,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -81,6 +82,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final Map<UUID, BossBar> bars = new HashMap<>();
     private final Set<UUID> finishing = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastTp = new HashMap<>();
+    private final Map<UUID, Long> pendingCmdTp = new HashMap<>();
+    private final Map<UUID, Long> pendingPluginTp = new HashMap<>();
     private final Map<UUID, Location> lastLoc = new HashMap<>();
     private NamespacedKey trailKey;
     private ShopDialogs dialogs;
@@ -630,6 +633,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 专注进度条：网页或游戏里开的番茄都会显示 ----------
     private void tickBars() {
         long now = System.currentTimeMillis();
+        long tpKeep = 60000L + (long) Math.max(0, getConfig().getDouble("teleport-cooldown", 10)) * 1000;
+        lastTp.values().removeIf(t -> now - t > tpKeep);
+        pendingCmdTp.values().removeIf(t -> t < now);
+        pendingPluginTp.values().removeIf(t -> t < now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             JsonObject c = cache.get(p.getUniqueId());
             long end = c != null && c.has("running") ? c.get("running").getAsLong() : 0;
@@ -1007,7 +1014,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             askConfirm(e.getPlayer(), why, cmd);
             return;
         }
-        if (!paidGate(e.getPlayer(), cmd) || !tpAllowed(e.getPlayer(), cmd.split(" ")[0])) e.setCancelled(true);
+        if (!paidGate(e.getPlayer(), cmd) || !tpGate(e.getPlayer(), cmd)) e.setCancelled(true);
     }
 
     // ---------- 敏感操作二次确认（打字命令走聊天确认，菜单按钮各自确认） ----------
@@ -1184,7 +1191,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         String cmd = c[0].trim();
         if (canonicalLabel(cmd).equals("abandonallclaims")) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
-        if (paidGate(p, cmd) && tpAllowed(p, cmd.split(" ")[0])) p.performCommand(cmd);
+        if (paidGate(p, cmd) && tpGate(p, cmd)) p.performCommand(cmd);
     }
 
     // ---------- 等级没到的功能：给出「几级解锁」提示，而不是「没有权限」 ----------
@@ -1356,23 +1363,151 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 .append(Component.text("  也可以在菜单里点「接受传送」", NamedTextColor.GRAY)));
     }
 
-    /** 传送类命令的冷却：返回 false 表示还在冷却 */
-    boolean tpAllowed(Player p, String label) {
-        if (p.isOp()) return true;
-        label = canonicalLabel(label);
-        if (label.equals("tpaccept") || label.equals("tpyes") || label.equals("etpaccept")) return true; // 同意别人不算自己传送，不受冷却限制
+    /** 传送类命令的统一共享冷却：返回 false 表示还在冷却；成功传送后才开始计时 */
+    boolean tpGate(Player p, String cmd) {
+        if (AdminMode.active(p)) return true;
+        String label = canonicalLabel(cmd);
         if (!getConfig().getStringList("teleport-commands").contains(label)) return true;
-        double base = getConfig().getDouble("teleport-cooldown", 20);
+        if (label.equals("tpaccept")) return tpAcceptGate(p, cmd);
+        if (!tpReady(p)) return false;
+        long now = System.currentTimeMillis();
+        if (label.equals("trapped")) pendingPluginTp.put(p.getUniqueId(), now + 12000); // GP 被困救援延迟 200 tick 才传送
+        else if (!label.equals("tpa") && !label.equals("tpahere")) pendingCmdTp.put(p.getUniqueId(), now + 3000);
+        return true;
+    }
+
+    private boolean tpAcceptGate(Player p, String cmd) {
+        String[] parts = cmd.trim().split("\\s+");
+        Collection<Player> movers = tpAcceptMovers(p, parts);
+        for (Player who : movers) {
+            if (!tpReady(who)) {
+                if (who != p) msg(p, "&7对方传送冷却中，还要 " + tpSeconds(who) + " 秒");
+                return false;
+            }
+        }
+        long until = System.currentTimeMillis() + 3000;
+        for (Player who : movers) if (!AdminMode.active(who)) pendingCmdTp.put(who.getUniqueId(), until);
+        return true;
+    }
+
+    /** /tpaccept 实际被传送的人：/tpahere 请求移动的是接受者，/tpa 请求移动的是发送者 */
+    private Collection<Player> tpAcceptMovers(Player accepter, String[] parts) {
+        List<Player> out = new ArrayList<>();
+        try {
+            Plugin ess = Bukkit.getPluginManager().getPlugin("Essentials");
+            if (ess == null) return List.of(accepter);
+            Object user = ess.getClass().getMethod("getUser", Player.class).invoke(ess, accepter);
+            boolean all = parts.length > 1 && (parts[1].equals("*") || parts[1].equalsIgnoreCase("all"));
+            if (parts.length > 1 && !all) {
+                String name = resolvePlayerName(parts[1]);
+                Object req = user.getClass().getMethod("getOutstandingTpaRequest", String.class, boolean.class).invoke(user, name, true);
+                if (req != null) tpAcceptMover(accepter, req, out);
+            } else if (all) {
+                Collection<?> keys = (Collection<?>) user.getClass().getMethod("getPendingTpaKeys").invoke(user);
+                for (Object k : keys) {
+                    Object req = user.getClass().getMethod("getOutstandingTpaRequest", String.class, boolean.class).invoke(user, k, true);
+                    if (req != null) tpAcceptMover(accepter, req, out);
+                }
+            } else {
+                Object req = user.getClass().getMethod("getNextTpaRequest", boolean.class, boolean.class, boolean.class).invoke(user, true, false, false);
+                if (req != null) tpAcceptMover(accepter, req, out);
+            }
+        } catch (Throwable ignored) {
+            return List.of(accepter);
+        }
+        // 找不到请求（或对方已离线）时按接受者检查，宁可多拦一次也不放过绕过
+        if (out.isEmpty()) return List.of(accepter);
+        return out;
+    }
+
+    /** 和 Essentials /tpaccept 一样支持完整名字或唯一前缀 */
+    private String resolvePlayerName(String want) {
+        String w = want.toLowerCase(Locale.ROOT);
+        String prefix = null;
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            String n = o.getName();
+            if (n.equalsIgnoreCase(want)) return n;
+            if (n.toLowerCase(Locale.ROOT).startsWith(w)) {
+                if (prefix != null) return want; // 前缀不唯一，交给 Essentials 报错
+                prefix = n;
+            }
+        }
+        return prefix != null ? prefix : want;
+    }
+
+    private void tpAcceptMover(Player accepter, Object req, List<Player> out) throws Exception {
+        UUID requester = (UUID) req.getClass().getMethod("getRequesterUuid").invoke(req);
+        boolean here = (boolean) req.getClass().getMethod("isHere").invoke(req);
+        Player mover = Bukkit.getPlayer(here ? accepter.getUniqueId() : requester);
+        if (mover != null) out.add(mover);
+    }
+
+    private double tpBase(Player p) {
+        double base = Math.max(0, getConfig().getDouble("teleport-cooldown", 10));
         if (p.hasPermission("jianghu.tpcd.50")) base *= 0.5;
         else if (p.hasPermission("jianghu.tpcd.75")) base *= 0.75;
-        long now = System.currentTimeMillis();
+        return base;
+    }
+
+    private int tpSeconds(Player p) {
         Long last = lastTp.get(p.getUniqueId());
-        if (last != null && now - last < base * 1000) {
-            msg(p, "&7传送冷却中，还要 " + (int) Math.ceil((base * 1000 - (now - last)) / 1000) + " 秒（等级越高冷却越短）");
+        if (last == null) return 0;
+        long left = (long) Math.ceil(tpBase(p) * 1000) - (System.currentTimeMillis() - last);
+        return (int) Math.max(0, Math.ceil(left / 1000.0));
+    }
+
+    /** 冷却中时发提示并返回 false */
+    boolean tpReady(Player p) {
+        if (AdminMode.active(p)) return true;
+        Long last = lastTp.get(p.getUniqueId());
+        if (last != null && System.currentTimeMillis() - last < tpBase(p) * 1000) {
+            msg(p, "&7传送冷却中，还要 " + tpSeconds(p) + " 秒（等级越高冷却越短）");
             return false;
         }
-        lastTp.put(p.getUniqueId(), now);
         return true;
+    }
+
+    /** 传送成功后开始计时（管理员不计） */
+    void tpMark(Player p) {
+        if (!AdminMode.active(p)) lastTp.put(p.getUniqueId(), System.currentTimeMillis());
+    }
+
+    /** 只有经过 tpGate 标记的玩家传送才在成功/失败时检查/记录冷却；控制台、管理员和传送门不受影响 */
+    private Map<UUID, Long> tpPending(PlayerTeleportEvent.TeleportCause cause) {
+        if (cause == PlayerTeleportEvent.TeleportCause.COMMAND) return pendingCmdTp;
+        if (cause == PlayerTeleportEvent.TeleportCause.PLUGIN) return pendingPluginTp;
+        return null;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onTpCheck(PlayerTeleportEvent e) {
+        Player p = e.getPlayer();
+        if (AdminMode.active(p)) return;
+        Map<UUID, Long> pending = tpPending(e.getCause());
+        if (pending == null) return;
+        Long until = pending.get(p.getUniqueId());
+        if (until == null) return;
+        if (until < System.currentTimeMillis()) {
+            pending.remove(p.getUniqueId(), until);
+            return;
+        }
+        if (!tpReady(p)) {
+            pending.remove(p.getUniqueId(), until);
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTpDone(PlayerTeleportEvent e) {
+        Player p = e.getPlayer();
+        if (AdminMode.active(p)) return;
+        Map<UUID, Long> pending = tpPending(e.getCause());
+        if (pending == null) return;
+        Long until = pending.remove(p.getUniqueId());
+        if (until == null || until < System.currentTimeMillis()) return;
+        pendingCmdTp.remove(p.getUniqueId());
+        pendingPluginTp.remove(p.getUniqueId());
+        tpMark(p);
     }
 
     /** 网页入口：链接 + 在游戏里设密码 */
@@ -1387,7 +1522,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     /** 菜单按钮执行命令（走同样的冷却） */
     void run(Player p, String command) {
-        if (unlocked(p, command) && paidGate(p, command) && tpAllowed(p, command.split(" ")[0])) p.performCommand(command);
+        if (unlocked(p, command) && paidGate(p, command) && tpGate(p, command)) p.performCommand(command);
     }
 
     @EventHandler
@@ -1409,9 +1544,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
-        healed.remove(e.getPlayer().getUniqueId());
-        bars.remove(e.getPlayer().getUniqueId());
-        lastLoc.remove(e.getPlayer().getUniqueId());
+        UUID u = e.getPlayer().getUniqueId();
+        healed.remove(u);
+        bars.remove(u);
+        lastLoc.remove(u);
+        pendingCmdTp.remove(u);
+        pendingPluginTp.remove(u);
+        // lastTp 保留：下线重登不能清掉冷却，过期由 tickBars 清理
     }
 
     // ---------- 命令 ----------

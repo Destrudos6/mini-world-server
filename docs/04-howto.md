@@ -33,6 +33,7 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 | 等级表、权限、升级奖励 | `ranks.txt`（格式见文件头；`-` 开头的权限是禁止） | 推送 → Actions 生成分组 → 重启；网页需要重新部署才会用新门槛（第 8 节） |
 | 商店价格 | `shop.txt` 手写区（标记行以上）；想批量重算跑 `scripts/gen_shop.py`（第 10 节） | 推送 → 重新部署网页（商品表打包在 Worker 里）；插件 30 分钟内自动拿到新表，或重启 |
 | MiniWorld 插件数值（模块 jianghu） | 线上：服务器 `plugins/MiniWorld/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
+| 调整传送冷却 | 线上 `plugins/MiniWorld/config.yml` 的 `teleport-cooldown`（秒，默认 10，所有玩家传送共享，成功传送后才计时，0 = 关闭）和 `teleport-commands`（受冷却的命令主名列表）。仓库默认值在 `custom/jianghu/src/main/resources/config.yml`；正式服旧配置的 20 秒/旧命令列表由 `patches.txt` 自动迁移成 10 秒/新列表。Essentials 的 `teleport-cooldown`/`teleport-delay` 保持 0，别在 Essentials 里另设一套 | 重启 |
 | 关掉屏幕右侧记分板 | 服务器 `plugins/MiniWorld/config.yml` 把 `hud.enabled` 改成 `false`（或改仓库默认值） | 重启 |
 | BetterModel 配置 | `server/plugins/BetterModel/config.yml` | 重启 |
 

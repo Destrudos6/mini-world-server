@@ -10,9 +10,9 @@ native-dialog: true
 # 屏幕右侧记分板：直接显示境界、专注、金币、月相、世界事件等
 hud:
   enabled: true
-# 传送类命令的基础冷却（秒），境界越高越短
-teleport-cooldown: 20
-teleport-commands: [home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp]
+# 传送类命令共享的基础冷却（秒），成功传送后才计时，境界越高越短；OP/管理模式无冷却
+teleport-cooldown: 10
+teleport-commands: [home, back, spawn, tpa, tpahere, tpaccept, warp, jump, top, bottom, tpr, trapped, tp, tphere, tpo, tpohere, tppos, tpall, tpaall, tpoffline, togglejail]
 # 修理、吃饱、回血要花金币（满级和 OP 免费）
 costs:
   repair-per-100: 3   # 每 100 点耐久损耗多少金币

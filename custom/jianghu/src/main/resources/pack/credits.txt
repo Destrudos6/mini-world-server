@@ -77,3 +77,4 @@
   lich_staff: 暮色森林 item/twilight_scepter.png —— CC BY-NC-SA 4.0
   lich_crown: 本仓库自绘像素图（crown） —— CC0（可随意使用）
   hydra_fang: 暮色森林 item/fiery_sword.png —— CC BY-NC-SA 4.0
+  militia_badge: Emerald Coins v1.5 by MegaNoob（Modrinth project emerald-coins，item/emerald.png 原样；https://modrinth.com/resourcepack/emerald-coins） —— Apache-2.0（许可全文见 scripts/assets/Apache-2.0.txt）

@@ -10,9 +10,11 @@
 | 三个首领模型（娜迦、巫妖、九头蛇） | `server/plugins/BetterModel/models/tw_*.bbmodel` | 暮色森林（The Twilight Forest，作者 Team Twilight）1.21.x 分支：几何取自模组 Java 代码，贴图取自 assets | 贴图 CC BY-NC-SA 4.0（该分支 `ASSET_LICENSE`）；代码 LGPL-2.1 | 本服转换格式、缩放、加动画 → 改编作品，按 **CC BY-NC-SA 4.0** 发布 |
 | 大部分道具贴图 | `custom/jianghu/src/main/resources/pack/assets/jianghu/textures/item/` | 暮色森林 1.21.x 分支 `textures/item`、`textures/block` | CC BY-NC-SA 4.0 | 叠层/换色的标「改编」，同样 CC BY-NC-SA 4.0 |
 | 自绘像素图（8 种箭、三枚月相印记、三叉戟、手套、马鞍、斗篷、王冠） | 同上 | 本仓库 `scripts/gen_item_looks.py` 里用代码画 | CC0 | |
-| 41 个原版物品定义 JSON 的改写版 | `pack/assets/minecraft/items/*.json` | 从 Minecraft 26.3 客户端 jar 读出后改写（加 select 分支） | Mojang 资产，按 Minecraft 使用条款随资源包分发（资源包修改原版定义是常规做法）；**不能把它们说成开放授权** | 不含 Mojang 贴图 |
+| 民兵徽章贴图 | `scripts/assets/militia_badge.png` → `pack/assets/jianghu/textures/item/militia_badge.png` | Emerald Coins v1.5，作者 MegaNoob，Modrinth `emerald-coins`（item/emerald.png 原样使用） | Apache-2.0（全文见 `scripts/assets/Apache-2.0.txt`） | 2026-12-21 下载核对；不是自绘 |
+| 42 个原版物品定义 JSON 的改写版 | `pack/assets/minecraft/items/*.json` | 从 Minecraft 26.3 客户端 jar 读出后改写（加 select 分支） | Mojang 资产，按 Minecraft 使用条款随资源包分发（资源包修改原版定义是常规做法）；**不能把它们说成开放授权** | 不含 Mojang 贴图 |
 | 商店物品图标 | **只在 `icons` 分支**，不在 main | Actions 从 Mojang 客户端 jar 渲染 | Mojang 资产 | 故意不放进 main，避免把 Mojang 贴图混进开放授权内容 |
 | BetterModel | 插件 | https://github.com/toxicity188/BetterModel | MIT | |
+| 村民民兵模型 | 暂未引入 | 暂用原版村民 + 名字/装备显示，后续替换 | — | PR 里已说明暂定 |
 
 完整的「道具 → 贴图 → 许可」清单：`custom/jianghu/src/main/resources/pack/credits.txt`（**由 `gen_item_looks.py` 生成，也会进资源包**）。
 

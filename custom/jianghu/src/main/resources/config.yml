@@ -29,6 +29,50 @@ death-moon-chance: 0.015
 mob-health-hostile: 1.5
 mob-health-friendly: 1.5
 
+# ---------------- 领地奖励（2026-12 缩水） ----------------
+# 新玩家初始 100 格来自 GriefPrevention 默认值；下面按等级累计发放（总共 1150，安全屋上限约 1250）。
+# 插件按「当前等级应得总数」对账已有领地方块：老玩家已圈好的领地不回收，只是未使用的额外格子按新表缩水。
+claim-rewards:
+  8: 100
+  16: 150
+  24: 200
+  32: 300
+  40: 400
+
+# ---------------- 常态化攻城怪物 ----------------
+siege:
+  enabled: true
+  # 普通主世界带工具怪：有过玩家仇恨后记住最后位置；躲在墙后也会拆眼前的方块
+  sight-range: 20.0            # 能直接看到并刷新仇恨的距离（格）
+  lose-range: 32.0             # 追踪超过这个距离就丢失仇恨（格）
+  memory-seconds: 20           # 完全看不见玩家后仇恨保留多久（秒）
+  break-limit: 12              # 一次仇恨期间最多拆多少块；拆够还没看到玩家就清空仇恨
+  break-interval-ticks: 24     # 拆一块最少隔多少游戏刻（20 刻 = 1 秒）
+  tool-damage: 1               # 每拆一块消耗几点工具耐久
+  break-drops: false           # 怪物拆方块是否掉物品（关掉少产生掉落物、减少卡顿）
+  # 攻城苦力怕（约普通苦力怕 1.5–2 倍，先取得玩家仇恨才引爆，玩家躲墙后按记忆炸墙）
+  creeper-chance: 0.22         # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）
+  creeper-scale: 1.7
+  creeper-explosion-radius: 5
+  creeper-fuse-ticks: 50       # 点燃后多少刻爆炸
+  creeper-sight-range: 20.0
+  creeper-trigger-distance: 4.0  # 离玩家或最后目击点/挡路方块多近开始蓄力
+  creeper-memory-seconds: 20
+  creeper-lose-range: 32.0
+
+# ---------------- 村民民兵 ----------------
+militia:
+  enabled: true
+  pickup-distance: 3.0         # 捡玩家丢出装备的距离
+  patrol-radius: 7.0           # 无敌人时围绕据点分散巡逻的半径
+  defend-radius: 18.0          # 离据点超过这么远就放弃追击
+  target-radius: 18.0          # 索敌半径
+  max-attackers-per-target: 3  # 同一只怪最多同时由几个民兵围攻
+  melee-damage-base: 2.5       # 空手近战基础伤害
+  ranged-cooldown-ticks: 24    # 弓箭手两次射击间隔
+  alarm-radius: 30.0           # 发现敌人时提示附近玩家的半径
+  alarm-cooldown-seconds: 8
+
 # ---------------- 月相道具 ----------------
 # 月相之夜打死怪掉道具的概率（按击杀者算，还会乘上专注等级的掉宝加成）
 moon-item-chance-blood: 0.02

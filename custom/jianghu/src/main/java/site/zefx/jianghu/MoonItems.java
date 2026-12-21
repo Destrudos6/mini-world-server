@@ -128,6 +128,8 @@ final class MoonItems implements Listener {
         def("lich_staff", 6, Material.STICK, "blaze_rod", 1, 1, "巫妖法杖", "右键发火球，只伤怪、不点火（冷却 2 秒）", "巫妖的遗物");
         def("lich_crown", 6, Material.GOLDEN_HELMET, null, 1, 1, "巫妖王冠", "护甲 4、生命 +2 颗心、不会损坏", "巫妖的遗物");
         def("hydra_fang", 6, Material.NETHERITE_SWORD, null, 1, 1, "九头蛇之牙", "攻击 11、火焰附加 II", "九头蛇的遗物");
+        // ---- 合成道具（不掉落） ----
+        def("militia_badge", 0, Material.PAPER, "emerald", 1, 16, "民兵徽章", "右键成年村民，把他训练成能巡逻和战斗的民兵", "绿宝石 ×1 + 铁锭 ×2 + 纸 ×1 合成");
         EnumSet<Material> mats = EnumSet.noneOf(Material.class);
         for (Def d : DEFS.values()) mats.add(d.mat());
         ITEM_MATS = mats;
@@ -164,7 +166,7 @@ final class MoonItems implements Listener {
     }
 
     static String poolName(int pool) {
-        return pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : pool == 5 ? "暮色世界" : pool == 6 ? "暮色首领" : "死月凋零";
+        return pool == 0 ? "合成" : pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : pool == 5 ? "暮色世界" : pool == 6 ? "暮色首领" : "死月凋零";
     }
 
     // ---------- 物品 ----------
@@ -176,7 +178,7 @@ final class MoonItems implements Listener {
         m.customName(Component.text(d.name(), color(d.pool())).decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
         for (String l : d.lore()) lore.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text(poolName(d.pool()) + (d.pool() == 4 ? "" : "掉落"), color(d.pool())).decoration(TextDecoration.ITALIC, false));
+        lore.add(Component.text(d.pool() == 0 ? "合成道具" : poolName(d.pool()) + (d.pool() == 4 ? "" : "掉落"), color(d.pool())).decoration(TextDecoration.ITALIC, false));
         m.lore(lore);
         if (d.model() != null) m.setItemModel(NamespacedKey.minecraft(d.model()));
         look(id, m);

@@ -35,6 +35,7 @@ assets/jianghu/models/item/lich_crown.json
 assets/jianghu/models/item/lich_staff.json
 assets/jianghu/models/item/lich_token.json
 assets/jianghu/models/item/light_arrow.json
+assets/jianghu/models/item/militia_badge.json
 assets/jianghu/models/item/morph_potion.json
 assets/jianghu/models/item/multi_bow.json
 assets/jianghu/models/item/multi_bow_pulling_0.json
@@ -109,6 +110,7 @@ assets/jianghu/textures/item/lich_crown.png
 assets/jianghu/textures/item/lich_staff.png
 assets/jianghu/textures/item/lich_token.png
 assets/jianghu/textures/item/light_arrow.png
+assets/jianghu/textures/item/militia_badge.png
 assets/jianghu/textures/item/morph_potion.png
 assets/jianghu/textures/item/multi_bow.png
 assets/jianghu/textures/item/multi_bow_pulling_0.png
@@ -162,6 +164,7 @@ assets/minecraft/items/diamond_leggings.json
 assets/minecraft/items/diamond_pickaxe.json
 assets/minecraft/items/diamond_sword.json
 assets/minecraft/items/elytra.json
+assets/minecraft/items/emerald.json
 assets/minecraft/items/experience_bottle.json
 assets/minecraft/items/fire_charge.json
 assets/minecraft/items/goat_horn.json

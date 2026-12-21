@@ -169,6 +169,73 @@ public final class UITest extends JavaPlugin {
                     e.getType(), loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), ai, target, goal, speed, hasPath));
             return true;
         }
+        if (args[0].equalsIgnoreCase("mobflags")) {
+            if (args.length < 2) {
+                sender.sendMessage("用法：/uitest mobflags <选择器>");
+                return true;
+            }
+            Entity e = null;
+            try {
+                for (Entity x : Bukkit.selectEntities(sender, args[1])) { e = x; break; }
+            } catch (Exception ex) {
+                sender.sendMessage("uitest mobflags 失败：" + ex);
+                return true;
+            }
+            if (e == null) { sender.sendMessage("uitest mobflags none"); return true; }
+            var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+            var pdc = e.getPersistentDataContainer();
+            int siege = 0, tool = 0, militia = 0;
+            String home = "-";
+            if (jh != null) {
+                siege = pdc.getOrDefault(new NamespacedKey(jh, "siege_creeper"), PersistentDataType.BYTE, (byte) 0);
+                tool = pdc.getOrDefault(new NamespacedKey(jh, "siege_tool"), PersistentDataType.BYTE, (byte) 0);
+                militia = pdc.getOrDefault(new NamespacedKey(jh, "militia"), PersistentDataType.BYTE, (byte) 0);
+                String h = pdc.get(new NamespacedKey(jh, "militia_home"), PersistentDataType.STRING);
+                if (h != null) home = h;
+            }
+            double scale = 1.0;
+            int fuse = 0;
+            String hand = "-", off = "-", head = "-", chest = "-", legs = "-", feet = "-";
+            if (e instanceof LivingEntity l) {
+                var attr = l.getAttribute(org.bukkit.attribute.Attribute.SCALE);
+                if (attr != null) scale = attr.getValue();
+                if (l instanceof org.bukkit.entity.Creeper c) fuse = c.getFuseTicks();
+                var eq = l.getEquipment();
+                if (eq != null) {
+                    hand = eq.getItemInMainHand().getType().name();
+                    off = eq.getItemInOffHand().getType().name();
+                    head = eq.getHelmet().getType().name();
+                    chest = eq.getChestplate().getType().name();
+                    legs = eq.getLeggings().getType().name();
+                    feet = eq.getBoots().getType().name();
+                }
+            }
+            sender.sendMessage(String.format(Locale.ROOT,
+                    "uitest mobflags type=%s scale=%.2f fuse=%d hand=%s off=%s head=%s chest=%s legs=%s feet=%s siege=%d tool=%d militia=%d home=%s",
+                    e.getType(), scale, fuse, hand, off, head, chest, legs, feet, siege, tool, militia, home));
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("gpinfo")) {
+            if (args.length < 2) { sender.sendMessage("用法：/uitest gpinfo <玩家>"); return true; }
+            Player p = Bukkit.getPlayerExact(args[1]);
+            if (p == null) { sender.sendMessage("玩家不在线：" + args[1]); return true; }
+            try {
+                Class<?> main = Class.forName("me.ryanhamshire.GriefPrevention.GriefPrevention");
+                Object gp = main.getField("instance").get(null);
+                var dsField = main.getField("dataStore");
+                Object ds = dsField.get(gp);
+                Object pd = ds.getClass().getMethod("getPlayerData", java.util.UUID.class).invoke(ds, p.getUniqueId());
+                var cls = pd.getClass();
+                int remaining = (int) cls.getMethod("getRemainingClaimBlocks").invoke(pd);
+                int accrued = (int) cls.getMethod("getAccruedClaimBlocks").invoke(pd);
+                int bonus = (int) cls.getMethod("getBonusClaimBlocks").invoke(pd);
+                var claims = (java.util.List<?>) cls.getMethod("getClaims").invoke(pd);
+                sender.sendMessage("uitest gpinfo remaining=" + remaining + " accrued=" + accrued + " bonus=" + bonus + " claims=" + claims.size());
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest gpinfo 失败：" + ex);
+            }
+            return true;
+        }
         if (args[0].equalsIgnoreCase("weather")) {
             World w = worldOf(args.length > 1 ? args[1] : "world");
             if (w == null) {

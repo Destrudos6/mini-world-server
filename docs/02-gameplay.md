@@ -80,7 +80,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 
 - `ranks.txt`（改它）→ Actions 跑 `scripts/gen_ranks.py` → `ranks.json` + `server/plugins/LuckPerms/yaml-storage/`。
 - 网页：`web/worker.js` 的 `levelFor`、`checkLevel`、`moveLevel`、`perks`。
-- 插件：`JiangHu.handleEvent("levelup")`；`JiangHu.heal()`（删档重装后进服自动补回分组和领地格，PDC 标记 `jianghu:claim_synced`）；`MenuGui.unlockLevel(perm)`（从 ranks 里找某权限在第几级解锁）；`JiangHu.unlocked()`（未解锁命令提示「Lv.X 解锁，还差 N 小时」）。
+- 插件：`JiangHu.handleEvent("levelup")`；`JiangHu.heal()`（删档重装后进服自动补回分组和领地格，PDC 标记 `jianghu:claim_synced`）；`MenuGui.unlockLevel(perm)`（从 ranks 里找某权限在第几级解锁）；`JiangHu.unlocked()`（未解锁命令提示「Lv.X 解锁，还差 N 小时」；Essentials/GSit 别名先把命令归一成主名，`/eheal`、`/eworkbench` 等别名同样提示）。
 - 家数量：`patches.txt` 把 Essentials `sethome-multiple` 改成 `default: 1`、`home2..home5`、`home7`，配合等级权限 `essentials.sethome.multiple.homeN`。
 - 背包容量：`patches.txt` 把 SimpleBackpack 默认 9 格，`simplebackpack.size.18/27/36/45/54` 分档。
 
@@ -95,7 +95,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 | 打怪 | 普通怪平均 0.2/只（末影人、女巫等 0.5，凋零骷髅 1，唤魔者/劫掠兽 2），小数按概率；血月 ×2、黑月 ×4、死月 ×10；刷怪笼的怪不给；**每天上限 20** | `Gameplay.MOB_COINS`、`onDeath`、`flushCoins`；`worker.js` `MOB_DAILY_CAP` |
 | 原版 Boss | 远古守卫者 10、监守者 20、凋零 30、末影龙 50；不占普通上限，另有每日上限 100 | 同上，`kind: boss` |
 | 月相印记 | 三枚集齐兑换 3000 金币 + 称号「月相猎人」 | config `moon-mark-coins` |
-| 修理 / 吃饱 / 回血 | 修理每 100 点耐久损耗 3 金币（最少 5）；吃饱 5；回血 10；**满级（Lv40）和 OP 免费**；Essentials 的回血冷却已改为 0 | config `costs.*`；`JiangHu.paidGate/utilityPrice` |
+| 修理 / 吃饱 / 回血 | 修理每 100 点耐久损耗 3 金币（最少 5）；吃饱 5；回血 10；**满级（Lv40）和 OP 免费**；Essentials 的回血冷却已改为 0；同一玩家扣费请求在途时连发只处理一次（提示「正在处理，稍等…」），死亡时（血量 ≤0）不收费 | config `costs.*`；`JiangHu.paidGate/utilityPrice`、`charging` |
 
 参考换算（设计基准）：专注 1 小时 = 24 金币 ≈ 两组半原木。打怪只是零花，不能替代专注。
 
@@ -342,14 +342,14 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 
 - 打开方式：`/menu`（别名 `/菜单`、`/cd`）、**蹲下按 F（Shift+F）**、原版快捷操作键（默认 G）或 Esc 暂停菜单里的「菜单」对话框（数据包 `zhuanzhu-menu`）、进服 3 秒后聊天里的 [打开菜单]。
 - 主菜单、子页和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）：主菜单有专注/网页、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界（以及管理员开关/面板）；子页覆盖多个家、多块领地、在线玩家（tpa/tpahere/私聊/信任/取消信任）、飞行速度/飞行券/尾迹/称号、随身工具（含收费提示）、技能/看信/写信/网页密码。商品、精灵、等级、世界事件等密集列表和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）；ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单（同样有家/领地/玩家/消息设置子页）。输入类（设网页密码、搜索、写信、称号、改家名/领地名字、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）；旧客户端/箱子菜单的家和领地改名在聊天栏输入新名字（30 秒内有效，输入「取消」放弃）。
-- 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。
+- 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。命令别名和带命名空间的写法（如 Essentials 的 `ehome/edelhome/remhome/eback/return/call/ewarp/espawn`、`essentials:home`，LuckPerms 的 `lp`）会按 Bukkit 命令表归一成主命令名后再判断，别名不会绕过确认、传送冷却或未解锁提示；确认后仍执行玩家原来输入的别名。
 - 屏幕右侧原生记分板（`ScoreboardHud`）：进服自动显示标题「迷你世界」和当前信息——境界/等级、累计专注小时、金币、今日专注分钟、连续天数、今日复活剩余次数和今日番茄数（和每日复活联动）、下一境界还差多少小时（网页开番茄钟时这一行改为「番茄钟 还剩 MM:SS」）、当前月相、世界事件（事件名和剩余天数；没有事件显示下次事件倒计时；`world-events.enabled: false` 时显示「已关闭」）。每秒刷新，同步发现网页数据变化（或处理了新事件）时立即刷新；`config.yml` 的 `hud.enabled: false` 可关掉。用 Paper 原生侧边栏记分板，不需要资源包，也不依赖 TAB 或 PlaceholderAPI。
 
 ---
 
 ## 15. 传送
 
-- 传送类命令（config `teleport-commands`：home、homes、tpa、tpahere、tpaccept、back、spawn、warp、tp）基础冷却 20 秒（`teleport-cooldown`）；Lv18 ×0.75、Lv20 ×0.5；OP 无冷却；接受别人的请求（tpaccept）不算冷却。
+- 传送类命令（config `teleport-commands`：home、homes、tpa、tpahere、tpaccept、back、spawn、warp、tp）基础冷却 20 秒（`teleport-cooldown`）；Lv18 ×0.75、Lv20 ×0.5；OP 无冷却；接受别人的请求（tpaccept）不算冷却。Essentials 别名（`espawn`、`ehome`、`call`、`ewarp`、`eback` 等）归一成主命令名后同样受冷却限制。
 - 收到传送请求时：对方屏幕弹标题 + 提示音 + 聊天里可点 [接受][拒绝]，开着菜单时菜单里也提示（`JiangHu.hookTpa/notifyTpa`，反射挂 Essentials 的 `TPARequestEvent`）。
 - 发送失败时会关菜单让玩家看到 Essentials 的原因。
 

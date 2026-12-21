@@ -115,11 +115,11 @@
 ## 正版验证（2026-12-20）
 
 66. **正版模式下白名单要按 Mojang 正版 UUID，不能写离线 UUID**
-    线上 `properties.txt` 是 `online-mode=true`。`deploy.sh` 步骤 3b 看 `server.properties` 实际生效的 `online-mode`：正版模式跳过离线 UUID 合并；离线模式照旧。`WhitelistFix` 正版模式在异步任务里用 Paper 的 `Bukkit.createProfile(名字).complete(false)` 查 Mojang UUID，主线程写 `whitelist.json` 再 `Bukkit.reloadWhitelist()`；开服时把 `whitelist.txt` + `admins.txt` 里缺的人补上、把旧离线 UUID/坏 UUID 条目改掉，控制台 `whitelist add` 加的正版条目原样保留。查不到（名字错、国内连不上 Mojang）**不写离线 UUID**，日志警告一次并每分钟重试。旧离线 UUID 条目先保留（正版进服不匹配），查到后再改。控制台 `whitelist remove` 掉的人不会被自动加回（`whitelist.txt` 没删的话重启后会再加回来）。
+    线上 `properties.txt` 是 `online-mode=true`。`deploy.sh` 步骤 3b 看 `server.properties` 实际生效的 `online-mode`：正版模式跳过离线 UUID 合并；离线模式照旧。`WhitelistFix` 正版模式在异步任务里先用 Paper 的 `Bukkit.createProfile(名字).complete(false)` 查 UUID，**但 Paper 会先信 `usercache.json` 里的缓存档案**：旧离线模式留下的同名离线 UUID 会被直接返回，不会去问 Mojang（控制台 `whitelist add 名字` 用同一个缓存，所以会报「Player is already whitelisted」，正版登录却因 UUID 对不上被挡）。现在拿到缓存结果后先用 `offlineOrBad` 校验（离线 UUID / 第 3 版 / 坏值都不收），不合格或查不到就由 `mojangLookup` 直接 HTTP 请求 `api.minecraftservices.com/minecraft/profile/lookup/name/<名字>`（失败再试 `api.mojang.com/users/profiles/minecraft/<名字>`，连接 3 秒/请求 4 秒），只接受非离线 UUID；`mergeOnline` 合并时也再拦一次，绝不把离线 UUID 写进正版白名单。主线程写 `whitelist.json` 再 `Bukkit.reloadWhitelist()`；开服时把 `whitelist.txt` + `admins.txt` 里缺的人补上、把旧离线 UUID/坏 UUID 条目改掉，控制台 `whitelist add` 加的正版条目原样保留，控制台 `whitelist` 命令后也会尽快重查。查不到（名字错、国内连不上 Mojang）**不写离线 UUID**，日志警告一次并每分钟重试。旧离线 UUID 条目先保留（正版进服不匹配），查到后再改。控制台 `whitelist remove` 掉的人不会被自动加回（`whitelist.txt` 没删的话重启后会再加回来）。
 67. **测试服必须离线，但不要靠「部署后覆盖 server.properties」**
     机器人是离线账号（mineflayer + 离线正式客户端），`online-mode=true` 进不来。`tests/harness/server.mjs` 的 `makeSrc()` 只把测试部署副本 `.deploy/src/properties.txt` 的 `online-mode` 改成 `false`，仓库 `properties.txt` 保持 `true`；这样 `deploy.sh` 仍走离线白名单合并（如果部署后再覆盖 `server.properties`，步骤 3b 已经按正版跳过合并，现有 01 剧本会挂）。`baseKey` 包含 `properties.txt`，改了它自动重建底包。
 68. **`WhitelistFix` 正版查询失败的名字会一直重试**
-    名字写错或网络失败时，名字留在待查集合里每分钟重试一次，日志只警告一次；修正 `whitelist.txt` 并重启后正常。`Bukkit.createProfile(name)` 在主线程建、`.complete(false)` 在异步任务里查，不要在同步代码里调 `complete`（会卡主线程）。
+    名字写错或网络失败时，名字留在待查集合里每分钟重试一次，日志只警告一次；修正 `whitelist.txt` 并重启后正常。`Bukkit.createProfile(name)` 在主线程建、`.complete(false)` 在异步任务里查，不要在同步代码里调 `complete`（会卡主线程）；直接 HTTP 查询同样只在异步任务里做。
 
 ## 战争反击（2026-12-20）
 

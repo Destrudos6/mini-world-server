@@ -478,6 +478,14 @@ export class Hub extends DurableObject {
       }
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
 
+      if (path === "/api/server/ack") { // 插件处理完事件后立即确认，不用等下一轮 sync；同 id 重复确认幂等
+        const ids = [...new Set(Array.isArray(body.acks) ? body.acks.filter((id) => Number.isSafeInteger(id) && id > 0) : [])];
+        this.tx(() => {
+          for (const id of ids) this.run("UPDATE events SET acked = 1 WHERE id = ? AND acked != 1", id);
+        });
+        return json({ ok: true, acked: ids.length });
+      }
+
       if (path === "/api/server/pack") {
         const data = new Uint8Array(await req.arrayBuffer());
         if (data.length < 100 || data.length > PACK_MAX) return json({ error: `资源包大小不对（${data.length} 字节，最多 ${PACK_MAX}）` }, 400);

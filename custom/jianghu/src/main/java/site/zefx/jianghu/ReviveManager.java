@@ -67,6 +67,12 @@ final class ReviveManager implements Listener {
         Bukkit.getScheduler().runTaskTimer(plugin, this::checkDayRollover, 20L, 20L);
     }
 
+    /** 保存：主线程直接同步写；非主线程（异步登录线程）切回主线程再写，不持锁做磁盘 I/O */
+    private void scheduleSave() {
+        if (Bukkit.isPrimaryThread()) save();
+        else if (!plugin.runMain(this::save)) save(); // 插件停用/调度器不可用时退回同步写，别丢数据
+    }
+
     private void load() {
         players.clear();
         if (!file.exists()) return;
@@ -153,7 +159,7 @@ final class ReviveManager implements Listener {
             s.used = 0;
             s.tomatoes = 0;
             s.locked = false;
-            save();
+            scheduleSave();
         }
         return s;
     }
@@ -188,7 +194,7 @@ final class ReviveManager implements Listener {
         if (!today().equals(day)) return;
         if (todayTomatoes > s.tomatoes) {
             s.tomatoes = todayTomatoes;
-            save();
+            scheduleSave();
         }
     }
 
@@ -266,12 +272,11 @@ final class ReviveManager implements Listener {
                     denied = DENY_MSG;
                 }
             }
+            if (denied == null && notice != null) joinNotice.put(u, notice);
         }
         if (denied != null) {
             e.disallow(PlayerLoginEvent.Result.KICK_OTHER, Component.text(denied, NamedTextColor.RED));
-            return;
         }
-        if (notice != null) joinNotice.put(u, notice);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -341,7 +346,7 @@ final class ReviveManager implements Listener {
                 + " + 番茄 " + s.tomatoes + " − 已用 " + s.used + "）" + (s.locked ? " &c【已用完锁定，拿到新番茄登录会自动扣 1 个】" : "");
     }
 
-    private UUID findUuid(String name) {
+    private synchronized UUID findUuid(String name) {
         for (Map.Entry<UUID, State> e : players.entrySet())
             if (e.getValue().name != null && e.getValue().name.equalsIgnoreCase(name)) return e.getKey();
         return null;

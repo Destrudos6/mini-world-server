@@ -48,6 +48,7 @@ export default {
       const e = wl.find((x) => x.name === n);
       t.check(e && e.uuid === offlineUuid(n), `whitelist.json 里 ${n} 的 UUID 是离线 UUID`);
     }
+    t.check(!fs.existsSync(t.server.file("whitelist.json.tmp")), "whitelist.json 原子写入后没有残留 .tmp 临时文件");
 
     t.step("仓库是正版验证，测试服强制离线模式");
     t.check(/^online-mode=true$/m.test(readText(path.join(t.ctx.root, "properties.txt"))), "仓库 properties.txt 是 online-mode=true");

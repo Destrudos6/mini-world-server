@@ -41,6 +41,11 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -53,6 +58,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
@@ -77,8 +83,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final AtomicBoolean resyncRequested = new AtomicBoolean(false);
     private final AtomicBoolean runMainWarned = new AtomicBoolean(false);
     private volatile long lastConfigWarn;
+    private static final int MAX_HANDLED = 2000;
     private final List<Long> acks = new ArrayList<>();
     private final Set<Long> handled = new LinkedHashSet<>();
+    private File handledFile;
+    private boolean handledDirty;
+    private List<Long> ackInFlight;
+    private boolean ackFlushInFlight;
+    private boolean ackFlushAgain;
     private final Map<UUID, BossBar> bars = new HashMap<>();
     private final Set<UUID> finishing = ConcurrentHashMap.newKeySet();
     private final Map<UUID, Long> lastTp = new HashMap<>();
@@ -143,6 +155,14 @@ public final class JiangHu extends JavaPlugin implements Listener {
             getConfig().set("resource-pack.prompt", "暮色世界和特殊道具的外观，需要下载");
         }
         saveConfig();
+        handledFile = new File(getDataFolder(), "handled-events.txt");
+        acks.clear();
+        handled.clear();
+        handledDirty = false;
+        ackInFlight = null;
+        ackFlushInFlight = false;
+        ackFlushAgain = false;
+        loadHandled();
         trailKey = key("trail");
         String key = getConfig().getString("key", "");
         boolean fresh = key == null || key.isBlank();
@@ -224,6 +244,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        saveHandled();
+        flushAcksSync();
         charging.clear();
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
@@ -238,13 +260,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
         });
     }
 
-    /** 异步回调统一切回主线程；插件停用/调度器不可用时忽略回调，只警告一次不刷屏 */
-    void runMain(Runnable task) {
+    /** 异步回调统一切回主线程；成功调度返回 true；插件停用/调度器不可用时返回 false，只警告一次不刷屏 */
+    boolean runMain(Runnable task) {
         try {
             Bukkit.getScheduler().runTask(this, task);
+            return true;
         } catch (RuntimeException ex) {
             if (runMainWarned.compareAndSet(false, true))
                 getLogger().log(Level.WARNING, "插件已停用或调度器不可用，忽略异步回调", ex);
+            return false;
         }
     }
 
@@ -256,15 +280,25 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             JsonArray r = o != null && o.get("ranks") instanceof JsonArray a ? a : null;
             JsonArray s = o != null && o.get("shop") instanceof JsonArray a ? a : null;
-            if (r == null || s == null || r.isEmpty() || s.isEmpty() || !validRanks(r) || !validShop(s)) {
+            if (r == null || s == null || r.isEmpty() || s.isEmpty()) {
                 warnConfig("网页配置为空或格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
+                return;
+            }
+            if (!validRanks(r)) {
+                warnConfig("网页等级配置格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
                 return;
             }
             JsonArray nr = new JsonArray(), ns = new JsonArray();
             for (JsonElement e : r) nr.add(e.deepCopy());
             for (JsonElement e : s) ns.add(e.deepCopy());
-            // HTTP 线程只解析+复制；主线程整对替换，读的人不会看到新 ranks 配旧 shop
+            String extra = o != null && o.has("error") ? "：" + o.get("error") : "";
+            // HTTP 线程只解析+复制；主线程校验商店物品（要查 Material/Registry）并整对替换，读的人不会看到新 ranks 配旧 shop
             runMain(() -> {
+                String shopBad = shopProblem(ns);
+                if (shopBad != null) {
+                    warnConfig("网页商店配置有问题（" + shopBad + "）" + extra + "，沿用上次配置");
+                    return;
+                }
                 ranks = nr;
                 shop = ns;
             });
@@ -292,14 +326,30 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return true;
     }
 
-    private static boolean validShop(JsonArray a) {
+    /** 返回 null 表示商店配置可用；否则返回带具体商品 key/id 的问题说明 */
+    private String shopProblem(JsonArray a) {
+        int idx = 0;
         for (JsonElement e : a) {
-            if (!e.isJsonObject()) return false;
+            idx++;
+            if (!e.isJsonObject()) return "第 " + idx + " 件不是对象";
             JsonObject o = e.getAsJsonObject();
-            if (!str(o, "key") || !str(o, "id") || !str(o, "cat") || !str(o, "name")) return false;
-            if (!intNum(o, "amount") || !intNum(o, "price") || !intNum(o, "min_level")) return false;
+            if (!str(o, "key") || !str(o, "id") || !str(o, "cat") || !str(o, "name")
+                    || !intNum(o, "amount") || !intNum(o, "price") || !intNum(o, "min_level"))
+                return "第 " + idx + " 件格式不对";
+            String key = o.get("key").getAsString();
+            String id = o.get("id").getAsString();
+            if (key.startsWith("ticket:")) {
+                // 飞行券由网页直接处理，不发 give 事件；id 必须和 key 相同且是网页认识的券
+                if (!id.equals(key) || !(key.equals("ticket:fly_claim") || key.equals("ticket:fly_global")))
+                    return "第 " + idx + " 件飞行券无效（key=" + key + " id=" + id + "）";
+            } else if (key.startsWith("book:")) {
+                if (!id.equals("enchanted_book") || parseGive(key) == null)
+                    return "第 " + idx + " 件附魔书无效（key=" + key + " id=" + id + "）";
+            } else if (!id.equals(key) || parseGive(key) == null) {
+                return "第 " + idx + " 件物品无效（key=" + key + " id=" + id + "）";
+            }
         }
-        return true;
+        return null;
     }
 
     private static boolean num(JsonObject o, String k) {
@@ -495,20 +545,51 @@ public final class JiangHu extends JavaPlugin implements Listener {
         // 复活每轮都要对账：跨日/改日期后玩家数据可能没变，也要把今天的番茄次数补回来
         if (revives != null) revives.onSync(r);
         boolean handledEvent = false;
-        for (JsonElement el : r.getAsJsonArray("events")) {
-            JsonObject ev = el.getAsJsonObject();
-            long id = ev.get("id").getAsLong();
-            if (handled.contains(id)) continue;
-            UUID uuid = UUID.fromString(ev.get("uuid").getAsString());
-            Player p = Bukkit.getPlayer(uuid);
-            boolean done = handleEvent(ev.get("type").getAsString(), uuid, p, ev.getAsJsonObject("data"));
-            if (done) {
-                handled.add(id);
-                acks.add(id);
-                handledEvent = true;
-                if (handled.size() > 2000) handled.remove(handled.iterator().next());
+        JsonElement eventsEl = r.get("events");
+        JsonArray events = eventsEl != null && eventsEl.isJsonArray() ? eventsEl.getAsJsonArray() : new JsonArray();
+        for (JsonElement el : events) {
+            long id = -1;
+            try {
+                if (!el.isJsonObject()) {
+                    getLogger().warning("同步里有一条事件不是对象，已跳过");
+                    continue;
+                }
+                JsonObject ev = el.getAsJsonObject();
+                if (!ev.has("id") || !ev.has("type") || !ev.has("uuid")) {
+                    getLogger().warning("同步里有一条事件缺少 id/type/uuid，已跳过：" + ev);
+                    continue;
+                }
+                id = ev.get("id").getAsLong();
+                if (handled.contains(id)) {
+                    // 崩服/关服前还没确认成功的事件重启后会再推一次：已经处理过就只补确认，不重复发货
+                    acks.add(id);
+                    continue;
+                }
+                UUID uuid = UUID.fromString(ev.get("uuid").getAsString());
+                Player p = Bukkit.getPlayer(uuid);
+                JsonObject data = ev.has("data") && ev.get("data").isJsonObject() ? ev.getAsJsonObject("data") : new JsonObject();
+                boolean done = handleEvent(id, ev.get("type").getAsString(), uuid, p, data);
+                if (done) {
+                    handled.add(id);
+                    handledDirty = true;
+                    acks.add(id);
+                    handledEvent = true;
+                    while (handled.size() > MAX_HANDLED) handled.remove(handled.iterator().next());
+                }
+            } catch (RuntimeException ex) {
+                // 单条坏事件不能拖垮整批：记日志并确认掉，避免每 5 秒重试一次一直报错；需要补发的看日志
+                getLogger().warning("处理同步事件" + (id >= 0 ? " #" + id : "") + " 失败，已跳过并确认（如需人工补发请看此条日志）：" + ex);
+                if (id >= 0 && !handled.contains(id)) {
+                    handled.add(id);
+                    handledDirty = true;
+                    acks.add(id);
+                    handledEvent = true;
+                    while (handled.size() > MAX_HANDLED) handled.remove(handled.iterator().next());
+                }
             }
         }
+        if (handledDirty) saveHandled();
+        flushAcks();
         if (changed || handledEvent) {
             if (levelBonus != null) levelBonus.refreshAll();
             if (spirits != null) spirits.onSync();
@@ -520,8 +601,95 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
     }
 
-    /** 返回 true 表示处理完了，可以确认；玩家不在线的就留到上线 */
-    private boolean handleEvent(String type, UUID uuid, Player p, JsonObject d) {
+    /** 已处理事件 id 落盘（同目录临时文件+原子替换）；重启后跳过这些事件并补确认，避免重复发货 */
+    private void loadHandled() {
+        if (handledFile == null || !handledFile.isFile()) return;
+        try {
+            for (String line : Files.readAllLines(handledFile.toPath(), StandardCharsets.UTF_8)) {
+                line = line.trim();
+                if (line.isEmpty()) continue;
+                try {
+                    handled.add(Long.parseLong(line));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            while (handled.size() > MAX_HANDLED) handled.remove(handled.iterator().next());
+        } catch (IOException ex) {
+            getLogger().warning("读取已处理事件记录失败，重启后可能重复处理未确认的事件：" + ex.getMessage());
+        }
+    }
+
+    private void saveHandled() {
+        if (handledFile == null || !handledDirty) return;
+        File abs = handledFile.getAbsoluteFile();
+        File tmp = new File(abs.getParentFile(), abs.getName() + ".tmp");
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (long id : handled) sb.append(id).append('\n');
+            Files.writeString(tmp.toPath(), sb.toString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            handledDirty = false;
+        } catch (IOException ex) {
+            try { Files.deleteIfExists(tmp.toPath()); } catch (IOException ignored) {}
+            getLogger().warning("保存已处理事件记录失败，重启后可能重复处理未确认的事件：" + ex.getMessage());
+        }
+    }
+
+    /** 主线程：把刚处理完的 id 立即确认给网页，不用等下一轮 sync；失败放回 acks，由下一轮 sync 重发 */
+    private void flushAcks() {
+        if (api == null || acks.isEmpty()) return;
+        if (ackFlushInFlight) {
+            ackFlushAgain = true;
+            return;
+        }
+        ackFlushInFlight = true;
+        ackFlushAgain = false;
+        List<Long> sending = new ArrayList<>(acks);
+        acks.clear();
+        ackInFlight = sending;
+        api.post("/api/server/ack", Map.of("acks", sending)).whenComplete((r, err) ->
+                runMain(() -> {
+                    ackFlushInFlight = false;
+                    ackInFlight = null;
+                    if (err != null || r == null || r.has("error")) {
+                        Set<Long> back = new LinkedHashSet<>(sending);
+                        back.addAll(acks);
+                        acks.clear();
+                        acks.addAll(back);
+                        ackFlushAgain = false; // 等下一轮 sync 再试，网页不可用时不死循环重试
+                    } else if (ackFlushAgain && !acks.isEmpty()) {
+                        flushAcks();
+                    }
+                }));
+    }
+
+    /** 关服前在主线程同步把未确认的事件 id 发出去（最多等 1.5 秒，不拖慢关服） */
+    private void flushAcksSync() {
+        if (api == null) return;
+        Set<Long> sending = new LinkedHashSet<>();
+        if (ackInFlight != null) sending.addAll(ackInFlight);
+        sending.addAll(acks);
+        acks.clear();
+        ackInFlight = null;
+        if (sending.isEmpty()) return;
+        try {
+            JsonObject r = api.post("/api/server/ack", Map.of("acks", new ArrayList<>(sending))).get(1500, TimeUnit.MILLISECONDS);
+            if (r == null || r.has("error"))
+                getLogger().warning("关服前确认网页事件失败（" + sending.size() + " 条），下次开服会补确认并跳过重复事件");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            getLogger().warning("关服前确认网页事件被中断（" + sending.size() + " 条），下次开服会补确认并跳过重复事件");
+        } catch (Exception ex) {
+            getLogger().warning("关服前确认网页事件超时（" + sending.size() + " 条），下次开服会补确认并跳过重复事件");
+        }
+    }
+
+    /** 返回 true 表示处理完了，可以确认；玩家不在线的就留到上线。id 只用于日志 */
+    private boolean handleEvent(long id, String type, UUID uuid, Player p, JsonObject d) {
         switch (type) {
             case "pwconfirm" -> { // 有人在网页上用这个游戏 ID 注册 / 重设密码
                 if (p == null) return true;
@@ -535,25 +703,57 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "give" -> {
                 if (p == null) return false;
-                if (!canFit(p, d.get("item").getAsString(), d.get("amount").getAsInt())) { // 背包放不下：先不发，空出位置后自动补发
+                JsonElement itemEl = d.get("item"), amtEl = d.get("amount");
+                String item = itemEl != null && itemEl.isJsonPrimitive() ? itemEl.getAsString() : null;
+                int amount = amtEl != null && amtEl.isJsonPrimitive() && amtEl.getAsJsonPrimitive().isNumber() ? amtEl.getAsInt() : 0;
+                String name = d.has("name") && d.get("name").isJsonPrimitive() ? d.get("name").getAsString() : String.valueOf(item);
+                if (amount <= 0 || parseGive(item) == null) {
+                    // 永久性配置错误（网页商店物品 ID/附魔写错）：重试多少次都不会成功，确认掉避免每 5 秒死循环；
+                    // 玩家没收到货，日志带事件 id 和物品，管理员核对配置后补发。
+                    getLogger().warning("事件 #" + id + " 商城发货失败：物品配置无效（玩家 " + p.getName() + "，item=" + item
+                            + "，amount=" + amount + "），已跳过不再重试，请管理员补发");
+                    msg(p, "&c商城发货失败：物品配置有误，已记录，请联系管理员补发");
+                    return true;
+                }
+                if (!canFit(p, item, amount)) { // 背包放不下：先不发，空出位置后自动补发（可恢复）
                     long now = System.currentTimeMillis();
                     if (now - fullWarned.getOrDefault(uuid, 0L) > 60000) {
                         fullWarned.put(uuid, now);
-                        msg(p, "&e背包满了，「" + d.get("name").getAsString() + " ×" + d.get("amount").getAsInt() + "」先帮你存着，空出位置后几秒内自动送到");
+                        msg(p, "&e背包满了，「" + name + " ×" + amount + "」先帮你存着，空出位置后几秒内自动送到");
                     }
                     return false;
                 }
-                give(p, d.get("item").getAsString(), d.get("amount").getAsInt());
-                msg(p, "&a商城到货：&f" + d.get("name").getAsString() + " ×" + d.get("amount").getAsInt());
+                if (!give(p, item, amount)) {
+                    getLogger().warning("事件 #" + id + " 商城发货失败：物品无效（玩家 " + p.getName() + "，item=" + item
+                            + "，amount=" + amount + "），已跳过不再重试，请管理员补发");
+                    msg(p, "&c商城发货失败：物品配置有误，已记录，请联系管理员补发");
+                    return true;
+                }
+                msg(p, "&a商城到货：&f" + name + " ×" + amount);
                 p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1f, 1f);
                 return true;
             }
             case "levelup" -> {
                 if (p == null) return false;
-                cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
-                for (JsonElement it : d.getAsJsonArray("items")) {
-                    JsonArray a = it.getAsJsonArray();
-                    give(p, a.get(0).getAsString(), a.get(1).getAsInt());
+                String group = d.has("group") && d.get("group").isJsonPrimitive() ? d.get("group").getAsString() : null;
+                if (group == null || group.isBlank()) {
+                    getLogger().warning("事件 #" + id + " 升级奖励缺少 group（玩家 " + p.getName() + "），已跳过");
+                    return true;
+                }
+                cmd("lp user " + uuid + " parent set " + group);
+                JsonElement itemsEl = d.get("items");
+                JsonArray items = itemsEl != null && itemsEl.isJsonArray() ? itemsEl.getAsJsonArray() : new JsonArray();
+                for (JsonElement it : items) {
+                    try {
+                        JsonArray a = it.getAsJsonArray();
+                        String item = a.get(0).getAsString();
+                        int amount = a.get(1).getAsInt();
+                        if (!give(p, item, amount)) // 坏的奖励物品只跳过这一件，不整条重试（升级本身不能重复执行）
+                            getLogger().warning("事件 #" + id + " 升级奖励物品无效（玩家 " + p.getName() + "，item=" + item
+                                    + "，amount=" + amount + "），已跳过该物品，请管理员核对配置并补发");
+                    } catch (RuntimeException ex) {
+                        getLogger().warning("事件 #" + id + " 升级奖励物品格式不对（玩家 " + p.getName() + "），已跳过：" + it);
+                    }
                 }
                 String color = d.get("color").getAsString();
                 String name = d.get("name").getAsString();
@@ -608,13 +808,43 @@ public final class JiangHu extends JavaPlugin implements Listener {
 
     private final Map<UUID, Long> fullWarned = new ConcurrentHashMap<>();
 
-    /** 背包能不能整份放下（在副本里试放） */
-    boolean canFit(Player p, String id, int amount) {
-        List<ItemStack> stacks = new ArrayList<>();
-        if (id.startsWith("book:")) for (int i = 0; i < amount; i++) stacks.add(new ItemStack(Material.ENCHANTED_BOOK));
-        else {
+    record GiveSpec(Material material, org.bukkit.enchantments.Enchantment enchant, int level) {
+    }
+
+    /** 解析发货物品 ID；未知物品/附魔、格式不对、等级超范围都返回 null */
+    static GiveSpec parseGive(String id) {
+        if (id == null || id.isBlank()) return null;
+        if (id.startsWith("book:")) { // 附魔书 book:<附魔>:<等级>
+            String[] b = id.split(":", -1);
+            if (b.length != 3 || b[1].isEmpty() || b[2].isEmpty()) return null;
+            try {
+                int level = Integer.parseInt(b[2]);
+                if (level <= 0) return null;
+                org.bukkit.enchantments.Enchantment en = org.bukkit.Registry.ENCHANTMENT.get(NamespacedKey.minecraft(b[1]));
+                if (en == null || level > en.getMaxLevel()) return null;
+                return new GiveSpec(Material.ENCHANTED_BOOK, en, level);
+            } catch (RuntimeException ex) { // 附魔名不合法时 NamespacedKey/Registry 会抛异常
+                return null;
+            }
+        }
+        try {
             Material m = Material.matchMaterial(id);
-            if (m == null || !m.isItem()) return true;
+            if (m == null || !m.isItem()) return null;
+            return new GiveSpec(m, null, 0);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** 背包能不能整份放下（在副本里试放）；未知物品/数量不对返回 false */
+    boolean canFit(Player p, String id, int amount) {
+        if (amount <= 0) return false;
+        GiveSpec spec = parseGive(id);
+        if (spec == null) return false;
+        List<ItemStack> stacks = new ArrayList<>();
+        if (spec.enchant() != null) for (int i = 0; i < amount; i++) stacks.add(new ItemStack(Material.ENCHANTED_BOOK));
+        else {
+            Material m = spec.material();
             for (int left = amount; left > 0; left -= m.getMaxStackSize()) stacks.add(new ItemStack(m, Math.min(m.getMaxStackSize(), left)));
         }
         org.bukkit.inventory.Inventory test = Bukkit.createInventory(null, 36);
@@ -623,28 +853,26 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return test.addItem(stacks.toArray(new ItemStack[0])).isEmpty();
     }
 
-    void give(Player p, String id, int amount) {
-        if (id.startsWith("book:")) { // 附魔书 book:<附魔>:<等级>
-            String[] b = id.split(":");
-            org.bukkit.enchantments.Enchantment en = org.bukkit.Registry.ENCHANTMENT.get(NamespacedKey.minecraft(b[1]));
-            if (en == null) {
-                getLogger().warning("未知附魔 " + id);
-                return;
-            }
+    /** 发货；物品 ID 无效/数量不对返回 false（不产生任何物品） */
+    boolean give(Player p, String id, int amount) {
+        if (amount <= 0) return false;
+        GiveSpec spec = parseGive(id);
+        if (spec == null) {
+            getLogger().warning("未知物品 " + id);
+            return false;
+        }
+        if (spec.enchant() != null) { // 附魔书
             for (int i = 0; i < amount; i++) {
                 ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
                 org.bukkit.inventory.meta.EnchantmentStorageMeta meta = (org.bukkit.inventory.meta.EnchantmentStorageMeta) book.getItemMeta();
-                meta.addStoredEnchant(en, Integer.parseInt(b[2]), true);
+                if (meta == null) return false;
+                meta.addStoredEnchant(spec.enchant(), spec.level(), true);
                 book.setItemMeta(meta);
                 for (ItemStack left : p.getInventory().addItem(book).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
             }
-            return;
+            return true;
         }
-        Material m = Material.matchMaterial(id);
-        if (m == null || !m.isItem()) {
-            getLogger().warning("未知物品 " + id);
-            return;
-        }
+        Material m = spec.material();
         int max = m.getMaxStackSize();
         while (amount > 0) {
             int n = Math.min(max, amount);
@@ -652,6 +880,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             for (ItemStack left : p.getInventory().addItem(new ItemStack(m, n)).values())
                 p.getWorld().dropItemNaturally(p.getLocation(), left);
         }
+        return true;
     }
 
     private void firework(Location loc) {

@@ -444,6 +444,28 @@ export default {
       await sync([], { acks: ids });
       const s3 = await sync([]);
       t.check(!s3.events.some((e) => ids.includes(e.id)), "确认后这些测试事件不再下发");
+
+      t.step("接口：/api/server/ack 立即确认事件、幂等、校验密钥和参数");
+      const rawAck = (headers, body) => fetch(t.worker.url + "/api/server/ack", {
+        method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
+      });
+      t.eq((await rawAck({}, { acks: [1] })).status, 403, "不带服务器密钥确认被拒绝");
+      t.eq((await rawAck({ "x-server-key": "0".repeat(64) }, { acks: [1] })).status, 403, "错误服务器密钥确认被拒绝");
+      op = await t.worker.server("/api/server/buy", { ...on, item: "cobblestone", count: 1 });
+      t.check(op.ok, "OnlineWeb 再下一单（造一条在线 give 事件）");
+      const s4 = await sync([on]);
+      const giveEv = s4.events.filter((e) => e.uuid === ON && e.type === "give").pop();
+      t.check(giveEv && giveEv.id > 0, "sync 里有这条待确认的 give 事件");
+      const ack1 = await t.worker.server("/api/server/ack", { acks: [giveEv.id] });
+      t.check(ack1.ok && ack1.acked === 1, "ack 立即确认成功（acked=1）");
+      const s5 = await sync([on]);
+      t.check(!s5.events.some((e) => e.id === giveEv.id), "立即确认后不用等下一轮 sync 就不再下发该事件");
+      const ack2 = await t.worker.server("/api/server/ack", { acks: [giveEv.id, giveEv.id] });
+      t.check(ack2.ok && ack2.acked === 1, "重复确认同一个 id 幂等且去重（acked=1）");
+      const ack3 = await t.worker.server("/api/server/ack", { acks: [0, -3, "5", 1.5, null] });
+      t.check(ack3.ok && ack3.acked === 0, "无效 id 被忽略（acked=0）");
+      const ack4 = await t.worker.server("/api/server/ack", { acks: "不是数组" });
+      t.check(ack4.ok && ack4.acked === 0, "acks 不是数组时不报错（acked=0）");
     } finally {
       await browser.close().catch(() => {});
     }

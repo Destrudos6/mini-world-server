@@ -53,9 +53,11 @@
   `server/plugins/BetterModel/models/`、`custom/jianghu/src/main/resources/pack/`
 - 没有使用暮色森林的音效和建筑（保留版权）
 - 标注「自绘」的像素图（几种箭、三枚月相印记、三叉戟、手套、马鞍、斗篷、王冠）是本仓库自己画的，CC0
+- 民兵徽章贴图原样取自 **Emerald Coins v1.5**（作者 MegaNoob，Modrinth `emerald-coins`，Apache-2.0，许可全文见 `scripts/assets/Apache-2.0.txt`）
 - 每件道具用了哪张图，见 `custom/jianghu/src/main/resources/pack/credits.txt`（也在资源包里）
 - 服务器不因此收取任何真实货币费用（游戏内只有专注换来的金币）
 - 模型引擎 BetterModel（MIT），<https://github.com/toxicity188/BetterModel>；游戏内菜单使用 Paper 原生 Dialog 与原版箱子界面
+- 村民民兵暂用原版村民模型 + 名字/装备显示，新模型尚未引入，后续可替换
 
 ## 注意
 

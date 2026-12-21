@@ -19,7 +19,7 @@
 
 | 写法 | 效果 |
 |---|---|
-| `领地 +N` | GriefPrevention 奖励领地格 +N（`adjustbonusclaimblocks`），降级时收回 |
+| `领地 +N` | GriefPrevention 奖励领地格 +N（`adjustbonusclaimblocks`）；插件按 `config.yml` 的 `claim-rewards` 当前等级应得总数对账，老领地不回收，只扣未使用的格子 |
 | `领地飞行券×N`、`全图飞行券×N` | 网页账户加券 |
 | `商店 N 折` | 商店折扣（取已达到的最高一档） |
 | `每日限购 +N`、`每日限购翻倍` | 每天可下单次数（基础 20 次） |
@@ -39,48 +39,48 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 | 2 | 略知一二 · 识文断字 | 6 | lv02 | GSit.Sit, GSit.SitClick, GSit.Lay, GSit.Crawl, GSit.PlayerSit | 坐下 /sit、躺下 /lay |
 | 3 | 略知一二 · 粗通文墨 | 10 | lv03 | essentials.sethome.multiple.home2, axgraves.allowgraves | +1 家、死亡墓碑 |
 | 4 | 略知一二 · 略知一二 | 15 | lv04 | essentials.back, essentials.back.ondeath, essentials.sethome.multiple.home3 | /back、+1 家 |
-| 5 | 初学乍练 · 闻鸡起舞 | 21 | lv05 | — | 领地 +200 |
+| 5 | 初学乍练 · 闻鸡起舞 | 21 | lv05 | — | — |
 | 6 | 初学乍练 · 挑灯夜读 | 28 | lv06 | — | 领地飞行券×1 |
 | 7 | 初学乍练 · 勤学苦练 | 36 | lv07 | simplebackpack.use | 随身背包 9 格（/bp） |
-| 8 | 初学乍练 · 初学乍练 | 45 | lv08 | essentials.workbench | 随身工作台 /wb、领地 +300 |
+| 8 | 初学乍练 · 初学乍练 | 45 | lv08 | essentials.workbench | 随身工作台 /wb、领地 +100 |
 | 9 | 初窥门径 · 叩门问道 | 55 | lv09 | — | 每日限购 +5 |
 | 10 | 初窥门径 · 拾级而上 | 66 | lv10 | magnetic.ability.use | 掉落自动入包 |
 | 11 | 初窥门径 · 渐入佳境 | 78 | lv11 | essentials.sethome.multiple.home4 | +1 家 |
-| 12 | 初窥门径 · 初窥门径 | 90 | lv12 | timber.capitate | 一斧砍树、领地 +500 |
+| 12 | 初窥门径 · 初窥门径 | 90 | lv12 | timber.capitate | 一斧砍树 |
 | 13 | 略有小成 · 学有所得 | 105 | lv13 | — | 领地飞行券×3 |
 | 14 | 略有小成 · 小试牛刀 | 120 | lv14 | simplebackpack.size.18 | 背包 18 格 |
 | 15 | 略有小成 · 崭露头角 | 135 | lv15 | essentials.nick, essentials.nick.color | 名字变色 /nick |
-| 16 | 略有小成 · 略有小成 | 150 | lv16 | veinminer.use, essentials.enderchest | 连锁挖矿、随身末影箱 /ec、商店 9 折 |
+| 16 | 略有小成 · 略有小成 | 150 | lv16 | veinminer.use, essentials.enderchest | 连锁挖矿、随身末影箱 /ec、商店 9 折、领地 +150 |
 | 17 | 登堂入室 · 穿堂过院 | 170 | lv17 | essentials.sethome.multiple.home5 | +1 家 |
 | 18 | 登堂入室 · 升堂入室 | 190 | lv18 | jianghu.tpcd.75 | 传送冷却 -25% |
 | 19 | 登堂入室 · 渐悟其要 | 210 | lv19 | simplebackpack.size.27 | 背包 27 格 |
-| 20 | 登堂入室 · 登堂入室 | 230 | lv20 | jianghu.tpcd.50 | 传送冷却减半、领地 +1500 |
+| 20 | 登堂入室 · 登堂入室 | 230 | lv20 | jianghu.tpcd.50 | 传送冷却减半 |
 | 21 | 炉火纯青 · 百炼成钢 | 255 | lv21 | essentials.anvil | 随身铁砧 /anvil |
 | 22 | 炉火纯青 · 千锤百炼 | 280 | lv22 | — | 每日限购 +10 |
 | 23 | 炉火纯青 · 火候渐足 | 305 | lv23 | — | 全图飞行券×1 |
-| 24 | 炉火纯青 · 炉火纯青 | 330 | lv24 | essentials.keepxp, essentials.feed | 死亡不掉经验、/feed |
+| 24 | 炉火纯青 · 炉火纯青 | 330 | lv24 | essentials.keepxp, essentials.feed | 死亡不掉经验、/feed、领地 +200 |
 | 25 | 融会贯通 · 触类旁通 | 360 | lv25 | simplebackpack.size.36 | 背包 36 格 |
 | 26 | 融会贯通 · 举一反三 | 390 | lv26 | essentials.sethome.multiple.home7 | +2 家 |
 | 27 | 融会贯通 · 贯通百家 | 420 | lv27 | jianghu.trail.basic | 粒子尾迹 |
 | 28 | 融会贯通 · 融会贯通 | 450 | lv28 | essentials.repair | /repair 修手上装备、商店 8 折 |
-| 29 | 登峰造极 · 一览众山 | 485 | lv29 | — | 领地 +2000 |
+| 29 | 登峰造极 · 一览众山 | 485 | lv29 | — | — |
 | 30 | 登峰造极 · 凌云直上 | 520 | lv30 | simplebackpack.size.45 | 背包 45 格 |
 | 31 | 登峰造极 · 独步当世 | 555 | lv31 | — | 全图飞行券×3 |
-| 32 | 登峰造极 · 登峰造极 | 590 | lv32 | simplebackpack.size.54, essentials.keepinv | 背包 54 格、死亡不掉物品 |
+| 32 | 登峰造极 · 登峰造极 | 590 | lv32 | simplebackpack.size.54, essentials.keepinv | 背包 54 格、死亡不掉物品、领地 +300 |
 | 33 | 返璞归真 · 大巧若拙 | 630 | lv33 | — | 每日限购翻倍 |
 | 34 | 返璞归真 · 大道至简 | 670 | lv34 | jianghu.title | 自定义称号 |
 | 35 | 返璞归真 · 万法归一 | 710 | lv35 | jianghu.trail.advanced | 高级粒子 |
 | 36 | 返璞归真 · 返璞归真 | 750 | lv36 | essentials.heal | /heal、商店 7 折 |
-| 37 | 金榜题名 · 蟾宫在望 | 805 | lv37 | — | 领地 +3000 |
+| 37 | 金榜题名 · 蟾宫在望 | 805 | lv37 | — | — |
 | 38 | 金榜题名 · 鱼跃龙门 | 865 | lv38 | — | 全图飞行券×5 |
 | 39 | 金榜题名 · 金榜有名 | 925 | lv39 | — | 专属纪念品 |
-| 40 | 金榜题名 · 金榜题名 | 985 | lv40 | jianghu.fly.claim | 永久领地飞行、金色头衔 |
+| 40 | 金榜题名 · 金榜题名 | 985 | lv40 | jianghu.fly.claim | 永久领地飞行、金色头衔、领地 +400 |
 
 ### 相关代码/配置
 
 - `ranks.txt`（改它）→ Actions 跑 `scripts/gen_ranks.py` → `ranks.json` + `server/plugins/LuckPerms/yaml-storage/`。
 - 网页：`web/worker.js` 的 `levelFor`、`checkLevel`、`moveLevel`、`perks`。
-- 插件：`JiangHu.handleEvent("levelup")`；`JiangHu.heal()`（删档重装后进服自动补回分组和领地格，PDC 标记 `jianghu:claim_synced`）；`MenuGui.unlockLevel(perm)`（从 ranks 里找某权限在第几级解锁）；`JiangHu.unlocked()`（未解锁命令提示「Lv.X 解锁，还差 N 小时」；Essentials/GSit 别名先把命令归一成主名，`/eheal`、`/eworkbench` 等别名同样提示）。
+- 插件：`JiangHu.handleEvent("levelup")`；`JiangHu.heal()`（删档重装后进服自动补回等级分组）；`JiangHu.syncClaim()`（按 `config.yml` 的 `claim-rewards` 对账领地方块，PDC 标记 `jianghu:claim_synced`，老玩家已圈好的地不回收，只扣未使用的多余格子）；`MenuGui.unlockLevel(perm)`（从 ranks 里找某权限在第几级解锁）；`JiangHu.unlocked()`（未解锁命令提示「Lv.X 解锁，还差 N 小时」；Essentials/GSit 别名先把命令归一成主名，`/eheal`、`/eworkbench` 等别名同样提示）。
 - 家数量：`patches.txt` 把 Essentials `sethome-multiple` 改成 `default: 1`、`home2..home5`、`home7`，配合等级权限 `essentials.sethome.multiple.homeN`。
 - 背包容量：`patches.txt` 把 SimpleBackpack 默认 9 格，`simplebackpack.size.18/27/36/45/54` 分档。
 
@@ -136,12 +136,14 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 
 ## 5. 领地（GriefPrevention）
 
-- 金铲右键两个对角圈地，木棍查看。领地格随等级奖励增加（Lv5 +200、Lv8 +300、Lv12 +500、Lv20 +1500、Lv29 +2000、Lv37 +3000）。
+- 金铲右键两个对角圈地，木棍查看。新玩家初始 100 格，升级奖励大幅缩水并提高门槛：Lv8 +100、Lv16 +150、Lv24 +200、Lv32 +300、Lv40 +400，总上限约 1250 格。插件按当前等级对账，**老玩家已经圈好的领地不回收**，只收回旧规则多发且尚未使用的格子。
+- 领地是绝对安全据点：除了防玩家破坏和爆炸，常态化攻城怪也不会拆/炸领地里的方块（见第 21 节）。
 - `patches.txt` 把 GriefPrevention 的 `AutomaticNewPlayerClaimsRadius` 改成 `-1`，**关掉了「没有领地的新玩家第一次放箱子就自动圈地」**（否则放箱子会莫名其妙变成领地）。之前已经被自动圈出来的领地，需要本人站进去在菜单「我的领地 → 放弃脚下这块」或 `/abandonclaim` 放弃。
 - 菜单「我的领地」页：列出所有自己的领地及子领地（子领地会标出来，含世界、中心、宽×长、面积，改过名的显示名字）和剩余可圈格数；显示脚下领地状态；谁有权限（`trustlist`）、爆炸开关、信任/取消信任玩家（菜单要求站在自己的领地里，只作用于脚下这块；站在外面直接用 `/trust` 命令才会作用于所有领地）、重命名（原生 Dialog 点「重命名领地…」选一块；箱子菜单直接点领地那格；也可以在新名字对话框/旧客户端聊天栏输入，1–16 个字；名字按 GriefPrevention 领地 id 存在 `plugins/MiniWorld/claim-names.yml`，领地是子领地也能单独改）、放弃脚下这块（脚下的领地或子领地连同它下面的子领地，和命令一样先判断是否站在领地/是否自己的）、放弃全部领地（补 `confirm`）、「卡住了」传送出去。
 - 菜单「我的家」页：列出 Essentials 所有家（数量上限直接取 Essentials 的 `getHomeLimit`，和游戏里 `/sethome` 一致；有 `essentials.sethome.multiple.unlimited` 时不限），可回家、在下一个空位新建家（home/home2/home3…）、把某个家改到脚下、重命名（走 Essentials `/renamehome`，Lv0 已有 `essentials.renamehome` 权限；名字先去首尾空格再转小写，只能用英文、数字和下划线——中文、连字符、点等其它字符直接拒绝并提示，避免 Essentials 悄悄转成下划线导致误改名或覆盖同名家；不能重名、不能是 `bed` 或纯数字）、删除家（新建/改到脚下/删除都二次确认，重命名输入新名字后保存即可）。
 - 爆炸：`patches.txt` 关掉了 `BlockSurfaceCreeperExplosions` 和 `BlockSurfaceOtherExplosions`——**领地外**地表的苦力怕/TNT 爆炸像原版一样破坏方块；领地内仍受领地「爆炸开关」控制。
 - 所有会改方块的自定义道具和功能都先发一个模拟的 `BlockBreakEvent`/`BlockPlaceEvent` 给领地插件判断（`MoonItems.canBreak/canPlace`），伤害实体先模拟 `EntityDamageByEntityEvent`（`MoonItems.mayHurt`）。**新功能必须沿用这个做法。**
+- 领地内免疫常规玩家破坏和爆炸；攻城怪的逻辑另外显式检查 `MoonItems.inAnyClaim`，不拆也不炸。
 
 ---
 
@@ -428,3 +430,30 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
 - **和世界事件「死亡」的关系**：死亡事件期间死亡不扣复活次数、也不踢出锁定，仍由死亡事件自己的一条命规则管；死亡事件锁住的人登录时不会被每日复活放行（也不会扣番茄）。先过死亡事件，再轮到每日复活。
 - **管理命令**（管理员需开管理模式；控制台直接可用）：`/jh revive` 或 `/jh revive status [玩家]` 看今日剩余/基础/番茄/已用/是否锁定；`/jh revive reset <玩家|all>` 重置今日复活状态；`/jh revive day <yyyy-MM-dd|auto>` 模拟北京时间日期（测试跨天用，重启恢复真实日期）。玩家 `/jh info` 和 `/jh help` 也能看到复活状态/说明。
 - 状态存 `plugins/MiniWorld/revives.yml`（每名玩家：`day`、`used`、`tomatoes`、`locked`），写盘用临时文件原子替换；一次同步里多个玩家的番茄变化合并成一次写盘。测试剧本 `19-revive`。代码 `ReviveManager`。
+
+
+## 21. 常态化攻城怪物与村民民兵
+
+### 带工具的主世界怪
+
+- 主世界自然刷新的敌对怪里，本身能捡装备、带手槽的类型（僵尸、尸壳、溺尸、僵尸村民、骷髅、流浪者、沼骸、掠夺者、卫道士、幻术师、猪灵等，后续版本新加的只要原版能捡装备也自动接入）会启用捡装备，并标记为工具怪。
+- 玩家在线时被它看到（约 20 格内、有视线）或打了它，它会记住玩家最后出现的位置；玩家躲到方块后面后，它仍会朝最后目击位置寻路，并用手里的工具拆挡路的方块（斧头偏快拆木门/木板/栅栏，镐拆石/砖/金属，锹拆土/沙，锄/剑拆植物类）。
+- 拆够 `siege.break-limit`（默认 12 块）仍没重新看到玩家、或 `memory-seconds`（默认 20 秒）没再看到玩家、离开超过 32 格、玩家下线/死亡/换维度/传送远，都会清空仇恨。工具每拆一块消耗 `tool-damage`（默认 1）耐久。
+- **不记录方块是谁放的，也不区分玩家建筑和自然地形**（避免全量方块追踪的性能消耗）。领地内的方块是例外：不拆，并放弃这次仇恨。
+- 只有手里拿着工具才会拆方块；空手工具怪只会正常追人。
+
+### 攻城苦力怕
+
+- 主世界自然刷新的普通苦力怕有 `siege.creeper-chance`（默认 22%）概率变成攻城苦力怕：体型约 1.7 倍（1.5–2 倍可调）、爆炸半径 5、头顶显示名字；普通苦力怕保持原版行为。
+- 必须先直接看到在线玩家并取得仇恨，才会朝玩家/最后目击位置靠近，贴到玩家、最后目击点或挡路方块附近才开始点燃引信；玩家躲墙后仍会按记忆贴墙引爆拆墙。
+- **没有玩家仇恨绝不会自爆**：原版自燃会被熄灭，`ExplosionPrimeEvent` 也兜底检查；玩家切创造/旁观、下线、死亡、走远、记忆过期或进入领地都会取消引信；服务器重启后未取得仇恨的攻城苦力怕也不会炸。领地内既不蓄力也不炸方块。
+
+### 村民民兵与「民兵徽章」
+
+- 新增合成道具 **民兵徽章**：1 绿宝石 + 2 铁锭 + 1 纸（工作台摆成上面一张纸、中间一行「铁锭 绿宝石 铁锭」）。右键成年村民把它变成民兵，消耗 1 个徽章；不设每个据点/每个玩家的人数硬上限，只受徽章成本和村民数量限制。
+- 民兵保留村民实体（外观暂用原版村民 + 铭牌/装备，模型待后续替换），不再繁殖、不能被交易；会以附近钟为据点（没有钟找床，再没有用转化位置），空闲时按不同方位散开巡逻，不挤在一起。
+- 只捡玩家主动丢出的武器和盔甲（普通掉落物不捡）：剑/斧/三叉戟/重锤 → 战士，弓/弩 → 弓箭手；盔甲会自动比较并换上更好的，换下来的旧装备掉在地上。不装备武器时也会空手近战。
+- 索敌半径 18 格，优先攻击工具怪和攻城苦力怕；同一只怪最多由 `max-attackers-per-target`（默认 3）个民兵同时围攻，其余继续守外围。发现敌人时给附近玩家发动作栏提示，据点有钟会敲钟。
+- 民兵可以正常死亡并掉落装备（装备掉落概率 100%），方便玩家收拾；平时不应被玩家右键交易或打开村民界面。
+
+配置在 `config.yml` 的 `siege:` / `militia:` / `claim-rewards:`；代码 `SiegeMobs`、`MilitiaManager`；测试剧本 `28-siege-militia`。

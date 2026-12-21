@@ -169,6 +169,15 @@
 
 89. **网页商店「盾牌」破图（`/icons/shield.png` 404）**：网页商店用 `<img src="/icons/${id}.png?v=2">`，Worker `/icons/*` 从 GitHub `icons` 分支代理 `raw.githubusercontent.com/.../icons/<id>.png`（失败再试 jsdelivr），404 就返回 404，页面显示破图。`scripts/build_assets.py` 生成图标时只特判了 `minecraft:chest` 类型的 `minecraft:special` 模型；盾牌的 item 模型是 `minecraft:special`（`model.type=minecraft:shield`，基础模型 `item/shield` 只有 `particle` 贴图和 display 变换，没有 layer/elements），`render()` 取 `m[1]` 走 `render_flat` 返回 None → 图标没生成 → `icons` 分支没有 `shield.png` → 破图（铁锹/石斧/石锄是普通 `minecraft:model`，所以正常）。修法：`render()` 增加 `minecraft:shield` 分支和 `render_shield()`，按原版 `ShieldModel` 的两块长方体（盾面 `(-6,-11,-2)-(6,11,-1)` + 把手 `(-1,-3,-1)-(1,3,5)`）和 `textures/entity/shield/shield_base_nopattern.png` 的标准盒式 UV 裁切，用物品栏显示旋转 `[15,-25,-5]`（`Rz(-5°)·Ry(-25°)·Rx(15°)`）投影到屏幕、按 z 深度排序、自动居中缩放到 64×64，重新生成并推送 `icons` 分支。**同类遗留（本次未修）**：全部 17 张床（16 色 + `straw_bed`，`composite` 模型）、16 色旗帜（`*_banner`，`minecraft:special` banner）、4 个头颅（`creeper_head`/`piglin_head`/`skeleton_skull`/`zombie_head`，`minecraft:special` head）和 `decorated_pot` 共 38 件商品也缺 PNG 图标，网页商店同样会破图；以后给 `render()` 补这些模型类型或换图标来源。新增/修改商品后看 `build_assets.py` 输出的「缺 N 个」列表，并在本地 `GET /icons/<id>.png` 确认是 200 `image/png`；`icons` 分支是自动生成产物，改了渲染脚本或商品后重新生成（Actions `update.yml` 推 main 时会用最新 main 重建 `icons` 分支，别把 PNG 提交进 main）。
 
+## 常态化攻城怪与民兵（2026-12-21）
+
+90. **不追踪玩家方块**：攻城怪不查询 CoreProtect/不维护「玩家放置方块」集合，也不区分自然地形和玩家建筑——只看仇恨与最后目击点，性能开销仅是少量内存 Map + 每 0.25 秒扫描已加载世界生物。领地由 `MoonItems.inAnyClaim` 显式判断，领地内不拆也不炸，并直接清掉该怪对玩家的仇恨。
+91. **攻城苦力怕必须先生效仇恨才能引爆**：`ExplosionPrimeEvent` 监听器优先级 HIGHEST 再次校验仇恨、引信与领地；无有效记忆或玩家不在线/创造/旁观就直接取消，并写 `setFuseTicks(0)`、`setIgnited(false)`，不能只取消事件（原版/插件可能保留点燃状态）。原版自然刷新苦力怕的普通爆炸逻辑不动。
+92. **工具怪拆块用 `setType(AIR)` 而非 `breakNaturally`**：不触发方块掉落（`break-drops` 默认 false），避免拆墙掉一地道具/增加实体；拆除前用 `findBlocker` 判断工具是否适配、硬度是否 ≤ `tool-eligible`，并通过 `inAnyClaim` 放弃领地内方块。每次拆块必须走一次工具耐久消耗 + `swingHand` + 粒子/音效；不要用 Bukkit 调度器对每个怪起独立任务。
+93. **民兵拾取必须只认玩家主动丢出的物品**：`PlayerDropItemEvent` 给物品 PDC 打 `militia_drop`，`tick` 手动扫 3 格内带标记 Item 并取消普通 `EntityPickupItemEvent`，防止民兵捡战利品/玩家没丢的装备。旧装备换下时掉回地面要**去掉标记**，否则会被另一只民兵瞬间捡走互抢；`tick` 同样带 40 tick 扫描间隔，避免实体过多时卡服。
+94. **民兵巡逻点用黄金角分布**：每只民兵按 `militia_slot` 分配 137.5° 方位角，在据点 `patrol-radius` 内找 `groundNear` 落脚；不要用随机点（会重合）或都绕钟转（会推挤）。同一目标用 `targetId` 计数限制最多 `max-attackers-per-target` 个民兵出战，其余守原位。
+95. **旧领地缩水用 PDC 对账**：`JiangHu.syncClaim()` 按当前等级的 `claim-rewards` 总额与 PDC `claim_synced` 比较，用 `adjustbonusclaimblocks` 补/扣差额；`syncClaim` 每轮 sync 跑（delta=0 只读 PDC），不要只在 `levelup`/`claim` 事件里改，否则管理员后台改等级、网页侧调整或降级迁移会不同步。老玩家已有领地不回收，降级只扣未使用的 bonus 格子，GP 自己会按剩余可圈格处理。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。
@@ -206,3 +215,6 @@
 - [ ] 每日复活：真实北京时间 0 点整的自然刷新（自动化测试用 `/jh revive day` 模拟跨天，在线玩家跨点是每秒巡检提示）；真客户端被踢后的踢出画面/拒绝登录提示文案；正式 Worker 部署后的番茄档位与 `/api/server/revive`（本地 wrangler 测试版已覆盖）。
 - [ ] 屏幕右侧记分板 HUD 在真客户端里的实际画面（文字宽度、右侧位置；机器人已能读到文字并验证月相/事件/番茄钟/复活番茄实时刷新）。
 - [ ] 世界事件「战争」反击：猪/牛/羊在真客户端里转身、挥手、前扑和叫声的实际观感（四足模型不显示挥臂动画，靠转向+前扑+声音提示）；村民记仇结束后恢复交易/日常 AI 的完整表现。
+- [x] 常态化攻城玩法（28 号剧本）：工具怪拆墙、领地保护、攻城苦力怕体型/仇恨触发/切创造取消/贴墙自爆、民兵转化/分散巡逻/装备切换/自动战斗与警报。
+- [ ] 攻城怪与民兵的真客户端手感：工具怪拆不同材质方块的速率、苦力怕 1.7 倍体型及名字在真客户端的视觉、玩家躲墙后的实际压迫感；民兵外形目前暂用原版村民+装备/铭牌，专门模型待用户后续替换。
+- [ ] 民兵模型/装备细节：弓箭手射箭轨迹与伤害手感、多个民兵围攻同一目标的站位、与玩家领地/其他插件 NPC 的交互冲突。

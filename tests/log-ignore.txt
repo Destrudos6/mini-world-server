@@ -6,3 +6,6 @@ Could not pass event EntityDeathEvent to magnetic[\s\S]*Cannot measure distance 
 
 \[PlaceholderAPI\] Failed to download anti malware hash check list[\s\S]*  ##  第三方 PlaceholderAPI 开服时联网检查更新，外网 503/522/524/超时导致，不影响游戏服和本插件。2026-12-20 自动测试发现
 \[PlaceholderAPI\] Failed to download expansion information[\s\S]*  ##  第三方 PlaceholderAPI 开服后异步拉取云端扩展列表（ecloud.placeholderapi.com），外网返回 524/超时；2026-12-20 正式服和 CI 日志都出现过，不影响已注册的占位符扩展和游戏
+\[PaperVersionFetcher\] Error while parsing version[\s\S]*  ##  Paper 开服时联网检查新版本，沙箱外网读超时导致，和游戏服/插件逻辑无关；2026-12-21 自动测试偶发
+\*\*\* Error obtaining version information! Cannot fetch version info \*\*\*  ##  同上，PaperVersionFetcher 拉版本列表超时后的收尾报错
+Failed to request Minecraft Services public key[\s\S]*  ##  Paper/正版验证启动时拉取 api.minecraftservices.com 公钥，沙箱外网读超时导致，离线测试服功能不受影响；2026-12-21 自动测试偶发

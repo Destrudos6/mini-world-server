@@ -110,6 +110,8 @@ LOOKS = {
     "lich_staff": ("tf", "twilight_scepter"),
     "lich_crown": ("draw", "crown"),
     "hydra_fang": ("tf", "fiery_sword"),
+    # 合成道具（外部开放许可素材，见 scripts/assets/）
+    "militia_badge": ("copy", "assets/militia_badge.png"),
 }
 
 
@@ -364,6 +366,10 @@ def main():
         elif kind == "draw":
             save_tex(iid, draw(look[1]))
             credits.append((iid, f"本仓库自绘像素图（{look[1]}）", "CC0（可随意使用）"))
+        elif kind == "copy":
+            src = os.path.join(ROOT, "scripts", look[1])
+            save_tex(iid, Image.open(src).convert("RGBA"))
+            credits.append((iid, "Emerald Coins v1.5 by MegaNoob（Modrinth project emerald-coins，item/emerald.png 原样；https://modrinth.com/resourcepack/emerald-coins）", "Apache-2.0（许可全文见 scripts/assets/Apache-2.0.txt）"))
         if kind != "tf_bow":
             save_model(iid, parent)
         base = d["model"] or d["mat"]

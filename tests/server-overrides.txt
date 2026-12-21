@@ -21,3 +21,5 @@ plugins/MiniWorld/config.yml|    group-chance: 0.4 # 每个玩家每次判定的
 plugins/MiniWorld/config.yml|    anger-seconds: 30 # 被打后记仇多久（秒）|    anger-seconds: 5 # 被打后记仇多久（秒）
 # 27-teleport-cooldown：正式默认 10 秒等起来太慢；deploy.sh 先把旧配置的 20 补丁成 10，这里再缩到 5 秒
 plugins/MiniWorld/config.yml|teleport-cooldown: 10|teleport-cooldown: 5
+# 28-siege-militia：自然刷新的苦力怕固定变成攻城苦力怕，方便测试体型、仇恨和取消引爆
+plugins/MiniWorld/config.yml|  creeper-chance: 0.22 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）|  creeper-chance: 1.0 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）

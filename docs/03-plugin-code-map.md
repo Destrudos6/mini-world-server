@@ -21,6 +21,8 @@
 | `MoonWither` | 月相凋零 | `setup`、`onMoonStart`、`naturalSpawn`、`adminSummon`、`onBuild`、`onHurt`（血量倍数折算）、`onAttack`、`onExplode`、`onDeath`、`idleCheck` |
 | `WorldTune` | 给主世界以外的世界收紧性能：视距/模拟距离、刷怪上限、怪物刷新间隔、可选世界边界；新世界 5 秒内自动套用 | `start`、`stop`、`tuneAll`、`tune` |
 | `WorldEvents` | 主世界世界事件：战争/饥荒/瘟疫/死亡，按游戏内天数（20 分钟 = 1 天）调度，持续 10–30 天，无事件日 5–50 天（最多 50 天），事件期间固定天气，`world-events.yml` 持久化，管理员命令/菜单 | `Event`、`start`、`end`、`tick`、`command`/`status`/`tab`、`absoluteDamage`（绝对伤害，尊重取消/图腾/幽灵外套）、`onAttack`/`tickRage`/`onDeath`、`RetaliateGoal`（Paper `MobGoals` 自定义 Goal，优先级 0、MOVE+LOOK，盖过动物逃跑的 `PanicGoal`；用 `Pathfinder.moveTo` 追人，`inMeleeReach` 按原版近战距离判定，`warStrike` 同步做转向/挥手/前扑/叫声和伤害）、`rageTarget`/`attachWarGoal`/`removeRage`/`removeSpeedBoost`/`clearRage`/`clearSpeedBoosts`（GoalKey `miniworld:war_retaliate`；只清理非 `Enemy`，敌对怪记仇到期/事件结束不动目标与寻路；`tickRage` 兜底清残留加速）、`writeState`（`.tmp` 原子写）、`onExhaustion`/`onHurtForFamine`、`onCreatureSpawn`/`tickPlague`/`spawnPlagueGroup`/`cleanupPlague`/`enforcePlagueLoaded`、`onPlayerDeath`/`onLogin`、`applyWeather`/`releaseWeather`、`ruleLines`/`remainingDays`/`nextEventDays`、`shutdown` |
+| `SiegeMobs` | 常态化攻城怪：主世界带工具敌对怪自动标记并启用捡装备；按「玩家 UUID + 最后目击点」记忆仇恨，沿视线找挡路方块并按工具类型拆（斧/镐/锹/锄/剑，硬度上限，领地内不拆），拆够上限/记忆过期/玩家离线死亡换维度远距清仇；自然刷新苦力怕按概率转 1.5–2 倍攻城苦力怕，先见在线玩家才靠近，贴墙/贴身/到目击点蓄力，无有效仇恨或进领地/创造/离线取消引信并在 `ExplosionPrimeEvent` 兜底 | `toolEligible`、`markToolMob`、`markSiegeCreeper`、`tick`/`scan`、`onSpawn`/`onEntitiesLoad`/`onPickup`/`onTarget`/`onDamagedByPlayer`、`acquire`/`valid`/`clearAggro`/`forgetPlayer`、`findBlocker`/`breakBlock`、`tickCreeper`/`onPrime`/`onExplode`、`cfg` |
+| `MilitiaManager` | 村民民兵：注册「民兵徽章」3×2 配方（纸 + 两铁锭 + 绿宝石），右键成年村民转化（设有主人/据点/序号、禁繁殖交易、加血、持久化）；只捡玩家主动丢出并带标记的武器/盔甲，剑斧→战士、弓弩→弓箭手，盔甲按材质升级并掉回旧装备；按黄金角方位分散巡逻、索敌优先攻城怪/工具怪、同一目标最多 N 人围攻、近战/射箭与警报音效 | `registerRecipe`、`onPrepareCraft`、`onInteract`、`onPlayerDrop`/`onPickup`/`onOpen`、`convert`/`applyTraits`/`registerLoaded`、`tick`/`tryPickup`/`updateCombat`、`equip`/`dropOld`、`findTarget`/`countAttackers`、`idlePatrol`/`groundNear`、`shoot`/`melee`、`alarm` |
 | `ReviveManager` | 每日复活：基础 5 次/天 + 网页番茄（25/45/60/90 分钟 = 1/2/3/4 个）各加 1 次；用完后再死踢出并锁定，拿到新番茄重登自动扣 1 个进服；北京时间 0 点刷新；`revives.yml` 持久化（`.tmp` 原子写，`onSync` 合并一次写盘），`/jh revive` 命令；`hudCounts` 是只读快照（跨日按重置后数值返回，不写盘） | `today`、`dailyLives`、`remaining`、`state`、`applyTomatoes`、`onSync`、`onFocus`、`checkDayRollover`、`onPreLogin`/`onLogin`/`onJoin`/`onQuit`、`onDeath`、`statusLine`、`hudCounts`、`command`/`tab`、`shutdown` |
 | `ScoreboardHud` | 屏幕右侧记分板 HUD：每玩家独立 Scoreboard/侧边栏 Objective，隐藏红字分数；显示境界/等级、累计专注、金币、今日专注、连续天数、今日复活/番茄、下一境界或番茄钟倒计时、月相、世界事件（关闭时显示「已关闭」）；缓存境界行/固定行，缓存字段缺失或类型异常时用默认值/跳过，单玩家刷新异常隔离并限频日志 | `tickAll`、`refresh`、`tick`、`lines`、`rankLine`、`onJoin`/`onQuit`、`shutdown` |
 | `Twilight` | 暮色世界：建世界、锁黄昏、群系、建门仪式、进出门、门保护、怪物强化、掉落、全服解锁、管理开关 | `start`、`Biomes`（BiomeProvider）、`checkUnlock`、`onDrop`→`ritual`、`enter`、`canEnter`、`onTeleport`、`onBreak`、`onSpawn`、`onDeath`、`toggle`、`adminTp`/`adminBack`、`sendGuide`、`is(world)` |
@@ -58,6 +60,8 @@
 | Twilight | `PlayerChangedWorldEvent`、`PlayerJoinEvent`、`PlayerTeleportEvent`、`PlayerDropItemEvent`（扔钻石）、`EntityInsideBlockEvent`、`PlayerMoveEvent`、`PlayerPortalEvent`/`EntityPortalEvent`/`EntityPortalEnterEvent`（拦原版末地传送）、门保护（`BlockBreakEvent`、活塞、`BlockFromToEvent`、两种爆炸、`EntityChangeBlockEvent`）、`CreatureSpawnEvent`、`EntityCombustEvent`、`EntityDeathEvent`、`PlayerBedEnterEvent` |
 | TwilightBoss | `PlayerInteractEvent`、`ProjectileHitEvent`、`EntityDamageByEntityEvent`（多处）、`EntitiesLoadEvent`、`EntityDeathEvent`、`PlayerQuitEvent` |
 | WorldEvents | `CreatureSpawnEvent`(LOWEST 战争变苦力怕/瘟疫变女巫，跳过 CUSTOM 等非自然刷新)、`EntityDamageByEntityEvent`(MONITOR 战争记仇：给被动生物挂 `RetaliateGoal`)、`EntityDeathEvent`(MONITOR 战争反噬)、`EntityExhaustionEvent`(HIGH 饥荒疲劳 ×2)、`EntityDamageEvent`(MONITOR 饥荒掉血挂饥饿 + 绝对伤害检测)、`EntityResurrectEvent`(MONITOR 绝对伤害时识别图腾)、`PlayerDeathEvent`(MONITOR 死亡事件记录并踢出)、`PlayerLoginEvent`(HIGHEST 死亡事件挡住阵亡玩家)、`PlayerJoinEvent`、`EntitiesLoadEvent`（瘟疫僵尸村民恢复不怕太阳/清理残留）。监听器不碰月相计时 |
+| SiegeMobs | `CreatureSpawnEvent`(HIGH 标记工具怪/按概率转攻城苦力怕，跳过自定义/刷怪笼/刷怪蛋及暮色、精灵、首领)、`EntitiesLoadEvent`（补标记已加载实体）、`EntityPickupItemEvent`(怪物捡工具后补标记)、`EntityTargetEvent`/`EntityDamageByEntityEvent`(MONITOR 建立/刷新仇恨)、`EntityDeathEvent`、`PlayerQuitEvent`/`PlayerDeathEvent`/`PlayerChangedWorldEvent`/`PlayerTeleportEvent`（清仇）、`ExplosionPrimeEvent`(HIGHEST 再验证仇恨与领地，取消并熄灭引信)、`EntityExplodeEvent`(LOWEST 从爆炸方块表移除领地内方块) |
+| MilitiaManager | `PrepareItemCraftEvent`(按配方键强制徽章结果)、`PlayerInteractEntityEvent`(LOWEST 主/副手徽章右键成年村民转化，已转化取消交互/交易)、`InventoryOpenEvent`(禁止打开民兵交易界面)、`PlayerDropItemEvent`(标记玩家丢出的装备)、`EntityPickupItemEvent`(取消民兵普通拾取，由 `tick` 手动拾取带标记装备)、`EntityDeathEvent`(清理状态)、`EntitiesLoadEvent`（恢复民兵属性与锚点） |
 | ReviveManager | `AsyncPlayerPreLoginEvent`(NORMAL，锁定时立刻查 `/api/server/revive` 番茄数)、`PlayerLoginEvent`(HIGH，锁定有番茄自动扣 1 个放行/没有就拒绝)、`PlayerJoinEvent`(MONITOR，进服提示)、`PlayerQuitEvent`、`PlayerDeathEvent`(MONITOR，跳过世界事件「死亡」进行时；扣复活次数/用完再死踢出并锁定) |
 | LookPack | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerResourcePackStatusEvent` |
 | SpiritManager | `PlayerJoinEvent`、`PlayerQuitEvent`、`PlayerChangedWorldEvent`、`PlayerRespawnEvent`、`EntityTargetLivingEntityEvent`、`EntityDamageEvent`(HIGH，精灵免伤/狐狸减摔伤)、`EntityDamageByEntityEvent`(HIGH，狼助战)、`EntityDeathEvent`(MONITOR 清掉落) |
@@ -102,6 +106,8 @@
 **外观标记不是 PDC**：是物品组件 `minecraft:custom_model_data` 的 `strings` 列表，值为 `["jianghu:<道具id>"]`（`MoonItems.look`）。资源包按它选择模型。
 
 **新功能命名**：从精灵系统开始，新增 PDC 键一律用插件命名空间 `miniworld:`（`new NamespacedKey(plugin, ...)`，插件显示名 MiniWorld），例如 `miniworld:spirit_owner`（精灵实体上的主人 UUID）、`miniworld:spirit_type`（精灵种类 id）、`miniworld:spirit_speed`（猫被动属性修饰器）、`miniworld:plague_zombie`（瘟疫事件刷出的僵尸村民，BYTE 1）。上表的 `jianghu:*` 旧键只保留兼容，不再新增。
+
+**本次新增键（均用 `new NamespacedKey(plugin, ...)` → `miniworld:`）**：`miniworld:siege_tool`（带工具敌对怪，BYTE 1）、`miniworld:siege_creeper`（攻城苦力怕，BYTE 1）、`miniworld:militia`（已转化民兵，BYTE 1）、`miniworld:militia_owner`（转化者 UUID，STRING）、`miniworld:militia_home`（据点 `world;x;y;z`，STRING）、`miniworld:militia_slot`（巡逻方位序号，INTEGER）、`miniworld:militia_drop`（玩家主动丢出的可拾取装备，BYTE 1）；配方键 `miniworld:militia_badge_recipe`。旧的 `jianghu:claim_synced` 继续保留用于领地格对账兼容。
 
 ## 4. config.yml 全部配置项
 
@@ -189,6 +195,16 @@
 | `world-events.plague.group-interval-seconds` / `group-chance` / `group-min` / `group-max` / `group-radius` / `max-nearby` | 90 / 0.4 / 2 / 4 / 16 / 12 | 僵尸村民群判定间隔、触发概率、每次数量、刷新半径、玩家附近上限（32 格内） |
 
 | `revive.daily-lives` | 5 | 每日基础复活次数（≥0；网页番茄当天每个再 +1） |
+| `claim-rewards.8/16/24/32/40` | 100/150/200/300/400 | 新领地奖励表，按当前等级应得总数与 PDC 对账；老领地不回收，只扣未使用的格子（初始 100 格由 GP `InitialBlocks` 控制） |
+| `siege.enabled` | true | 攻城怪功能总开关 |
+| `siege.sight-range` / `lose-range` / `memory-seconds` | 20 / 32 / 20 | 工具怪视野、丢失距离、仇恨记忆时长（秒） |
+| `siege.break-limit` / `break-interval-ticks` / `tool-damage` / `break-drops` | 12 / 24 / 1 / false | 拆块上限、每次拆块间隔 tick、每块耗工具耐久、是否掉方块 |
+| `siege.creeper-chance` / `creeper-scale` / `creeper-explosion-radius` | 0.22 / 1.7 / 5 | 自然苦力怕转攻城苦力怕概率、体型（限制 1.5–2）、爆炸半径（限制 3–8） |
+| `siege.creeper-fuse-ticks` / `creeper-sight-range` / `creeper-trigger-distance` / `creeper-memory-seconds` / `creeper-lose-range` | 50 / 20 / 4 / 20 / 32 | 攻城苦力怕引信 tick、视野、贴墙/贴身触发距离、记忆时长、丢失距离 |
+| `militia.enabled` | true | 民兵功能总开关 |
+| `militia.pickup-distance` / `patrol-radius` / `defend-radius` / `target-radius` / `max-attackers-per-target` | 3 / 7 / 18 / 18 / 3 | 拾取半径、巡逻半径、守卫/索敌半径、同一目标同时围攻上限 |
+| `militia.melee-damage-base` / `ranged-cooldown-ticks` / `alarm-radius` / `alarm-cooldown-seconds` | 2.5 / 24 / 30 / 8 | 民兵空手/持剑近战基础伤害、弓箭冷却、警报半径和冷却 |
+
 
 ## 5. 菜单动作
 

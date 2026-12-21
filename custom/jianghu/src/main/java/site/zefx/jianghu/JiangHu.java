@@ -103,6 +103,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
     SpiritManager spirits;
     WorldTune worldTune;
     WorldEvents worldEvents;
+    SiegeMobs siegeMobs;
+    MilitiaManager militia;
     ReviveManager revives;
     ScoreboardHud hud;
 
@@ -170,6 +172,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         worldTune = new WorldTune(this);
         worldTune.start();
         worldEvents = new WorldEvents(this);
+        militia = new MilitiaManager(this);
+        siegeMobs = new SiegeMobs(this);
         revives = new ReviveManager(this);
         hud = new ScoreboardHud(this);
         Bukkit.getPluginManager().registerEvents(hud, this);
@@ -192,6 +196,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(twilight, this);
         Bukkit.getPluginManager().registerEvents(twilightBoss, this);
         Bukkit.getPluginManager().registerEvents(worldEvents, this);
+        Bukkit.getPluginManager().registerEvents(siegeMobs, this);
+        Bukkit.getPluginManager().registerEvents(militia, this);
         Bukkit.getPluginManager().registerEvents(revives, this);
         WhitelistFix wlFix = new WhitelistFix(this);
         Bukkit.getPluginManager().registerEvents(wlFix, this);
@@ -361,7 +367,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final Set<UUID> healed = ConcurrentHashMap.newKeySet();
     private final NamespacedKey claimKey = key("claim_synced");
 
-    /** 进服后第一次同步：删档/重装后把等级分组、升级送的领地格补回来 */
+    /** 进服后第一次同步：删档/重装后把等级分组补回来；领地格由 syncClaim 按新表对账 */
     private void heal(Player p) {
         JsonObject c = cache.get(p.getUniqueId());
         if (c == null) {
@@ -372,19 +378,52 @@ public final class JiangHu extends JavaPlugin implements Listener {
         JsonObject r = rank(lv);
         if (lv > 0 && r != null && r.has("group") && !p.hasPermission("group." + r.get("group").getAsString()))
             cmd("lp user " + p.getUniqueId() + " parent set " + r.get("group").getAsString());
-        int given = c.has("claim_given") ? c.get("claim_given").getAsInt() : 0;
-        var pdc = p.getPersistentDataContainer();
-        if (!pdc.has(claimKey, PersistentDataType.INTEGER)) {
-            if (given > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null)
-                cmd("adjustbonusclaimblocks " + p.getName() + " " + given);
-            pdc.set(claimKey, PersistentDataType.INTEGER, given);
-        }
     }
 
-    private void addClaimMarker(Player p, int n) {
-        if (p == null) return;
+    /** 新领地规则：按当前等级累计应得的升级领地格（初始 100 格仍由 GriefPrevention 给，不在表里） */
+    private int claimTotal(int level) {
+        var sec = getConfig().getConfigurationSection("claim-rewards");
+        if (sec != null) {
+            int sum = 0;
+            for (String k : sec.getKeys(false)) {
+                try {
+                    if (level >= Integer.parseInt(k)) sum += Math.max(0, sec.getInt(k));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            return sum;
+        }
+        int[] need = {8, 16, 24, 32, 40};
+        int[] gain = {100, 150, 200, 300, 400};
+        int sum = 0;
+        for (int i = 0; i < need.length; i++) if (level >= need[i]) sum += gain[i];
+        return sum;
+    }
+
+    /**
+     * 领地格对账：以当前等级应得总数为准。
+     * 老玩家已经圈好的地不会动，只是曾经多发的未使用格子会被扣回（GriefPrevention 保留已有领地）。
+     */
+    private void syncClaim(Player p) {
+        if (p == null || !p.isOnline() || Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return;
+        JsonObject c = cache.get(p.getUniqueId());
+        if (c == null || !c.has("level")) return;
+        int lv = c.get("level").getAsInt();
+        int expected = claimTotal(lv);
         var pdc = p.getPersistentDataContainer();
-        pdc.set(claimKey, PersistentDataType.INTEGER, pdc.getOrDefault(claimKey, PersistentDataType.INTEGER, 0) + n);
+        Integer old = pdc.get(claimKey, PersistentDataType.INTEGER);
+        // 老版本/重装后没有标记：以网页记的 claim_given 作为已发数量，交给这轮对账缩水
+        int synced = old != null ? old : (c.has("claim_given") ? c.get("claim_given").getAsInt() : 0);
+        int delta = expected - synced;
+        if (delta != 0) {
+            cmd("adjustbonusclaimblocks " + p.getName() + " " + delta);
+            pdc.set(claimKey, PersistentDataType.INTEGER, expected);
+            msg(p, delta > 0
+                    ? "&a领地奖励已补发：&e+" + delta + "&a 格"
+                    : "&e领地奖励已按新规则调整：&c" + delta + "&e 格（已经圈好的领地不会被回收）");
+        } else if (old == null) {
+            pdc.set(claimKey, PersistentDataType.INTEGER, expected);
+        }
     }
 
     private void sync() {
@@ -451,6 +490,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
         if (ranks.isEmpty()) loadConfig();
         else for (Player p : Bukkit.getOnlinePlayers()) if (healed.add(p.getUniqueId())) heal(p);
+        // 领地格按当前等级对账（每轮都跑，delta 为 0 时只是读一次 PDC）
+        for (Player p : Bukkit.getOnlinePlayers()) syncClaim(p);
         // 复活每轮都要对账：跨日/改日期后玩家数据可能没变，也要把今天的番茄次数补回来
         if (revives != null) revives.onSync(r);
         boolean handledEvent = false;
@@ -510,11 +551,6 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "levelup" -> {
                 if (p == null) return false;
                 cmd("lp user " + uuid + " parent set " + d.get("group").getAsString());
-                int claim = d.get("claim").getAsInt();
-                if (claim > 0 && Bukkit.getPluginManager().getPlugin("GriefPrevention") != null) {
-                    cmd("adjustbonusclaimblocks " + p.getName() + " " + claim);
-                    addClaimMarker(p, claim);
-                }
                 for (JsonElement it : d.getAsJsonArray("items")) {
                     JsonArray a = it.getAsJsonArray();
                     give(p, a.get(0).getAsString(), a.get(1).getAsInt());
@@ -535,11 +571,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "claim" -> {
-                if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return true;
-                String name = p != null ? p.getName() : Bukkit.getOfflinePlayer(uuid).getName();
-                if (name == null) return true;
-                cmd("adjustbonusclaimblocks " + name + " " + d.get("amount").getAsInt());
-                addClaimMarker(p, d.get("amount").getAsInt());
+                // 领地格统一由 syncClaim 按当前等级对账，不再直接信任事件里的旧数值
+                if (p != null) syncClaim(p);
                 return true;
             }
             case "fly" -> {

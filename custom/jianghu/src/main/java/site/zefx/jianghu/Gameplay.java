@@ -379,7 +379,7 @@ class Gameplay implements Listener {
     private void hpBoost(LivingEntity m) {
         if (m instanceof Player || m instanceof org.bukkit.entity.ArmorStand || BOSSES.contains(m.getType())) return;
         if (m.getPersistentDataContainer().has(hpKey)) return;
-        double mult = plugin.getConfig().getDouble(m instanceof Enemy ? "mob-health-hostile" : "mob-health-friendly", m instanceof Enemy ? 1.5 : 1.5);
+        double mult = plugin.getConfig().getDouble(m instanceof Enemy ? "mob-health-hostile" : "mob-health-friendly", 1.5);
         m.getPersistentDataContainer().set(hpKey, PersistentDataType.DOUBLE, mult);
         AttributeInstance hp = m.getAttribute(Attribute.MAX_HEALTH);
         if (hp == null) return;
@@ -478,7 +478,13 @@ class Gameplay implements Listener {
             q.inFlight = true;
             try {
                 plugin.api.post("/api/server/earn", Map.of("uuid", key.player().toString(), "amount", n, "kind", key.kind(), "rid", q.rid))
-                        .whenComplete((r, err) -> Bukkit.getScheduler().runTask(plugin, () -> coinResult(key, r, err)));
+                        .whenComplete((r, err) -> {
+                            // 插件正在停用时 runMain 返回 false：回调不会跑，直接在 HTTP 线程清理在途标记，重启后继续重试
+                            if (!plugin.runMain(() -> coinResult(key, r, err))) {
+                                q.inFlight = false;
+                                earningNow.remove(key.player());
+                            }
+                        });
             } catch (RuntimeException ex) { // 请求还没发出去，肯定没入账
                 q.inFlight = false;
                 earningNow.remove(key.player());

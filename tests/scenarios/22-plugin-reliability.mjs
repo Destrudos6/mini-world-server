@@ -29,6 +29,16 @@ async function killOne(t, x, y, z) {
   await sleep(500);
 }
 
+async function waitFreshSync(t, timeout = 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    const st = await t.worker.get("/api/status");
+    if (st.ago_sec === 0) return;
+    await sleep(150);
+  }
+  throw new Error("/api/status 的 ago_sec 一直不是 0（插件没在同步？）");
+}
+
 export default {
   title: "插件可靠性：金币断网不丢、不重复入账、Boss 记账，状态文件原子保存",
   timeout: 240000,
@@ -94,5 +104,49 @@ export default {
     const rvRaw = fs.readFileSync(revives, "utf8");
     t.check(/^players:/m.test(rvRaw), "revives.yml 是正常 YAML（有 players 段）");
     t.check(/name:\s*['"]?TestPlayer['"]?/m.test(rvRaw), "revives.yml 包含本次测试重置的 TestPlayer");
+
+    t.step("事件立即确认 + 已处理事件 id 落盘（不用等下一轮 sync，临时文件不残留）");
+    const uuid = (await t.worker.player("TestPlayer")).uuid;
+    const sync = (extra = {}) => t.worker.server("/api/server/sync", { online: [{ uuid, name: "TestPlayer", op: false }], ...extra });
+    const handledPath = t.server.file("plugins/MiniWorld/handled-events.txt");
+    const readHandled = () => new Set(fs.existsSync(handledPath)
+      ? fs.readFileSync(handledPath, "utf8").split(/\s+/).filter(Boolean).map(Number)
+      : []);
+    await waitFreshSync(t);
+    const beforeIds = readHandled();
+    const gm = p.mark();
+    const grant = await t.worker.server("/api/server/grant", { uuid, name: "TestPlayer", kind: "title", text: "验收测试" });
+    t.check(grant.ok, "网页给 TestPlayer 设置称号（生成 title 事件）");
+    let eventId = null;
+    {
+      const s = await sync();
+      const ev = s.events.find((e) => e.uuid === uuid && e.type === "title" && e.data?.text === "验收测试");
+      if (ev) eventId = ev.id;
+    }
+    await p.waitMsg(/称号已设置为「验收测试」/, 15000, gm);
+    if (eventId == null) {
+      for (let i = 0; i < 10 && eventId == null; i++) {
+        const added = [...readHandled()].filter((id) => !beforeIds.has(id));
+        if (added.length) eventId = Math.max(...added);
+        else await sleep(100);
+      }
+    }
+    t.check(eventId != null, "拿到了这条 title 事件的 id");
+    const tAck = Date.now();
+    let gone = false;
+    while (Date.now() - tAck < 2000) {
+      const s = await sync();
+      if (!s.events.some((e) => e.id === eventId)) { gone = true; break; }
+      await sleep(120);
+    }
+    t.check(gone, `事件 #${eventId} 在收到聊天提示后 2 秒内已被立即确认（不用等下一轮 5 秒同步）`);
+    t.check(fs.existsSync(handledPath), "handled-events.txt 已生成");
+    t.check(!fs.existsSync(handledPath + ".tmp"), "handled-events.txt 没有残留 .tmp 临时文件");
+    const handledIds = readHandled();
+    t.check(handledIds.has(eventId), `handled-events.txt 包含刚处理的事件 id #${eventId}`);
+    // 清掉测试用的称号，免得影响后续剧本
+    const cm = p.mark();
+    await t.worker.server("/api/server/grant", { uuid, name: "TestPlayer", kind: "title", text: "" });
+    await p.waitMsg(/称号已清除/, 15000, cm).catch(() => {});
   },
 };

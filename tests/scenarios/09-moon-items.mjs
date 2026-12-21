@@ -89,6 +89,16 @@ export default {
     const alive = await t.server.cmd(`execute if entity @e[tag=mwt_exec]`, /Test passed|Test failed/, 5000);
     t.check(/failed/.test(alive), `劫掠兽一刀被斩杀（最大血量 ${max}）`);
 
+    t.step("洞穴探测器：冷却写进玩家 PDC（重启不丢）");
+    await give("ore_finder");
+    await p.waitItem(/洞穴探测器/);
+    await p.hold(/洞穴探测器/);
+    await t.sleep(500);
+    p.bot.activateItem();
+    await t.sleep(800);
+    const cd = await entityNumber(t, "TestPlayer", 'BukkitValues."jianghu:jh_cd_ore_finder"');
+    t.check(cd > Date.now() + 20000 && cd < Date.now() + 45000, `PDC 里 jh_cd_ore_finder 是 30 秒后的到期毫秒时间戳（${cd}）`);
+
     t.step("血瓶：受伤后喝下回满血");
     await t.server.cmd("damage TestPlayer 12 minecraft:generic");
     await t.sleep(800);

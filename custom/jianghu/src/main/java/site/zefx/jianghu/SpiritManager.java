@@ -14,6 +14,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Cat;
@@ -48,6 +49,10 @@ import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -149,6 +154,8 @@ final class SpiritManager implements Listener {
     private final NamespacedKey ballKey, ballNameKey;
     private final File file;
     private final YamlConfiguration data;
+    /** spirits.yml 读不出来时置为 true：本次开服绝不覆盖原文件 */
+    private final boolean broken;
     private final Map<UUID, UUID> companions = new ConcurrentHashMap<>();
     private final Map<UUID, Long> skillReady = new HashMap<>();
     private final Map<UUID, Long> lastWarn = new HashMap<>();
@@ -172,7 +179,25 @@ final class SpiritManager implements Listener {
         ballNameKey = JiangHu.key("jh_ball_name");
         file = new File(plugin.getDataFolder(), "spirits.yml");
         if (!plugin.getDataFolder().exists()) plugin.getDataFolder().mkdirs();
-        data = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration loaded = new YamlConfiguration();
+        boolean loadFailed = false;
+        if (file.isFile()) {
+            try {
+                loaded.loadFromString(Files.readString(file.toPath(), StandardCharsets.UTF_8));
+            } catch (IOException | InvalidConfigurationException | RuntimeException ex) {
+                // 文件存在但解析失败：保留原文件等管理员修，绝不拿空数据覆盖；另备一份 .bad 方便排查
+                loadFailed = true;
+                plugin.getLogger().severe("读取 spirits.yml 失败，文件可能损坏；本次开服不会覆盖原文件（原文件保持不动，另备份 spirits.yml.bad）：" + ex);
+                try {
+                    File bad = new File(file.getAbsoluteFile().getParentFile(), "spirits.yml.bad");
+                    Files.copy(file.toPath(), bad.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException copyEx) {
+                    plugin.getLogger().warning("备份损坏的 spirits.yml 为 spirits.yml.bad 失败：" + copyEx.getMessage());
+                }
+            }
+        }
+        broken = loadFailed;
+        data = loaded;
     }
 
     /** 精灵新数据键所在的命名空间（测试和文档用） */
@@ -181,10 +206,19 @@ final class SpiritManager implements Listener {
     }
 
     private void save() {
+        if (broken) return; // 损坏文件不覆盖
+        File abs = file.getAbsoluteFile();
+        File tmp = new File(abs.getParentFile(), abs.getName() + ".tmp");
         try {
-            data.save(file);
+            Files.writeString(tmp.toPath(), data.saveToString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
-            plugin.getLogger().warning("保存 spirits.yml 失败：" + e);
+            try { Files.deleteIfExists(tmp.toPath()); } catch (IOException ignored) {}
+            plugin.getLogger().warning("保存 spirits.yml 失败：" + e.getMessage());
         }
     }
 
@@ -295,6 +329,7 @@ final class SpiritManager implements Listener {
 
     /** 第一次打开精灵界面且没有任何精灵/抓宠球时送一个空球，让新玩家也能开始收集 */
     void maybeStarter(Player p) {
+        if (broken) return; // 数据文件损坏时不发也不写
         if (!plugin.getConfig().getBoolean("spirit.starter-ball", true)) return;
         if (data.getBoolean(path(p, "starter"), false)) return;
         if (!bound(p).isEmpty() || hasPetBall(p)) return;
@@ -312,6 +347,7 @@ final class SpiritManager implements Listener {
     }
 
     Result bindFromHand(Player p) {
+        if (broken) return new Result("精灵数据文件损坏，暂时不能结契，请联系管理员", false);
         if (!enabled()) return new Result("精灵功能未开启", false);
         ItemStack it = p.getInventory().getItemInMainHand();
         if (!plugin.moonItems.is(it, "pet_ball")) return new Result("手里先拿着一个装着动物的抓宠球", false);

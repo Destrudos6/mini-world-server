@@ -38,13 +38,11 @@ import org.bukkit.persistence.PersistentDataType;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
-import java.util.UUID;
 
 /** 月相道具：定义、发放、掉落，以及领地/伤害检查这些公用的小工具 */
 final class MoonItems implements Listener {
@@ -142,19 +140,11 @@ final class MoonItems implements Listener {
     private final Random rnd = new Random();
     /** 我们自己发出的检查事件，自己的监听器要跳过 */
     static boolean checking = false;
-    private final Map<String, Long> cooldowns = new HashMap<>();
 
     MoonItems(JiangHu plugin) {
         this.plugin = plugin;
         itemKey = JiangHu.key("jh_item");
         bloodKey = JiangHu.key("blood");
-        Bukkit.getScheduler().runTaskTimer(plugin, this::sweepCooldowns, 6000L, 6000L);
-    }
-
-    /** 定期清掉过期的冷却记录（冷却语义不变：过期就当没有） */
-    private void sweepCooldowns() {
-        long now = System.currentTimeMillis();
-        cooldowns.values().removeIf(until -> until <= now);
     }
 
     NamespacedKey key(String k) {
@@ -303,22 +293,27 @@ final class MoonItems implements Listener {
         return false;
     }
 
+    /** 道具冷却存玩家 PDC（LONG 到期毫秒时间戳），重启不丢；过期时间到了就当没有 */
+    private NamespacedKey cooldownKey(String id) {
+        return JiangHu.key("jh_cd_" + id);
+    }
+
     /** 冷却：可用返回 true 并开始计时；冷却中在 actionbar 提示 */
     boolean cooldown(Player p, String id, double seconds) {
-        String k = p.getUniqueId() + ":" + id;
+        NamespacedKey k = cooldownKey(id);
         long now = System.currentTimeMillis();
-        Long until = cooldowns.get(k);
+        Long until = p.getPersistentDataContainer().get(k, PersistentDataType.LONG);
         if (until != null && until > now) {
             p.sendActionBar(Component.text("冷却中，还剩 " + (int) Math.ceil((until - now) / 1000.0) + " 秒", NamedTextColor.GRAY));
             return false;
         }
-        cooldowns.put(k, now + (long) (seconds * 1000));
+        p.getPersistentDataContainer().set(k, PersistentDataType.LONG, now + (long) (seconds * 1000));
         return true;
     }
 
     /** 只看冷却好没好（不开始计时） */
     boolean ready(Player p, String id) {
-        Long until = cooldowns.get(p.getUniqueId() + ":" + id);
+        Long until = p.getPersistentDataContainer().get(cooldownKey(id), PersistentDataType.LONG);
         long now = System.currentTimeMillis();
         if (until == null || until <= now) return true;
         p.sendActionBar(Component.text("冷却中，还剩 " + (int) Math.ceil((until - now) / 1000.0) + " 秒", NamedTextColor.GRAY));
@@ -326,7 +321,7 @@ final class MoonItems implements Listener {
     }
 
     void resetCooldown(Player p, String id) {
-        cooldowns.remove(p.getUniqueId() + ":" + id);
+        p.getPersistentDataContainer().remove(cooldownKey(id));
     }
 
     double cfg(String path, double def) {
@@ -497,7 +492,7 @@ final class MoonItems implements Listener {
     /** 让网页发东西：fly_global（张数）、coins（金币）、title（称号）。网页还没更新时退回旧接口 */
     void grant(Player p, String kind, int amount, String text, java.util.function.Consumer<Boolean> done) {
         Map<String, Object> body = Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "kind", kind, "amount", amount, "text", text, "reason", "月相道具");
-        plugin.api.post("/api/server/grant", body).thenAccept(r -> Bukkit.getScheduler().runTask(plugin, () -> {
+        plugin.api.post("/api/server/grant", body).thenAccept(r -> plugin.runMain(() -> {
             if (!r.has("error")) {
                 done.accept(true);
                 return;
@@ -518,7 +513,7 @@ final class MoonItems implements Listener {
             }
             String act = kind.equals("coins") ? "coins" : "fly_global";
             plugin.api.post("/api/server/admin", Map.of("by", "月相道具", "action", act, "target", p.getName(), "amount", amount, "mode", "add", "rewards", false))
-                    .thenAccept(r2 -> Bukkit.getScheduler().runTask(plugin, () -> done.accept(!r2.has("error"))));
+                    .thenAccept(r2 -> plugin.runMain(() -> done.accept(!r2.has("error"))));
         }));
     }
 

@@ -207,7 +207,12 @@ class WhitelistFix implements Listener {
             for (long t : new long[]{2L, 20L}) Bukkit.getScheduler().runTaskLater(plugin, () -> deopAll(name), t);
             return;
         }
-        if (Bukkit.getOnlineMode()) return;
+        if (Bukkit.getOnlineMode()) {
+            if (c.startsWith("whitelist")) {
+                for (long t : new long[]{20L, 60L, 200L}) Bukkit.getScheduler().runTaskLater(plugin, this::checkOnline, t);
+            }
+            return;
+        }
         if (!c.startsWith("whitelist") && !c.startsWith("op ")) return;
         // 正版 UUID 查询可能是异步的，多检查几次
         for (long t : new long[]{20L, 60L, 200L}) Bukkit.getScheduler().runTaskLater(plugin, () -> { check(); fixOps(); }, t);
@@ -284,6 +289,33 @@ class WhitelistFix implements Listener {
         }
     }
 
+    private static final java.net.http.HttpClient HTTP = java.net.http.HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(3)).build();
+
+    /** 直接问 Mojang 要正版 UUID：Paper 的档案缓存可能还留着 usercache.json 里的旧离线 UUID，不能信 */
+    private static Resolved mojangLookup(String name) {
+        String enc = java.net.URLEncoder.encode(name, StandardCharsets.UTF_8);
+        for (String url : new String[]{
+                "https://api.minecraftservices.com/minecraft/profile/lookup/name/" + enc,
+                "https://api.mojang.com/users/profiles/minecraft/" + enc}) {
+            try {
+                java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                        .timeout(java.time.Duration.ofSeconds(4)).header("Accept", "application/json").GET().build();
+                java.net.http.HttpResponse<String> resp = HTTP.send(req, java.net.http.HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() != 200) continue;
+                JsonObject o = JsonParser.parseString(resp.body()).getAsJsonObject();
+                String id = o.has("id") && o.get("id").isJsonPrimitive() ? o.get("id").getAsString() : "";
+                String nm = o.has("name") && o.get("name").isJsonPrimitive() ? o.get("name").getAsString() : name;
+                if (!id.matches("[0-9a-fA-F]{32}") || !nm.equalsIgnoreCase(name)) continue;
+                UUID uuid = UUID.fromString(id.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
+                if (offlineOrBad(name, uuid.toString())) continue;
+                return new Resolved(nm, uuid);
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     private static JsonArray readArray(File f) {
         if (!f.isFile()) return new JsonArray();
         try {
@@ -346,17 +378,19 @@ class WhitelistFix implements Listener {
                 for (Map.Entry<String, PlayerProfile> e : profiles.entrySet()) {
                     String k = e.getKey();
                     String shown = ask.getOrDefault(k, k);
+                    Resolved got = null;
                     try {
                         PlayerProfile p = e.getValue();
                         if (p != null && p.complete(false) && p.getId() != null) {
                             String nm = p.getName();
-                            ok.put(k, new Resolved(nm == null || nm.isBlank() ? shown : nm, p.getId()));
-                        } else {
-                            bad.add(shown);
+                            String who = nm == null || nm.isBlank() ? shown : nm;
+                            if (!offlineOrBad(who, p.getId().toString())) got = new Resolved(who, p.getId());
                         }
-                    } catch (Throwable t) {
-                        bad.add(shown);
+                    } catch (Throwable ignored) {
                     }
+                    if (got == null) got = mojangLookup(shown);
+                    if (got != null) ok.put(k, got);
+                    else bad.add(shown);
                 }
                 try {
                     Bukkit.getScheduler().runTask(plugin, () -> {
@@ -434,7 +468,7 @@ class WhitelistFix implements Listener {
             String oldUuid = o.has("uuid") && !o.get("uuid").isJsonNull() ? o.get("uuid").getAsString() : "";
             Resolved r = resolved.get(key(name));
             JsonObject keep = o;
-            if (r != null && !r.id().toString().equalsIgnoreCase(oldUuid)) {
+            if (r != null && !offlineOrBad(r.name(), r.id().toString()) && !r.id().toString().equalsIgnoreCase(oldUuid)) {
                 keep = o.deepCopy();
                 keep.addProperty("uuid", r.id().toString());
                 keep.addProperty("name", r.name());
@@ -474,7 +508,7 @@ class WhitelistFix implements Listener {
             String k = key(n);
             if (nameAt.containsKey(k)) continue;
             Resolved r = resolved.get(k);
-            if (r == null) continue; // 还没查到：不写离线 UUID，等下次重试
+            if (r == null || offlineOrBad(r.name(), r.id().toString())) continue; // 还没查到：不写离线 UUID，等下次重试
             String uuid = r.id().toString().toLowerCase(Locale.ROOT);
             if (uuidAt.containsKey(uuid)) continue;
             JsonObject o = new JsonObject();

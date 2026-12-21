@@ -143,6 +143,10 @@
 75. **`ranks`/`shop` 只做整对快照，不原地改**：以前 HTTP 线程直接给 `ranks`/`shop` 赋值（非 `volatile`，且可能只更新一半）→ 改为 `volatile` 字段 + HTTP 线程校验/深拷贝 + 主线程任务里整对替换；`Api.post`/`get` 统一对空响应、非 JSON、HTTP ≥400 但缺 `error` 的响应、以及网络异常返回 `{error, _status}`（网络异常 `_status` 为 0，并带 `_not_sent`/`_why`；`Gameplay` 金币队列据此区分请求发出前失败可重试与超时等不确定情况不自动重试，避免 #24 的断网重试被吞掉）而不是 NPE；配置为空、缺数组、条目不是对象，或 ranks 条目缺 ranks.json 的必需字段/类型不对（`level` 需从 0 连续、还校验 `name/color/hours/group/reward/coins/realm/perms/items` 等）、shop 条目缺 `key/id/cat/name/amount/price/min_level` 或类型不对，都算坏配置，保留旧快照并限频 60 秒告警。
 76. **`handleSync` 的 `changed` 只省刷新，不能省复活对账**：玩家数据没变且没处理新事件时不再每 5 秒全量 `levelBonus.refreshAll()`/`spirits.onSync()`/`hud.tickAll()`（HUD 1 秒定时器照常刷新）；一旦处理了新事件，三者也都会在事件后刷新；`revives.onSync(r)` 每轮都要跑——19 号剧本用 `/jh revive day auto` 模拟跨日，网页玩家数据没变也要把今日番茄次数拿回来。管理面板 `MenuGui.admin` 直接改 `plugin.cache` 并立刻刷新 `levelBonus.refresh(t)`、`spirits.onSync()`、`hud.tickAll()`，同时调用 `plugin.requestSync()` 补拉一轮同步，修正 `/api/server/admin` 没返回的 `next/discount/limit/orders` 等派生字段（同步请求进行中时用 `resyncRequested` 标记，完成后补跑一次，不会递归）；以后再加直接改缓存字段的地方也要照做。
 
+## 插件玩法修复（2026-12-21，主动改进 PR）
+
+81. **四个玩法边界的修法**：① 暮色之门收钻石后等 10 tick 才放门，期间同一水坑再扔钻石会重复收钻/建多扇门 → `Twilight` 用 `pendingRituals`（按水坑西北角 `key`）拒绝建门期间的重复钻石，把开关/已有门/领地/2×2 水源检查抽成 `ritualProblem`，收钻石前和 10 tick 后各查一次，中途失败用 `refundDiamond` 退回并提示（水源用 `source()` 判断，流动水不算）。② `MoonPowers.onUseEntity` 原来先对精灵 `setCancelled(true)` 再判断主手，空手/拿别的物品右键精灵也会被拦并弹「不能收进球里」→ 只有主手是 `pet_ball` 时才取消并提示，其它物品交回原版（空手右键驯服的精灵狼可正常坐下/站起）。③ 打怪金币的月相倍率不管维度都用全局 `moon`，下界/末地杀普通怪也吃死月 ×10 → 只有主世界（且非暮色世界）叠加全局 `moon`，带 `jianghu:blood` 标记的怪在任何维度都按标记算，动作栏提示跟合并后的 `kind` 走。④ `spirit.enabled: false` 只拦了绑定/召唤入口，已绑定玩家仍会被 `tick`/进服/重生/切世界召唤并加被动 → 这几处都先查 `enabled()`，关闭时 `removeCompanionEntity` 清掉伙伴和被动；关闭配置需要重启，未写自动化剧本（见 docs/10 第 8 节）。顺带：26.x 里 `Player#sendActionBar` 走独立的 `action_bar` 包，mineflayer 不会转成 `actionBar` 事件，`tests/harness/bot.mjs` 现在直接监听 `_client` 的 `action_bar` 包，剧本里的动作栏断言（金币提示、退回钻石、精灵拦截等）才收得到。
+
 ## 已知但没修的小问题（代码层面）
 
 - PDC 键 `jh_ghost_cd` 定义了没用；所有道具冷却都在内存里，重启清零。

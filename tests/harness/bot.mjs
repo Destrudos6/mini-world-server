@@ -35,6 +35,13 @@ export class Bot {
       push(position === "game_info" ? "bar" : "chat", text, jsonMsg);
     });
     b.on("actionBar", (jsonMsg) => { const t = jsonMsg.toString(); if (t.trim()) push("bar", t, jsonMsg); });
+    // 26.x 插件用 Player#sendActionBar 发的动作栏走 action_bar 包，mineflayer 不转成 actionBar 事件，这里直接接
+    b._client.on("action_bar", (data) => {
+      try {
+        const t = textOf(data?.text ?? data);
+        if (t.trim()) push("bar", t, data);
+      } catch (e) { this.ctx.trace(`${this.name} 解析动作栏失败：${e.message}`); }
+    });
     b.on("title", (text) => push("title", textOf(text), null));
     // 资源包：直接处理原始数据包（mineflayer 自带的 denyResourcePack 在新协议下会多发一个坏包，把连接弄坏）
     b._client.on("add_resource_pack", (d) => {

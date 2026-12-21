@@ -31,10 +31,18 @@ export default {
     await p.waitItem(/抓宠球/);
     t.check(p.inventory().filter((i) => /抓宠球/.test(i.name)).length === 1, "背包里只有 1 个赠送的空抓宠球");
 
+    const waitEnt = async (pred, timeout = 6000) => {
+      for (let i = 0; i < timeout / 200; i++) {
+        const e = Object.values(p.bot.entities).find(pred);
+        if (e) return e;
+        await t.sleep(200);
+      }
+      return null;
+    };
+
     t.step("用抓宠球收服猫 → 打开精灵界面出现「结契手上的猫」");
     await t.server.cmd(`minecraft:summon cat ${X + 2.5} ${Y} ${Z + 0.5} {NoAI:1b,Tags:["mwt_spirit_cat"]}`);
-    await t.sleep(800);
-    const cat = Object.values(p.bot.entities).find((e) => e.name === "cat" && e.position.distanceTo(p.pos) < 6);
+    const cat = await waitEnt((e) => e.name === "cat" && e.position.distanceTo(p.pos) < 6);
     t.check(cat, "机器人看到了测试猫");
     await p.hold(/抓宠球/);
     await p.bot.lookAt(cat.position.offset(0, 0.4, 0), true);
@@ -70,8 +78,7 @@ export default {
     const noCat = await t.server.cmd(`execute if entity ${catSel}`, /Test passed|Test failed/, 5000);
     t.check(/failed/.test(noCat), "召回后猫精灵实体消失");
     await t.server.cmd(`minecraft:summon wolf ${X + 2.5} ${Y} ${Z + 0.5} {NoAI:1b,Tags:["mwt_spirit_wolf"]}`);
-    await t.sleep(800);
-    const wolf = Object.values(p.bot.entities).find((e) => e.name === "wolf" && e.position.distanceTo(p.pos) < 6);
+    const wolf = await waitEnt((e) => e.name === "wolf" && e.position.distanceTo(p.pos) < 6);
     t.check(wolf, "机器人看到了测试狼");
     await p.hold(/抓宠球/);
     await p.bot.lookAt(wolf.position.offset(0, 0.4, 0), true);
@@ -88,6 +95,36 @@ export default {
     const wolf1 = p.findSlot(/^狼 · 已召唤$/);
     t.check(wolf1 && /8 格/.test(wolf1.lore) && /5 秒/.test(wolf1.lore), `狼 1 阶技能范围/时长正确（${wolf1 && wolf1.lore}）`);
     p.closeWindow();
+
+    t.step("空手右键精灵狼是普通交互（坐下/站起），拿抓宠球右键才拦住");
+    await t.sleep(500);
+    const wolfSel = `@e[type=minecraft:wolf,nbt={BukkitValues:{"miniworld:spirit_owner":"${uuid}"}},limit=1]`;
+    const sitting = async () => {
+      const line = await t.server.cmd(`data get entity ${wolfSel} Sitting`, /has the following entity data|Found no elements|No entity/, 5000).catch((e) => String(e));
+      return /1b/.test(line);
+    };
+    const sw = await waitEnt((e) => e.name === "wolf" && e.position.distanceTo(p.pos) < 8);
+    t.check(sw, "机器人看到了召唤出来的狼精灵");
+    await p.bot.unequip("hand"); // 切到空格子，空手
+    await p.bot.lookAt(sw.position.offset(0, 0.4, 0), true);
+    t.check(!(await sitting()), "狼精灵召唤出来时是站着的");
+    let sm = p.mark();
+    await p.bot.activateEntity(sw);
+    for (let i = 0; i < 20 && !(await sitting()); i++) await t.sleep(150);
+    t.check(await sitting(), "空手右键精灵狼：它坐下了（交互没被拦）");
+    await t.sleep(300);
+    t.check(!p.msgs.slice(sm).some((x) => /不能收进球里/.test(x.text)), "空手右键精灵狼没有弹「不能收进球里」");
+    await p.bot.activateEntity(sw);
+    for (let i = 0; i < 20 && (await sitting()); i++) await t.sleep(150);
+    t.check(!(await sitting()), "再空手右键一次：狼站起来了");
+    await p.hold(/抓宠球/);
+    sm = p.mark();
+    await p.bot.activateEntity(sw);
+    await p.waitMsg(/不能收进球里/, 5000, sm);
+    await t.sleep(400);
+    t.check(!(await sitting()), "拿抓宠球右键精灵狼被拦住，狼的状态没变");
+    const stillWolf = await t.server.cmd(`execute if entity ${wolfSel}`, /Test passed|Test failed/, 5000);
+    t.check(/passed/.test(stillWolf), "精灵狼还在，没有被收进球里");
 
     t.step("累计专注到 55 小时（Lv.9）解锁三阶，狼的低吼变强");
     const beforeSet = p.mark();
@@ -119,8 +156,7 @@ export default {
     };
     await p.hold(/抓宠球/);
     await t.server.cmd(`minecraft:summon rabbit ${X + 2.5} ${Y} ${Z - 1.5} {NoAI:1b,Tags:["mwt_ball_low"]}`);
-    await t.sleep(800);
-    const r1 = Object.values(p.bot.entities).find((e) => e.name === "rabbit" && e.position.distanceTo(p.pos) < 6);
+    const r1 = await waitEnt((e) => e.name === "rabbit" && e.position.distanceTo(p.pos) < 6);
     t.check(r1, "机器人看到了低矮兔子");
     await useOnEntityWithFallback(r1);
     await t.sleep(600);
@@ -133,8 +169,7 @@ export default {
 
     t.step("球里已有兔子时再点动物：既不放出兔子，也不抓第二只");
     await t.server.cmd(`minecraft:summon rabbit ${X + 2.5} ${Y} ${Z + 1.5} {NoAI:1b,Tags:["mwt_ball_second"]}`);
-    await t.sleep(800);
-    const r2 = Object.values(p.bot.entities).find((e) => e.name === "rabbit" && Math.abs(e.position.x - (X + 2.5)) < 1 && Math.abs(e.position.z - (Z + 1.5)) < 1);
+    const r2 = await waitEnt((e) => e.name === "rabbit" && Math.abs(e.position.x - (X + 2.5)) < 1 && Math.abs(e.position.z - (Z + 1.5)) < 1);
     t.check(r2, "机器人看到了第二只兔子");
     await useOnEntityWithFallback(r2);
     await t.sleep(600);

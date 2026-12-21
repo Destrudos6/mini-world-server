@@ -82,6 +82,64 @@ export default {
     await t.server.cmd("minecraft:kill @e[tag=mwt_break]");
     await t.server.cmd("minecraft:setblock -305 151 -301 minecraft:air");
 
+    t.step("月相金币倍率只在主世界生效：下界、末地杀普通怪没有倍率，主世界对照有倍率");
+    const NETHER = { dim: "minecraft:the_nether", x: 8, y: 110, z: 8 };
+    const END = { dim: "minecraft:the_end", x: 8, y: 140, z: 8 };
+    const OVER = { dim: "minecraft:overworld" };
+    const runIn = (q, c) => q.dim === "minecraft:overworld" ? c : `minecraft:execute in ${q.dim} run ${c}`;
+    for (const q of [NETHER, END]) {
+      await t.server.cmd(`minecraft:execute in ${q.dim} run minecraft:forceload add ${q.x - 4} ${q.z - 4} ${q.x + 4} ${q.z + 4}`);
+      let ok = false;
+      for (let i = 0; i < 20 && !ok; i++) {
+        await t.server.cmd(runIn(q, `minecraft:fill ${q.x - 4} ${q.y - 1} ${q.z - 4} ${q.x + 4} ${q.y - 1} ${q.z + 4} minecraft:stone`));
+        await t.server.cmd(runIn(q, `minecraft:fill ${q.x - 4} ${q.y} ${q.z - 4} ${q.x + 4} ${q.y + 4} ${q.z + 4} minecraft:air`));
+        const r = await t.server.cmd(`minecraft:execute in ${q.dim} if block ${q.x} ${q.y - 1} ${q.z} minecraft:stone`, /Test passed|Test failed/, 5000).catch(() => "");
+        ok = /Test passed/.test(r);
+        if (!ok) await t.sleep(500);
+      }
+      t.check(ok, `${q.dim} 的测试平台搭好了`);
+    }
+    // 用凋灵骷髅：基础平均 1 金币，倍率好算（血月 2 / 黑月 4 / 死月 10），而且下界、末地都能待
+    const hit = async (q, bloodTag, expect) => {
+      const nbt = `{NoAI:1b,PersistenceRequired:1b,Tags:["mwt_gold"]${bloodTag ? ',BukkitValues:{"jianghu:blood":2b}' : ""}}`;
+      const pos = q.dim === "minecraft:overworld" ? "-296.5 150 -296.5" : `${q.x + 0.5} ${q.y} ${q.z + 0.5}`;
+      await t.server.cmd(runIn(q, `minecraft:summon minecraft:wither_skeleton ${pos} ${nbt}`));
+      await t.sleep(300);
+      const m = h.mark();
+      await t.server.cmd(runIn(q, `minecraft:damage @e[tag=mwt_gold,limit=1] 100000 minecraft:player_attack by Hachimew`));
+      const got = await h.waitMsg(expect, 8000, m);
+      t.check(true, `收到动作栏：${got.text}`);
+      await t.server.cmd(runIn(q, `minecraft:kill @e[tag=mwt_gold]`));
+    };
+
+    let cm = p.mark();
+    h.cmd("jh blackmoon");
+    await p.waitMsg(/黑月降临/, 8000, cm);
+    await tp(t, h, NETHER.x - 2.5, NETHER.y, NETHER.z - 2.5, 0, 0, NETHER.dim);
+    await hit(NETHER, false, /^\+1 金币$/);
+    await tp(t, h, -300.5, 150, -300.5);
+    await hit(OVER, false, /^\+4 金币（黑月 4 倍）$/);
+    cm = p.mark();
+    h.cmd("jh blackmoon");
+    await p.waitMsg(/黑月退去/, 8000, cm);
+
+    cm = p.mark();
+    h.cmd("jh deathmoon");
+    await p.waitMsg(/死月降临/, 8000, cm);
+    await tp(t, h, END.x - 2.5, END.y, END.z - 2.5, 0, 0, END.dim);
+    await hit(END, false, /^\+1 金币$/);
+    await tp(t, h, NETHER.x - 2.5, NETHER.y, NETHER.z - 2.5, 0, 0, NETHER.dim);
+    await hit(NETHER, true, /^\+4 金币（黑月 4 倍）$/); // 带月相标记的怪在哪个维度都按标记算
+    await tp(t, h, -300.5, 150, -300.5);
+    await hit(OVER, false, /^\+10 金币（死月 10 倍！）$/);
+    cm = p.mark();
+    h.cmd("jh deathmoon");
+    await p.waitMsg(/死月退去/, 8000, cm);
+    for (const q of [NETHER, END]) {
+      await t.server.cmd(runIn(q, `minecraft:kill @e[tag=mwt_gold]`));
+      await t.server.cmd(`minecraft:execute in ${q.dim} run minecraft:forceload remove all`);
+    }
+
     t.step("月相凋零：召唤血月凋零");
     let m = h.mark();
     h.cmd("jh moonwither blood");

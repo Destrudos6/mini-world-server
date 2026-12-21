@@ -132,14 +132,16 @@ final class DialogMenus {
             if (c.has("next") && !c.get("next").isJsonNull()) {
                 JsonObject next = c.getAsJsonObject("next");
                 // 紧邻下一级本身有奖励时，下一级解锁行已经写了等级名和还差小时，不再重复一行
-                boolean sameAsUnlock = unlock != null && unlock.has("level") && next.has("level")
-                        && unlock.get("level").getAsInt() == next.get("level").getAsInt();
+                boolean sameAsUnlock = unlock != null && unlock.has("name") && unlock.has("hours")
+                        && next.has("name") && next.has("hours")
+                        && unlock.get("name").getAsString().equals(next.get("name").getAsString())
+                        && Math.abs(unlock.get("hours").getAsDouble() - next.get("hours").getAsDouble()) < 1e-6;
                 if (!sameAsUnlock) {
                     double left = next.get("hours").getAsDouble() - c.get("hours").getAsDouble();
                     body.add(line(String.format("距「%s」还差 %.1f 小时", next.get("name").getAsString(), Math.max(0, left))));
                 }
             }
-            body.add(line(JiangHu.nextUnlockLine(c, unlock)));
+            body.add(line(JiangHu.nextUnlockLine(c, unlock).replace("下一级解锁：", "下一级：")));
             long mins = JiangHu.focusRemainingMinutes(c, now);
             if (mins > 0) {
                 String label = JiangHu.focusLabel(c);
@@ -207,20 +209,13 @@ final class DialogMenus {
             ReviveManager.Snapshot rs = rm.snapshot(p.getUniqueId());
             body.add(DialogBody.plainMessage(text("今日复活：剩 " + rs.remaining() + " 次 · 番茄 " + rs.tomatoes() + " 个"
                     + (rs.locked() ? "（已用完锁定）" : ""), NamedTextColor.YELLOW)));
-            body.add(line("今天（" + rs.day() + "）"));
-            body.add(line("基础 " + rm.dailyLives() + " 次 + 番茄 " + rs.tomatoes() + " 次 − 已用 " + rs.used() + " 次"));
-            body.add(line(rs.locked() ? "状态：已用完锁定" : "状态：未锁定"));
+            body.add(line("今天（" + rs.day() + "）· " + (rs.locked() ? "已用完锁定" : "未锁定")));
+            body.add(line("每天基础 " + rm.dailyLives() + " 次 + 番茄 " + rs.tomatoes() + " 次 − 已用 " + rs.used() + " 次"));
             body.add(line(rs.locked()
-                    ? "去网页完成番茄后重新登录，会自动扣 1 个番茄进服。"
+                    ? "完成番茄后重新登录，自动扣 1 个进服。"
                     : "次数用完后死亡会被踢出并锁定。"));
-            body.add(line("每天基础 " + rm.dailyLives() + " 次。"));
-            body.add(line("网页每得 1 个番茄当天 +1："));
-            body.add(line("25 分钟 1 个 · 45 分钟 2 个"));
-            body.add(line("60 分钟 3 个 · 90 分钟 4 个"));
-            body.add(line("被锁后完成番茄并重新登录，"));
-            body.add(line("会自动扣 1 个番茄进服。"));
-            body.add(line("每天北京时间 0 点刷新，"));
-            body.add(line("未用完的番茄作废。"));
+            body.add(line("番茄当天 +1：25/45/60/90 分钟=1/2/3/4 个"));
+            body.add(line("每天 0 点刷新，未用完的番茄作废。"));
         }
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(button("打开专注网页", "把专注网页链接和设置网页密码入口发到聊天栏", NamedTextColor.AQUA, () -> plugin.sendWeb(p)));
@@ -232,22 +227,13 @@ final class DialogMenus {
     void openGuide(Player p) {
         int twLv = plugin.twilight != null ? plugin.twilight.minLevel() : plugin.getConfig().getInt("twilight.min-level", 20);
         List<DialogBody> body = List.of(
-                line("1. 打开专注网页"),
-                line("用游戏ID和网页密码登录，在网页开番茄钟；"),
-                line("专注时长换等级和金币，点「设置网页密码」设密码。"),
-                line("2. 设第一个家"),
-                line("打开我的家，在脚下新建第一个家，"),
-                line("以后随时可以回家。"),
-                line("3. 看等级奖励"),
-                line("每升一级解锁新功能、金币和更多领地格。"),
-                line("4. 圈地并信任朋友"),
-                line("拿金铲子右键领地的两个对角圈地；"),
-                line("在「我的领地」里信任朋友一起玩。"),
-                line("5. 暮色门与 Lv." + twLv + " 解锁"),
-                line("2×2 水坑 + 四周 12 格花 + 扔一颗钻石；"),
-                line("有人达到 Lv." + twLv + " 后，所有人能进。"),
-                line("6. 世界事件"),
-                line("看当前事件和规则，不同事件有不同玩法。"));
+                line("1. 专注网页：游戏ID+密码登录开番茄钟。"),
+                line("专注换等级金币；下方可设网页密码。"),
+                line("2. 设家：在我的家点「在脚下新建家」。"),
+                line("3. 等级奖励：升级解锁新功能和金币。"),
+                line("4. 圈地并信任：金铲子右键两个对角圈地。"),
+                line("5. 暮色门 Lv." + twLv + "：2×2水+12花+扔钻石。"),
+                line("6. 世界事件：看当前事件和规则。"));
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(button("1. 打开专注网页", "把专注网页链接和 [设置网页密码] 发到聊天栏", NamedTextColor.AQUA, () -> plugin.sendWeb(p)));
         buttons.add(button("设置网页密码", "在游戏里设置或修改网页登录密码", NamedTextColor.AQUA, () -> plugin.dialogs().openWebPassword(p)));

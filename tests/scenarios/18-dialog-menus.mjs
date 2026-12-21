@@ -123,8 +123,8 @@ export default {
     t.check(!p.bot.currentWindow, "回家后界面关闭");
 
     t.step("家：等传送冷却过后点 home2 回家（第二个家也能用）");
-    t.note("传送冷却 20 秒（Lv.4 没有冷却减免）");
-    await t.sleep(21000);
+    t.note("测试服传送冷却 5 秒（server-overrides.txt；正式默认 10 秒，Lv.4 没有冷却减免）");
+    await t.sleep(5500);
     await openHomes(p);
     await p.click(/^回家：home2$/);
     await waitNear(p, X1 + 4.5, Z1 + 0.5);

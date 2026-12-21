@@ -388,7 +388,7 @@ final class DialogMenus {
 
     // ---------- 传送 ----------
     void openTravel(Player p) {
-        List<DialogBody> body = List.of(line("传送有冷却（等级越高越短）；接受别人的请求不受冷却影响。"));
+        List<DialogBody> body = List.of(line("所有传送共用冷却（等级越高越短），成功传送后才开始计时。"));
         List<ActionButton> buttons = new ArrayList<>();
         buttons.add(button("回城", "回到出生点", NamedTextColor.WHITE, () -> command(p, "spawn")));
         feature(p, buttons, "essentials.back", "返回上个位置", "传送或死亡前的位置", "back");

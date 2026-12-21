@@ -19,3 +19,5 @@ plugins/MiniWorld/config.yml|    group-interval-seconds: 90 # 每隔多少秒判
 plugins/MiniWorld/config.yml|    group-chance: 0.4 # 每个玩家每次判定的触发概率|    group-chance: 1.0 # 每个玩家每次判定的触发概率
 # 17-world-events：记仇 30 秒太慢，测试里缩到 5 秒好验证「记仇到期后不再追打」
 plugins/MiniWorld/config.yml|    anger-seconds: 30 # 被打后记仇多久（秒）|    anger-seconds: 5 # 被打后记仇多久（秒）
+# 26-teleport-cooldown：正式默认 10 秒等起来太慢；deploy.sh 先把旧配置的 20 补丁成 10，这里再缩到 5 秒
+plugins/MiniWorld/config.yml|teleport-cooldown: 10|teleport-cooldown: 5

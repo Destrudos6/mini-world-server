@@ -401,7 +401,9 @@ final class MoonPowers implements Listener {
             if (dest.getWorld() != p.getWorld()) return;
             dest.setYaw(p.getLocation().getYaw());
             dest.setPitch(p.getLocation().getPitch());
-            p.teleport(dest);
+            if (!plugin.tpReady(p)) return;
+            if (!p.teleport(dest)) return;
+            plugin.tpMark(p);
             p.setFallDistance(0);
             p.playSound(dest, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1.2f);
             return;
@@ -749,8 +751,9 @@ final class MoonPowers implements Listener {
                     MoonItems.bar(p, "还没有死亡记录", NamedTextColor.GRAY);
                     break;
                 }
+                if (!plugin.tpReady(p)) break;
                 MoonItems.consume(p, hand);
-                p.teleport(l.clone().add(0.5, 0, 0.5));
+                if (p.teleport(l.clone().add(0.5, 0, 0.5))) plugin.tpMark(p);
                 p.setFallDistance(0);
                 p.playSound(p.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1f);
             }
@@ -762,6 +765,7 @@ final class MoonPowers implements Listener {
                     MoonItems.bar(p, "现在没有其他玩家在线", NamedTextColor.GRAY);
                     break;
                 }
+                if (!plugin.tpReady(p)) break;
                 if (!mi.cooldown(p, id, cfg("team-beacon-cooldown", 300))) break;
                 for (Player o : others) p.performCommand("tpahere " + o.getName());
                 JiangHu.msg(p, "&a已向 " + others.size() + " 位在线玩家发出「过来」的请求，等他们同意");
@@ -923,6 +927,7 @@ final class MoonPowers implements Listener {
     private void goHome(Player p) {
         UUID u = p.getUniqueId();
         if (homeTasks.containsKey(u) || !mi.ready(p, "home_compass")) return;
+        if (!plugin.tpReady(p)) return;
         Location start = p.getLocation();
         int[] n = {0};
         int id = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -935,9 +940,11 @@ final class MoonPowers implements Listener {
             p.getWorld().spawnParticle(Particle.PORTAL, p.getLocation().add(0, 1, 0), 10, 0.4, 0.8, 0.4, 0.2);
             if (n[0] >= 12) {
                 Bukkit.getScheduler().cancelTask(homeTasks.remove(u));
+                if (!plugin.tpReady(p)) return;
                 Location bed = p.getRespawnLocation();
                 Location dest = bed != null ? bed : Bukkit.getWorlds().get(0).getSpawnLocation();
-                p.teleport(dest);
+                if (!p.teleport(dest)) return;
+                plugin.tpMark(p);
                 p.playSound(dest, Sound.ENTITY_ENDERMAN_TELEPORT, 0.8f, 1f);
                 MoonItems.bar(p, bed != null ? "回到了床边" : "没有床，回到了出生点", NamedTextColor.GREEN);
                 mi.cooldown(p, "home_compass", cfg("home-compass-cooldown", 600));

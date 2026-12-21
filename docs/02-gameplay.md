@@ -352,7 +352,9 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 
 ## 15. 传送
 
-- 传送类命令（config `teleport-commands`：home、homes、tpa、tpahere、tpaccept、back、spawn、warp、tp）基础冷却 20 秒（`teleport-cooldown`）；Lv18 ×0.75、Lv20 ×0.5；OP 无冷却；接受别人的请求（tpaccept）不算冷却。Essentials 别名（`espawn`、`ehome`、`call`、`ewarp`、`eback` 等）归一成主命令名后同样受冷却限制。
+- **所有玩家传送共用同一个冷却**（config `teleport-cooldown`，默认 10 秒）：`/home`（含 `/home 名字`）、`/spawn`、`/back`、`/tpa`、`/tpahere`、`/tpaccept`、`/warp`、`/trapped`、菜单里的回家/回城/卡住/接受传送等按钮，以及月相道具里的传送（传送箭 `tp_arrow`、返死点罗盘 `death_compass`、归家罗盘 `home_compass`、队友信标 `team_beacon` 发请求前）都用同一个冷却。完整命令列表在 `teleport-commands`（命令主名；`/ehome`、`/espawn`、`/call`、`/ewarp`、`/eback`、`/essentials:home` 等别名和命名空间写法由插件归一，不能绕过）。`/tpaccept` 按实际被传送的人算：`/tpa` 是请求发送者、`/tpahere` 是接受者。月相道具各自的专属冷却仍然保留。
+- **冷却从成功传送后才开始计时**：没家、没权限、目标不存在、传送被取消（如暮色世界未解锁）等失败不消耗冷却；冷却中提示「传送冷却中，还要 X 秒（等级越高冷却越短）」。Lv18 ×0.75、Lv20 ×0.5；OP 或开启管理模式的 `admins.txt` 管理员无冷却（管理 `/tp` 等照常可用）。走传送门/下界门、重生点复活、控制台传送不算玩家传送，不受影响并照常重置 `/back` 位置。
+- 冷却按玩家 UUID 记在内存：切换世界保留；下线重登不清零；服务器重启清零；过期记录由定时任务清理。Essentials 自带的 `teleport-cooldown`、`teleport-delay` 保持 0，避免双重冷却/延迟（`patches.txt` 的管理见 docs/06 #88）。
 - 收到传送请求时：对方屏幕弹标题 + 提示音 + 聊天里可点 [接受][拒绝]，开着菜单时菜单里也提示（`JiangHu.hookTpa/notifyTpa`，反射挂 Essentials 的 `TPARequestEvent`）。
 - 发送失败时会关菜单让玩家看到 Essentials 的原因。
 

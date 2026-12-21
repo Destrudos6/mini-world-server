@@ -11,7 +11,7 @@
 
 | 类 | 职责 | 关键方法 |
 |---|---|---|
-| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒、家和领地数据/改名、异步回调主线程调度与网页配置快照 | `onEnable`、`runMain`（本次覆盖的异步 HTTP 回调统一切回主线程，插件停用/调度失败只警告一次）、`sync`/`requestSync`（`sendSync` 发送；`requestSync` 管理操作后补拉一轮，进行中则用 `resyncRequested` 完成后补跑一次）、`handleSync`（仅数据变化或处理事件时刷新加成、精灵、HUD；复活对账每轮保留）、`loadConfig`（按 ranks.json/shop 结构校验必需字段后深拷贝、主线程整对发布 `ranks`/`shop` 快照）、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`canonicalLabel`（命令别名/命名空间归一到 Bukkit 命令主名）、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`（`charging` 在途扣费保护、死亡不收费）、`tpAllowed`、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`renameHome`、`renameClaim`、`jh()`（/jh 子命令） |
+| `JiangHu` | 主类。开服初始化、生成/注册密钥、每 5 秒同步网页、处理网页事件、命令、进度条、飞行守卫、粒子尾迹、传送冷却、收费命令、未解锁提示、聊天确认、TPA 提醒、家和领地数据/改名、异步回调主线程调度与网页配置快照 | `onEnable`、`runMain`（本次覆盖的异步 HTTP 回调统一切回主线程，插件停用/调度失败只警告一次）、`sync`/`requestSync`（`sendSync` 发送；`requestSync` 管理操作后补拉一轮，进行中则用 `resyncRequested` 完成后补跑一次）、`handleSync`（仅数据变化或处理事件时刷新加成、精灵、HUD；复活对账每轮保留）、`loadConfig`（按 ranks.json/shop 结构校验必需字段后深拷贝、主线程整对发布 `ranks`/`shop` 快照）、`handleEvent`、`heal`、`canFit`、`give`、`tickBars`、`flyGuard`、`inOwnClaim`、`trails`、`onCommand(PlayerCommandPreprocessEvent)`、`canonicalLabel`（命令别名/命名空间归一到 Bukkit 命令主名）、`riskyCommand`、`askConfirm`/`doConfirm`、`unlocked`、`paidGate`/`utilityPrice`（`charging` 在途扣费保护、死亡不收费）、`tpGate`/`tpReady`/`tpMark`/`tpAcceptMover`（共享传送冷却，成功后计时）、`onTpCheck`/`onTpDone`（`PlayerTeleportEvent` 校验/记录）、`hookTpa`/`notifyTpa`、`openMenu`、`run`（菜单按钮执行命令，走同样的检查）、`renameHome`、`renameClaim`、`jh()`（/jh 子命令） |
 | `Api` | 和网页通信（`java.net.http`），请求头 `x-server-key`、UA `JiangHu-Bridge/1.0`；`post`/`get` 统一给正常返回加 `_status`，解析失败/空响应/HTTP ≥400 缺 `error`/网络异常返回 `{error, _status}`（网络异常 `_status` 为 0，并带 `_not_sent`/`_why` 给金币队列判断能否安全重试） | `post`、`get`、`parse`、`failed`、`notSent`、`failureReason`、`base`、`key` |
 | `Gameplay` | 月相（血/黑/死月）、全生物血量倍数、打怪金币、飞行速度、右键收割、重生回床、一人睡觉 | `tick`、`startMoon`、`endMoon`、`empower`、`deathTick`、`cleanupDeath`、`hpBoost`、`onDeath`、`queueCoins`、`flushCoins`/`coinResult`/`earned`/`retryLater`/`giveUp`（金币队列：同一玩家串行、成功才扣、明确未入账退避重试、不确定不自动重试）、`cycleFly`、`maxFlyMultiplier`、`onHarvest`、`onRespawnEarly/Late` |
 | `LevelBonus` | 专注等级属性加成、掉宝倍数 | `values(lv)`、`dropMultiplier`、`refresh`、`summary` |
@@ -49,7 +49,7 @@
 
 | 类 | 监听的事件 |
 |---|---|
-| JiangHu | `PlayerCommandPreprocessEvent`(LOW)、`PlayerJoinEvent`、`PlayerSwapHandItemsEvent`（蹲下按 F 开菜单）、`PlayerQuitEvent`；反射注册 Essentials `TPARequestEvent`(MONITOR) |
+| JiangHu | `PlayerCommandPreprocessEvent`(LOW)、`PlayerJoinEvent`、`PlayerSwapHandItemsEvent`（蹲下按 F 开菜单）、`PlayerQuitEvent`、`PlayerTeleportEvent`（HIGHEST 冷却校验、MONITOR 成功后计时）；反射注册 Essentials `TPARequestEvent`(MONITOR) |
 | Gameplay | `PlayerJoinEvent`、`CreatureSpawnEvent`（月相加成；LOW 血量倍数）、`EntitiesLoadEvent`、`PlayerRespawnEvent`(LOWEST/HIGHEST)、`PlayerBedEnterEvent`、`EntityDeathEvent`(MONITOR 打怪金币)、`PlayerInteractEvent`（收割） |
 | LevelBonus | `PlayerJoinEvent`、`PlayerRespawnEvent`、`PlayerGameModeChangeEvent` |
 | MoonItems | `PlayerJoinEvent`/`InventoryOpenEvent`/`EntityPickupItemEvent`（补外观标记）、`EntityDeathEvent`(HIGH 掉道具) |
@@ -114,8 +114,8 @@
 | `sync-seconds` | 5 | 同步间隔（最少 2） |
 | `native-dialog` | true | 现代客户端使用 Paper 原生 Dialog 菜单；旧客户端/测试机器人回退箱子界面 |
 | `hud.enabled` | true | 屏幕右侧记分板 HUD 开关 |
-| `teleport-cooldown` | 20 | 传送基础冷却（秒） |
-| `teleport-commands` | home, homes, tpa, tpahere, tpaccept, back, spawn, warp, tp | 受冷却的命令 |
+| `teleport-cooldown` | 10 | 所有玩家传送共享的基础冷却（秒，成功传送后才计时；0 = 关闭；Lv18 ×0.75、Lv20 ×0.5；OP/管理模式无冷却） |
+| `teleport-commands` | home, back, spawn, tpa, tpahere, tpaccept, warp, jump, top, bottom, tpr, trapped, tp, tphere, tpo, tpohere, tppos, tpall, tpaall, tpoffline, togglejail | 受共享冷却的命令主名（别名由 `canonicalLabel` 归一） |
 | `costs.repair-per-100` / `repair-min` / `feed` / `heal` | 3 / 5 / 5 / 10 | 收费功能价格 |
 | `blood-moon-chance` / `black-moon-chance` / `death-moon-chance` | 0.14 / 0.04 / 0.015 | 每晚月相概率 |
 | `mob-health-hostile` / `mob-health-friendly` | 1.5 / 1.5 | 全生物血量倍数 |

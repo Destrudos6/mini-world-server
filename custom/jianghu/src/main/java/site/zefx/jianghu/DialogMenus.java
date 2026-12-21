@@ -144,7 +144,8 @@ final class DialogMenus {
             body.add(line(JiangHu.nextUnlockLine(c, unlock)
                     .replace("下一级解锁：", "下一级 ")
                     .replace(" · ", "·")
-                    .replace("（还差 ", "（差 ")));
+                    .replace("（还差 ", "（差")
+                    .replace(" 小时）", "小时）")));
             long mins = JiangHu.focusRemainingMinutes(c, now);
             if (mins > 0) {
                 String label = JiangHu.focusLabel(c);

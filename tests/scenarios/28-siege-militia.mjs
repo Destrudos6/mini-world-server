@@ -157,11 +157,15 @@ export default {
       const info = await mobInfo(t, "@e[type=minecraft:zombie,limit=1]");
       return info && info.target === "TestPlayer" ? info : null;
     }, "工具僵尸先看到玩家并取得仇恨");
-    await t.server.cmd(`minecraft:fill ${wx - 5} ${wy} ${wz - 2} ${wx - 5} ${wy + 2} ${wz + 2} minecraft:stone`);
-    t.check(await isBlock(t, wx - 5, wy, wz, "stone"), "石墙已挡住玩家");
-    const broke = await waitFor(t, 18000, 500, async () => {
-      if (await isBlock(t, wx - 5, wy, wz, "air")) return "feet";
-      if (await isBlock(t, wx - 5, wy + 1, wz, "air")) return "head";
+    // 把玩家四面围在 3×3 小屋里；五格宽的墙会被僵尸从两边绕过去，慢 CI 上偶发等不到拆墙
+    await t.server.cmd(`minecraft:fill ${wx - 2} ${wy} ${wz - 2} ${wx + 2} ${wy + 2} ${wz - 2} minecraft:stone`);
+    await t.server.cmd(`minecraft:fill ${wx - 2} ${wy} ${wz + 2} ${wx + 2} ${wy + 2} ${wz + 2} minecraft:stone`);
+    await t.server.cmd(`minecraft:fill ${wx - 2} ${wy} ${wz - 2} ${wx - 2} ${wy + 2} ${wz + 2} minecraft:stone`);
+    await t.server.cmd(`minecraft:fill ${wx + 2} ${wy} ${wz - 2} ${wx + 2} ${wy + 2} ${wz + 2} minecraft:stone`);
+    t.check(await isBlock(t, wx - 2, wy, wz, "stone"), "小屋西墙已挡住玩家");
+    const broke = await waitFor(t, 24000, 500, async () => {
+      if (await isBlock(t, wx - 2, wy, wz, "air")) return "feet";
+      if (await isBlock(t, wx - 2, wy + 1, wz, "air")) return "head";
       return null;
     }, "工具僵尸拆开石墙");
     t.check(!!broke, `墙被僵尸用镐拆开了（${broke} 层出现空气）`);

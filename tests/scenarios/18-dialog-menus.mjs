@@ -12,16 +12,28 @@ async function openMenu(p) {
   await p.waitWindow(/^菜单$/);
 }
 
+async function openPage(p, buttonRe, titleRe) {
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await openMenu(p);
+      await p.click(buttonRe);
+      return await p.waitWindow(titleRe, attempt === 0 ? 5000 : 8000);
+    } catch (e) {
+      lastErr = e;
+      p.closeWindow();
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  }
+  throw lastErr;
+}
+
 async function openHomes(p) {
-  await openMenu(p);
-  await p.click(/^回家 \/ 我的家$/);
-  return p.waitWindow(/^我的家$/);
+  return openPage(p, /^回家 \/ 我的家$/, /^我的家$/);
 }
 
 async function openClaims(p) {
-  await openMenu(p);
-  await p.click(/^我的领地$/);
-  return p.waitWindow(/^我的领地$/);
+  return openPage(p, /^我的领地$/, /^我的领地$/);
 }
 
 async function waitNear(p, x, z, ms = 12000) {

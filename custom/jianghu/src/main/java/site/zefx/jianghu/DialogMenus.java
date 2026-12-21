@@ -141,7 +141,10 @@ final class DialogMenus {
                     body.add(line(String.format("距「%s」还差 %.1f 小时", next.get("name").getAsString(), Math.max(0, left))));
                 }
             }
-            body.add(line(JiangHu.nextUnlockLine(c, unlock).replace("下一级解锁：", "下一级：")));
+            body.add(line(JiangHu.nextUnlockLine(c, unlock)
+                    .replace("下一级解锁：", "下一级 ")
+                    .replace(" · ", "·")
+                    .replace("（还差 ", "（差 ")));
             long mins = JiangHu.focusRemainingMinutes(c, now);
             if (mins > 0) {
                 String label = JiangHu.focusLabel(c);
@@ -214,7 +217,8 @@ final class DialogMenus {
             body.add(line(rs.locked()
                     ? "完成番茄后重新登录，自动扣 1 个进服。"
                     : "次数用完后死亡会被踢出并锁定。"));
-            body.add(line("番茄当天 +1：25/45/60/90 分钟=1/2/3/4 个"));
+            body.add(line("番茄当天 +1：25 分钟=1、45 分钟=2"));
+            body.add(line("60 分钟=3、90 分钟=4"));
             body.add(line("每天 0 点刷新，未用完的番茄作废。"));
         }
         List<ActionButton> buttons = new ArrayList<>();

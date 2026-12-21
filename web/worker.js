@@ -430,7 +430,9 @@ export class Hub extends DurableObject {
     const today = this.all(`SELECT p.name, p.level, d.focus_sec s FROM daily d JOIN players p ON p.uuid = d.uuid
       WHERE d.day = ? AND d.focus_sec > 0 ORDER BY s DESC LIMIT 20`, day())
       .map((r) => ({ name: r.name, level: r.level, minutes: Math.floor(r.s / 60) }));
-    const focusing = this.all(`SELECT p.name, p.level, f.start, f.minutes FROM focus f JOIN players p ON p.uuid = f.uuid WHERE f.status = 'running'`)
+    // 只显示还没到结束时间的会话：关掉页面/离线后过期的 running 行不再永远显示「正在专注」（结算照旧由 focusFinish 处理）
+    const focusing = this.all(`SELECT p.name, p.level, f.start, f.minutes FROM focus f JOIN players p ON p.uuid = f.uuid
+      WHERE f.status = 'running' AND f.start + f.minutes * 60000 > ?`, Date.now())
       .map((r) => ({ name: r.name, level: r.level, ends: r.start + r.minutes * 60000 }));
     const total = this.one("SELECT SUM(focus_sec) s FROM players")?.s || 0;
     return { week, today, focusing, total_hours: +(total / 3600).toFixed(1) };
@@ -523,8 +525,12 @@ export class Hub extends DurableObject {
               next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders,
               claim_given: pr.claim_given || 0 };
           }
-          // 在线玩家的先发；不在线的（比如网页上买的东西）一直留着，等他上线再发
-          const events = this.all("SELECT id, uuid, type, data FROM events WHERE acked = 0 ORDER BY (uuid IN (SELECT value FROM json_each(?))) DESC, id LIMIT 100", JSON.stringify([...online]))
+          // 在线玩家的事件全发（在线优先）；离线玩家只发插件能离线处理并确认的 focus/setlevel/claim/title。
+          // 离线的 give/levelup/fly 插件不会确认，离线的 pwconfirm 插件会直接丢掉，都留在库里等玩家上线再发
+          const onlineIds = JSON.stringify([...online]);
+          const events = this.all(`SELECT id, uuid, type, data FROM events WHERE acked = 0
+            AND (uuid IN (SELECT value FROM json_each(?)) OR type IN ('focus', 'setlevel', 'claim', 'title'))
+            ORDER BY (uuid IN (SELECT value FROM json_each(?))) DESC, id LIMIT 100`, onlineIds, onlineIds)
             .map((e) => ({ id: e.id, uuid: e.uuid, type: e.type, data: JSON.parse(e.data) }));
           this.maintain();
           return json({ events, players, now: Date.now(), day: day() });

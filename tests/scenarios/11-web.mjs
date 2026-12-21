@@ -3,11 +3,36 @@
 // → 切到「游戏」页商店下单（游戏里到货），刷新/浏览器前进后退都记得当前页，弹窗开着后退自动关
 // → 退出登录清掉网址标记、重新登录回专注页和商店标签 → 管理员登录看管理页、滚动、改数值
 // → 手机尺寸（专注页和游戏页）→ 资源包下载接口。每步截图。
+// 最后直接调 Worker 接口：board 只显示未到期会话（过期 running 仍能结算）、sync 事件按在线过滤且在线优先。
 import { chromium } from "playwright";
-import { sha1 } from "../harness/util.mjs";
+import { offlineUuid, sha1, sleep } from "../harness/util.mjs";
 import { resetPlayer, setLevel, waitWebPlayer } from "./_lib.mjs";
 
 const PW = "test-pass-123";
+
+/** 直接调 Worker 的网页 POST 接口（不走浏览器；cookie 可选） */
+async function postWeb(t, path, body, cookie) {
+  const r = await fetch(t.worker.url + path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body || {}),
+  });
+  const text = await r.text();
+  let data = {};
+  try { data = JSON.parse(text); } catch {}
+  return { status: r.status, data, setCookie: r.headers.get("set-cookie") || "" };
+}
+
+/** 等插件刚同步完一轮（接下来几秒插件不会处理事件，造的事件夹具不会被抢先确认） */
+async function waitFreshSync(t, timeout = 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    const st = await t.worker.get("/api/status");
+    if (st.ago_sec === 0) return;
+    await sleep(150);
+  }
+  throw new Error("/api/status 的 ago_sec 一直不是 0（插件没在同步？）");
+}
 
 /** 网页注册：网页提交 → 游戏聊天里出现可点的确认 → 机器人点（执行 /web confirm <token>）→ 网页登录 */
 async function registerAndLogin(t, browser, bot) {
@@ -304,6 +329,121 @@ export default {
       await mp.click(".nav button:has-text('游戏')");
       await mp.waitForSelector(".tabs");
       await mp.screenshot({ path: t.screen("web-13-mobile-game", "手机竖屏游戏页：顶部标签（商店/排行/记录/等级/攻略/管理）和商店内容、底部「专注 / 游戏」切换；内容不溢出、字不截断") });
+
+      t.step("接口：/api/board 的「正在专注」只显示未到期的会话，过期会话仍能正常结算");
+      // 用不在游戏里的玩家：在线玩家倒计时归零时插件（tickBars）会先一步调 /api/server/focus finish，测不到这里的 focusFinish
+      const BOARD = offlineUuid("BoardWeb");
+      const bw = { uuid: BOARD, name: "BoardWeb" };
+      const rb = await t.worker.server("/api/server/revive", bw);
+      t.check(rb.ok, "BoardWeb 已建玩家");
+      const spb = await t.worker.server("/api/server/setpw", { ...bw, password: PW });
+      t.check(spb.ok, "BoardWeb 设置网页密码");
+      const loginR = await postWeb(t, "/api/login", { name: "BoardWeb", password: PW });
+      const cookie = (loginR.setCookie.match(/jh=[^;]+/) || [])[0];
+      t.check(loginR.data.ok && !!cookie, "BoardWeb 直接登录拿到网页 cookie");
+      const getMe = async () => (await fetch(t.worker.url + "/api/me", { headers: { cookie } })).json();
+      const getBoard = async () => (await fetch(t.worker.url + "/api/board")).json();
+      const meBefore = await getMe();
+      let r = await postWeb(t, "/api/focus/start", { minutes: 25, label: "看板未到期" }, cookie);
+      t.check(r.data.ok, "开始一个 25 分钟专注");
+      let b = await getBoard();
+      const cur = b.focusing.find((x) => x.name === "BoardWeb");
+      t.check(!!cur && cur.ends > Date.now(), "/api/board 的 focusing 包含还没到期的进行中会话");
+      await postWeb(t, "/api/focus/cancel", {}, cookie);
+      b = await getBoard();
+      t.check(!b.focusing.some((x) => x.name === "BoardWeb"), "取消后不再出现在 focusing");
+      r = await postWeb(t, "/api/focus/start", { minutes: 0.05, label: "看板过期" }, cookie);
+      t.check(r.data.ok, "开始一个 0.05 分钟专注（测试版 3 秒）");
+      b = await getBoard();
+      t.check(b.focusing.some((x) => x.name === "BoardWeb"), "刚开始的会话还在 focusing 里");
+      await sleep(3600);
+      b = await getBoard();
+      t.check(!b.focusing.some((x) => x.name === "BoardWeb"), "过了结束时间，过期的 running 会话不再出现在 focusing");
+      const fin = await postWeb(t, "/api/focus/finish", {}, cookie);
+      t.check(fin.data.ok && fin.data.tomatoes === 1, "过期的 running 会话仍能正常结算（0.05 分钟 = 1 个番茄）");
+      const meAfter = await getMe();
+      t.eq(meAfter.today.minutes - meBefore.today.minutes, 100, "过期会话结算仍按原规则记今日专注（测试版 2000 倍：+100 分钟）");
+      t.eq(meAfter.today.sessions - meBefore.today.sessions, 1, "今日番茄数 +1（奖励语义未变）");
+
+      t.step("接口：/api/server/sync 事件按在线过滤、在线优先；离线 pwconfirm 上线后仍会下发");
+      await waitFreshSync(t);
+      const OFF = offlineUuid("OfflineWeb");
+      const ON = offlineUuid("OnlineWeb");
+      const off = { uuid: OFF, name: "OfflineWeb" };
+      const on = { uuid: ON, name: "OnlineWeb" };
+      const sync = (online = [], extra = {}) => t.worker.server("/api/server/sync", { online, ...extra });
+      // 在线玩家 ON：离线会被过滤掉的 give / levelup / fly / pwconfirm，在线时都要下发
+      await sync([on]);
+      let reg = null;
+      for (let i = 0; i < 5; i++) {
+        if (i) await sync([on]);
+        reg = await postWeb(t, "/api/register", { name: on.name, password: PW });
+        if (reg.data.ok) break;
+        if (!/先进服务器/.test(reg.data.error || "")) throw new Error("OnlineWeb 注册失败：" + JSON.stringify(reg.data));
+      }
+      t.check(reg?.data?.ok, "OnlineWeb 网页注册成功（生成 pwconfirm 事件）");
+      await t.worker.admin("coins", on.name, 500, "set");
+      let op = await t.worker.server("/api/server/buy", { ...on, item: "cobblestone", count: 1 });
+      t.check(op.ok, "OnlineWeb 商城下单（生成 give 事件）");
+      await t.worker.admin("level", on.name, 1, "set", true); // levelup
+      await t.worker.admin("fly_claim", on.name, 1, "set");
+      op = await t.worker.server("/api/server/fly", { ...on, kind: "claim" });
+      t.check(op.ok, "OnlineWeb 用飞行券（生成 fly 事件）");
+
+      // 离线玩家 OFF：give / levelup / fly / pwconfirm / focus / setlevel / claim / title 八种事件都造一份
+      await t.worker.server("/api/server/revive", off);
+      await t.worker.admin("coins", off.name, 500, "set");
+      op = await t.worker.server("/api/server/buy", { ...off, item: "cobblestone", count: 1 });
+      t.check(op.ok, "OfflineWeb 商城下单（生成离线 give 事件）");
+      await t.worker.admin("level", off.name, 8, "set", true); // levelup，并拿到第 8 级领地格（堆叠在领地奖励缩水后仍会发 claim）
+      await t.worker.admin("level", off.name, 0, "set"); // 降级收回领地格 → claim + setlevel
+      await t.worker.admin("fly_claim", off.name, 1, "set");
+      op = await t.worker.server("/api/server/fly", { ...off, kind: "claim" });
+      t.check(op.ok, "OfflineWeb 用飞行券（生成离线 fly 事件）");
+      await t.worker.admin("hours", off.name, 4000, "set"); // 满级，后面专注不会再触发升级
+      const sp = await t.worker.server("/api/server/setpw", { ...off, password: PW });
+      t.check(sp.ok, "OfflineWeb 设置网页密码");
+      const ol = await postWeb(t, "/api/login", { name: off.name, password: PW });
+      const offCookie = (ol.setCookie.match(/jh=[^;]+/) || [])[0];
+      t.check(ol.data.ok && !!offCookie, "OfflineWeb 网页登录");
+      r = await postWeb(t, "/api/focus/start", { minutes: 25, label: "离线事件" }, offCookie);
+      t.check(r.data.ok, "OfflineWeb 开始 25 分钟专注");
+      const offFin = await postWeb(t, "/api/focus/finish", {}, offCookie);
+      t.check(offFin.data.ok, "OfflineWeb 结算专注（生成 focus 事件）");
+      let offReg = null;
+      for (let i = 0; i < 5; i++) {
+        await sync([off]); // 注册接口要求 60 秒内出现在 last_sync.online 里
+        offReg = await postWeb(t, "/api/register", { name: off.name, password: PW });
+        if (offReg.data.ok) break;
+        if (!/先进服务器/.test(offReg.data.error || "")) throw new Error("OfflineWeb 注册失败：" + JSON.stringify(offReg.data));
+      }
+      t.check(offReg?.data?.ok, "OfflineWeb 网页注册成功（生成离线 pwconfirm 事件）");
+      op = await t.worker.server("/api/server/grant", { ...off, kind: "title", text: "测试" });
+      t.check(op.ok, "OfflineWeb 设置称号（生成离线 title 事件）");
+      // 最后再造一个在线事件：它的 id 比所有离线事件都新，只有「在线优先」排序才会把它排到前面
+      op = await t.worker.server("/api/server/grant", { ...on, kind: "title", text: "在线" });
+      t.check(op.ok, "OnlineWeb 设置称号（新的在线事件）");
+
+      const s1 = await sync([on]);
+      const offEvs = s1.events.filter((e) => e.uuid === OFF);
+      const onEvs = s1.events.filter((e) => e.uuid === ON);
+      const offTypes = new Set(offEvs.map((e) => e.type));
+      for (const ty of ["focus", "setlevel", "claim", "title"]) t.check(offTypes.has(ty), `离线玩家的事件里有 ${ty}`);
+      for (const ty of ["give", "levelup", "fly", "pwconfirm"]) {
+        t.check(!offEvs.some((e) => e.type === ty), `离线玩家的事件里没有 ${ty}`);
+        t.check(onEvs.some((e) => e.type === ty), `在线玩家的事件里有 ${ty}`);
+      }
+      const lastOn = Math.max(...onEvs.map((e) => s1.events.indexOf(e)));
+      const firstOff = Math.min(...offEvs.map((e) => s1.events.indexOf(e)));
+      t.check(lastOn < firstOff, "在线玩家的事件排在离线玩家的事件前面（在线优先，虽然最后一个在线事件 id 更新）");
+
+      const s2 = await sync([off]);
+      t.check(s2.events.some((e) => e.uuid === OFF && e.type === "pwconfirm"), "OfflineWeb 上线同步时收到离线期间留下的 pwconfirm 事件");
+      // 确认掉测试造的事件，别留给插件的真实同步去做多余操作
+      const ids = [...new Set([...s1.events, ...s2.events].filter((e) => [OFF, ON, BOARD].includes(e.uuid)).map((e) => e.id))];
+      await sync([], { acks: ids });
+      const s3 = await sync([]);
+      t.check(!s3.events.some((e) => ids.includes(e.id)), "确认后这些测试事件不再下发");
     } finally {
       await browser.close().catch(() => {});
     }

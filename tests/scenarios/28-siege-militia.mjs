@@ -35,6 +35,34 @@ async function mobInfo(t, selector) {
   };
 }
 
+async function militiaVisual(t, selectorOrUuid) {
+  const line = await t.server.cmd(`uitest militiavisual ${selectorOrUuid}`, /uitest militiavisual/, 8000);
+  if (/uitest militiavisual none/.test(line)) return null;
+  const kv = {};
+  for (const tok of line.trim().split(/\s+/).slice(2)) {
+    const i = tok.indexOf("=");
+    if (i > 0) kv[tok.slice(0, i)] = tok.slice(i + 1);
+  }
+  if (kv.count == null) throw new Error("读不到 militiavisual：" + line);
+  return { ...kv, count: Number(kv.count), total: Number(kv.total), dist: kv.dist == null ? null : Number(kv.dist), dyaw: kv.dyaw == null ? null : Number(kv.dyaw) };
+}
+
+async function itemCount(t, x, y, z, r, mat) {
+  const line = await t.server.cmd(`uitest itemcount ${x} ${y} ${z} ${r} ${mat}`, /uitest itemcount/, 8000);
+  const m = line.match(/count=(\d+)/);
+  if (!m) throw new Error("读不到 itemcount：" + line);
+  return Number(m[1]);
+}
+
+async function tossEquip(t, p, target, id) {
+  await t.server.cmd(`minecraft:give TestPlayer minecraft:${id} 1`);
+  await p.waitItem(new RegExp(id));
+  const raw = p.bot.inventory.items().find((x) => x.name.includes(id));
+  if (!raw) throw new Error(`背包里找不到 ${id}`);
+  await p.bot.lookAt(target.position.offset(0, 1, 0), true);
+  await p.bot.tossStack(raw);
+}
+
 async function isBlock(t, x, y, z, block) {
   const line = await t.server.cmd(`minecraft:execute if block ${x} ${y} ${z} minecraft:${block}`, /Test passed|Test failed/, 5000);
   return /passed/.test(line);
@@ -254,50 +282,141 @@ export default {
     t.check(m1 && m1.home !== "-" && m2 && m2.home !== "-", `民兵据点锚定在附近的钟（${m1?.home} / ${m2?.home}）`);
     t.check(!p.bot.inventory.items().some((i) => i.name === "paper"), "两个民兵徽章都被消耗");
 
+    t.step("民兵外观：每只民兵跟着一个隐形盔甲架只显示四格盔甲（不拿武器），本体仍是村民");
+    for (const tag of ["mv1", "mv2"]) {
+      const vv = await waitFor(t, 6000, 250, async () => {
+        const v = await militiaVisual(t, `@e[tag=${tag},limit=1]`);
+        return v && v.count === 1 && v.otype === "VILLAGER" && v.dist != null && v.dist <= 0.5 && v.dyaw <= 25 ? v : null;
+      }, `${tag} 生成跟随盔甲架`);
+      t.check(vv.invisible === "true" && vv.marker === "false" && vv.arms === "true" && vv.plate === "false"
+          && vv.invuln === "true" && vv.gravity === "false" && vv.persistent === "false" && vv.valid === "true",
+        `${tag} 视觉盔甲架属性正确（隐形/非 marker/有手臂/无底盘/无敌/无重力/不持久化）`);
+      t.check(vv.otype === "VILLAGER", `${tag} 本体仍是村民实体`);
+      t.check(vv.hand === "AIR" && vv.off === "AIR", `${tag} 视觉盔甲架主手/副手为空（武器由村民本体画，不叠第二份）`);
+    }
+    const bothVis = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+    t.eq(bothVis.total, 2, "两只民兵各有一个视觉盔甲架，没有多余视觉实体");
+
     t.step("民兵 AI：无敌人时围绕据点分散巡逻，不会挤在一起");
-    await waitFor(t, 12000, 500, async () => {
+    let patrolFollow = null;
+    await waitFor(t, 12000, 300, async () => {
       const a = await mobInfo(t, "@e[tag=mv1,limit=1]");
       const b = await mobInfo(t, "@e[tag=mv2,limit=1]");
       if (!a || !b) return null;
+      if (!patrolFollow) {
+        for (const [tag, info] of [["mv1", a], ["mv2", b]]) {
+          if (!info.path) continue;
+          const vis = await militiaVisual(t, `@e[tag=${tag},limit=1]`);
+          if (vis && vis.count === 1 && vis.dist <= 0.5 && vis.dyaw <= 25) {
+            patrolFollow = { tag, info, vis };
+            break;
+          }
+        }
+      }
       const d = Math.hypot(a.x - b.x, a.z - b.z);
       return d >= 2.0 ? { a, b, d } : null;
     }, "两个民兵分散巡逻");
+    t.check(!!patrolFollow, `巡逻走动时盔甲架跟着村民位置和朝向（${patrolFollow ? patrolFollow.tag + " dist=" + patrolFollow.vis.dist + " dyaw=" + patrolFollow.vis.dyaw : "未采样到走动"}）`);
 
-    t.step("民兵装备：只认玩家丢出的武器/盔甲，剑→战士、弓→弓箭手、铁甲自动穿上");
+    t.step("民兵装备：只认玩家丢出的武器/盔甲，剑→战士、弓→弓箭手、铁甲自动穿上，视觉盔甲架只同步四格盔甲且不拿武器");
     await tp(t, p, mx + 1.5, my, mz + 0.5);
-    await t.server.cmd("minecraft:give TestPlayer minecraft:iron_sword 1");
-    let raw = (await p.waitItem(/铁剑|Iron Sword/i)) && p.bot.inventory.items().find((x) => /iron_sword/.test(x.name));
-    await p.bot.lookAt(vHigh.position.offset(0, 1, 0), true);
-    await p.bot.tossStack(raw);
+    await tossEquip(t, p, vHigh, "iron_sword");
     await waitFor(t, 6000, 250, async () => {
       const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
       return f && f.hand === "IRON_SWORD" ? f : null;
     }, "民兵捡起铁剑并切换成战士");
-    await t.server.cmd("minecraft:give TestPlayer minecraft:iron_chestplate 1");
-    raw = (await p.waitItem(/铁胸甲|Iron Chestplate/i)) && p.bot.inventory.items().find((x) => /iron_chestplate/.test(x.name));
-    await p.bot.lookAt(vHigh.position.offset(0, 1, 0), true);
-    await p.bot.tossStack(raw);
+    const visSword = await waitFor(t, 4000, 200, async () => {
+      const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return f && v && f.hand === "IRON_SWORD" && v.ohand === "IRON_SWORD" && v.hand === "AIR" && v.off === "AIR" ? v : null;
+    }, "村民本体主手铁剑，视觉盔甲架主手/副手为空");
+    t.check(visSword.ohand === "IRON_SWORD" && visSword.hand === "AIR" && visSword.off === "AIR",
+      "铁剑留在村民本体主手，视觉盔甲架主手/副手为空（不会画出双份武器）");
+    await tossEquip(t, p, vHigh, "iron_chestplate");
     await waitFor(t, 6000, 250, async () => {
       const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
       return f && f.chest === "IRON_CHESTPLATE" ? f : null;
     }, "民兵自动换上铁胸甲");
-    await t.server.cmd("minecraft:give TestPlayer minecraft:bow 1");
-    raw = (await p.waitItem(/弓|Bow/i)) && p.bot.inventory.items().find((x) => x.name === "bow");
-    await p.bot.lookAt(vHigh.position.offset(0, 1, 0), true);
-    await p.bot.tossStack(raw);
+    await tossEquip(t, p, vHigh, "iron_helmet");
+    await tossEquip(t, p, vHigh, "iron_leggings");
+    await tossEquip(t, p, vHigh, "iron_boots");
+    let visEq = await waitFor(t, 10000, 250, async () => {
+      const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return f && v && f.head === "IRON_HELMET" && f.legs === "IRON_LEGGINGS" && f.feet === "IRON_BOOTS"
+          && v.head === "IRON_HELMET" && v.chest === "IRON_CHESTPLATE" && v.legs === "IRON_LEGGINGS" && v.feet === "IRON_BOOTS"
+          && v.hand === "AIR" && v.off === "AIR" ? v : null;
+    }, "视觉盔甲架同步头盔/胸甲/护腿/靴子，主手/副手仍为空");
+    t.check(visEq.head === "IRON_HELMET" && visEq.chest === "IRON_CHESTPLATE" && visEq.legs === "IRON_LEGGINGS" && visEq.feet === "IRON_BOOTS"
+        && visEq.hand === "AIR" && visEq.off === "AIR",
+      `四格盔甲都同步到视觉盔甲架（${visEq.head}/${visEq.chest}/${visEq.legs}/${visEq.feet}），视觉架手部为空`);
+    await tossEquip(t, p, vHigh, "diamond_chestplate");
+    visEq = await waitFor(t, 8000, 250, async () => {
+      const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return f && v && f.chest === "DIAMOND_CHESTPLATE" && v.chest === "DIAMOND_CHESTPLATE" ? v : null;
+    }, "换更好的钻石胸甲后视觉盔甲架同步更新");
+    t.check(visEq.chest === "DIAMOND_CHESTPLATE", "换上钻石胸甲后视觉盔甲架跟着换成钻石胸甲");
+    t.check((await itemCount(t, mx, my, mz, 14, "iron_chestplate")) >= 1, "换下来的铁胸甲掉在地上（没有被吃掉或复制）");
+    await t.server.cmd("minecraft:item replace entity @e[tag=mv1,limit=1] weapon.offhand with minecraft:shield");
+    const visOff = await waitFor(t, 4000, 200, async () => {
+      const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return f && v && f.off === "SHIELD" && v.off === "AIR" && v.hand === "AIR" ? v : null;
+    }, "村民本体副手拿盾牌，视觉盔甲架副手仍为空");
+    t.check(visOff.ooff === "SHIELD" && visOff.off === "AIR" && visOff.hand === "AIR",
+      "副手盾牌只在村民本体上，视觉盔甲架副手/主手保持为空");
+    await t.server.cmd("minecraft:item replace entity @e[tag=mv1,limit=1] weapon.offhand with minecraft:air");
+    await waitFor(t, 4000, 200, async () => {
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return v && v.hand === "AIR" && v.off === "AIR" ? v : null;
+    }, "清空副手后视觉盔甲架手部仍为空");
+    await tossEquip(t, p, vHigh, "bow");
     await waitFor(t, 6000, 250, async () => {
       const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
       return f && f.hand === "BOW" ? f : null;
     }, "民兵捡起弓并切换成弓箭手");
+    const visBow = await waitFor(t, 4000, 200, async () => {
+      const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
+      const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return f && v && f.hand === "BOW" && v.ohand === "BOW" && v.hand === "AIR" && v.off === "AIR" ? v : null;
+    }, "切换成弓箭手后弓在村民本体主手，视觉盔甲架手部为空");
+    t.check(visBow.ohand === "BOW" && visBow.hand === "AIR" && visBow.off === "AIR",
+      "弓留在村民本体主手，视觉盔甲架主手/副手为空");
 
     t.step("民兵战斗：发现怪物后自动攻击，并给附近玩家警报");
     const mAlarm = p.mark();
     await t.server.cmd(`minecraft:summon zombie ${mx + 5.5} ${my} ${mz + 0.5} {NoAI:1b,PersistenceRequired:1b,Tags:["mwt_enemy"]}`);
     await p.waitMsg(/村民民兵：发现/, 8000, mAlarm);
+    const combatVis = await waitFor(t, 8000, 200, async () => {
+      const vis = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+      return vis && vis.count === 1 && vis.dist != null && vis.dist <= 0.5 && vis.dyaw <= 25 ? vis : null;
+    }, "战斗中盔甲架紧跟民兵位置和朝向");
+    t.check(combatVis.dist <= 0.5 && combatVis.dyaw <= 25, `战斗时盔甲架位置/朝向同步（dist=${combatVis.dist}, dyaw=${combatVis.dyaw}）`);
     await waitFor(t, 18000, 300, async () => {
       const line = await t.server.cmd("minecraft:execute if entity @e[tag=mwt_enemy]", /Test passed|Test failed/, 5000);
       return /failed/.test(line);
     }, "民兵把测试僵尸打死");
+
+    t.step("民兵死亡：视觉盔甲架立即清理，不掉落第二份装备");
+    const mv1Before = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+    const mv1Uuid = mv1Before.owner;
+    // 玩家先退到场地角落，免得自动入包/拾取把掉落物捡走，影响数量断言
+    await tp(t, p, mx + 9.5, my, mz + 9.5);
+    // 用 damage 走正常死亡流程：/kill 直接移除实体，不会掉装备
+    await t.server.cmd("minecraft:damage @e[tag=mv1,limit=1] 1000 minecraft:generic by TestPlayer").catch(() => {});
+    await waitFor(t, 6000, 200, async () => {
+      const v = await militiaVisual(t, mv1Uuid);
+      return v && v.count === 0 ? v : null;
+    }, "民兵死亡后视觉盔甲架被清理");
+    const afterDeath = await militiaVisual(t, mv1Uuid);
+    t.eq(afterDeath.count, 0, "死亡后该民兵的视觉盔甲架数量为 0");
+    t.eq(afterDeath.total, 1, "只剩另一只民兵的 1 个视觉盔甲架（没有泄漏）");
+    await t.sleep(600);
+    for (const mat of ["BOW", "DIAMOND_CHESTPLATE", "IRON_HELMET", "IRON_LEGGINGS", "IRON_BOOTS"]) {
+      const n = await itemCount(t, mx, my, mz, 14, mat);
+      t.eq(n, 1, `民兵死亡后 ${mat} 正好掉 1 份（视觉盔甲架没有复制掉落）`);
+    }
 
     // 清理
     await t.server.cmd("minecraft:kill @e[type=!player]").catch(() => {});

@@ -217,6 +217,10 @@
 112. **`/api/history` 明细、标签和隐私**：接口仍只在登录 cookie 校验后处理，只查当前 `uuid`，不接受他人 uuid/查询参数，不进入 `/api/board`、`/api/status` 等公开接口。`focus` 只查 `status='done'`，最近 30 条，按 `COALESCE(finished,start) DESC, id DESC`，旧 done 行缺 `finished` 时回退 `start`，`minutes` 保留最多 2 位小数（测试版 0.1 分钟不被四舍五入成 0）；`tags` 用滚动近 7 天（`day(Date.now() - 6*86400000)` 的北京时间 0 点起算），SQL 读原始行、JS Map 里 trim 和聚合，避免 SQLite 默认 `trim` 不认全角空格。`label` 为空/NULL/纯空白统一「未填」（用户真输入「未填」会合并，可接受），前端所有标签用 `esc()` 防 XSS；旧 Worker 响应只有 `{ledger,days}` 时 `Array.isArray` 回退空数组并显示空态。加索引 `idx_focus_uuid_done ON focus(uuid,status,finished)`。
 113. **旧事件/旧 Worker 兼容与测试边界**：队列里的旧 `focus` 事件没有 `first_today/streak/streak_bonus` 时，`focusEventText` 必须输出和原来逐字一致的 `&a完成一个 X 分钟的番茄，获得 &eT 个番茄、C 金币`（有复活则 `（今日复活还剩 L 次）`）；有新字段时备注顺序「今日首个双倍、连续 N 天金币 +P%、今日复活还剩 L 次」，复活备注务必最后放，兼容 19 号剧本的 `.*今日复活还剩 N 次` 正则。字段类型异常（字符串/JsonNull）按缺失处理，`tomatoes` 缺省仍是 1；`focusFinish` 响应和 sync 事件保留所有旧字段。测试侧不新增日期覆盖接口：跨日 3/7/30 天倍率用 11 号前端/Worker 纯函数自检和 18 号 Java 自检（streak 0/1/2/3/6/7/29/30/31 倍率/need、空档、旧事件/旧缓存回退）覆盖，真实跨天 E2E 未做，见下面未实测清单。
 
+## 村民民兵装备外观（2026-12-22）
+
+114. **村民渲染器不画装备，用跟随隐形盔甲架显示**：原版 `VillagerRenderer` 不渲染 `Villager#getEquipment()` 里的盔甲，但 26.3 的 `CrossedArmsItemLayer` 会在胸前画主手物品（别把它当成盔甲架的手持物）；装备槽、拾取、掉落逻辑本身正常。现在每只民兵配一个独立 `ArmorStand` 跟随（不是乘客），每 tick 任务（`runTaskTimer(plugin, this::tickVisuals, 1L, 1L)`）只在位置/朝向超阈值时 `teleport`、四格盔甲（HEAD/CHEST/LEGS/FEET）只在 `!isSimilar` 时 `setItem(..., true)` 发包；主手/副手（HAND/OFF_HAND）**不同步**，每 tick 检查并清空视觉架手上的物品（旧视觉架/复用视觉架有手持物也会被清掉），武器留在村民本体由原版渲染，不能同步给视觉架否则会和 `CrossedArmsItemLayer` 叠出双份剑/弓（2026-12-22 曾踩过，full 截图可见两把，改为只同步四格盔甲后恢复一把）；本体仍是 `Villager`，AI/战斗/拾取/掉落/交易限制不变。26.3 客户端字节码确认 `invisible + arms` 仍会渲染 `HumanoidArmorLayer`/`ItemInHandLayer`（`shouldRenderLayers` 恒 true，隐身只让 `getRenderType` 返回 null 跳过本体）；视觉架手臂保留是为了盔甲肩部造型，手部必须为空。**不要设 `setMarker(true)`**：marker 盔甲架碰撞箱是 0 高，客户端 `EntityRenderer.shouldRender` 按 `getBoundingBoxForCulling().inflate(0.5)` 做视锥剔除；玩家离得近（约 3 格内）或镜头仰起时，脚底那 1×1×1 的小盒子落到视锥外，整个实体被剔除、整套盔甲不画（2026-12-22 full 12 号正因如此完全没拍到盔甲；同位置手动 `/summon armor_stand {...Invisible:1b,Marker:1b}` 也看不见，去掉 Marker 后在同样镜头下立刻显示）。改用 `setInvisible(true)` + `setCollidable(false)`（不设 marker）：保留全高碰撞箱通过剔除、本体仍不画；`setCollidable(false)` 同时让服务端 `isPickable` 为 false、不推人，再取消对视觉架的伤害/交互事件和死亡掉落兜底；客户端同位置准星会命中本体还是视觉架没有专门实测（村民先刷新、碰撞箱略宽，理论上先命中村民；玩家近战/右键民兵的手感列在未实测清单）。盔甲架 `setPersistent(false)`，PDC 只打 `miniworld:militia_visual`（存民兵 UUID）不打 `miniworld:militia`；`registerLoaded`/`scan` 重建、`onDeath`/`tick`/`scan` 清孤儿和失效映射、`JiangHu.onDisable()` 调 `MilitiaManager.shutdown()` 移除所有视觉实体并取消任务；死亡必须直接 `remove()` 视觉实体并清 `EntityDeathEvent` 掉落，否则会多掉一份装备。**坑**：`ArmorStand` 不是 `Mob`，`EntityEquipment#setDropChance` 会抛 `IllegalArgumentException: Cannot set drop chance for non-Mob entity`，不要给视觉盔甲架设掉率（靠 `invulnerable`、取消伤害/交互事件和死亡事件清掉落兜底）。**测试坑**：`/kill` 直接移除实体不触发掉落，测死亡装备要用 `minecraft:damage ... by TestPlayer`；玩家离掉落太近会自动入包，测 `itemcount` 前先把玩家传走；1 tick 跟随有一帧滞后，测试阈值用 `dist<=0.5`、`dyaw<=25`；控制台 `minecraft:tp <玩家> x y z facing x y z` 的俯仰是从**脚底**不是眼睛算的，贴近拍生物会把镜头抬起来（把主体压到画面底部甚至出屏），截图对准生物用显式 `yaw/pitch`（眼高 1.62 到胸口）。
+
 ## 已知但没修的小问题（代码层面）
 
 目前没有单独列出的代码层小问题（2026-12-21 原先列在这里的 `jh_ghost_cd` 与 `hpBoost` 缺省值两条已修，见 #99）。
@@ -259,7 +263,7 @@
 - [ ] 原生 Dialog 主菜单新增的连续加成/下一级解锁行和网页「记录」新布局：原生 Dialog 靠 12 号 full 截图看（本次未跑 full）；quick 的 18 号验证箱子回退菜单，11 号验证网页记录页截图 `web-15-history` 但未人工逐张看图。菜单/等级页/网页的数值和文案有 E2E/纯函数断言，视觉排版和手机宽度未截图检查。
 - [ ] 世界事件「战争」反击：猪/牛/羊在真客户端里转身、挥手、前扑和叫声的实际观感（四足模型不显示挥臂动画，靠转向+前扑+声音提示）；村民记仇结束后恢复交易/日常 AI 的完整表现。
 - [x] 常态化攻城玩法（28 号剧本）：工具怪拆墙、领地保护、攻城苦力怕体型/仇恨触发/切创造取消/贴墙自爆、民兵转化/分散巡逻/装备切换/自动战斗与警报。
-- [ ] 攻城怪与民兵的真客户端手感：工具怪拆不同材质方块的速率、苦力怕 1.7 倍体型及名字在真客户端的视觉、玩家躲墙后的实际压迫感；民兵外形目前暂用原版村民+装备/铭牌，专门模型待用户后续替换。
+- [ ] 攻城怪与民兵的真客户端手感：工具怪拆不同材质方块的速率、苦力怕 1.7 倍体型及名字在真客户端的视觉、玩家躲墙后的实际压迫感；民兵外形是原版村民+跟随隐形盔甲架只显示四格盔甲/铭牌（12 号 full 截图确认铁甲+一把铁剑、钻甲+一把弓在 26.3 真客户端可见，详见 docs/10 第 10 节），专门模型待用户后续替换；玩家近战/右键点击民兵时准星是否总命中本体（非视觉盔甲架）、真实服务端高延迟下跟随手感未实测。
 - [ ] 民兵模型/装备细节：弓箭手射箭轨迹与伤害手感、多个民兵围攻同一目标的站位、与玩家领地/其他插件 NPC 的交互冲突。
 
 插件持久化与事件可靠性（2026-12-21，手工步骤见 docs/10 第 8 节）

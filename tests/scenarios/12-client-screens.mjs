@@ -155,6 +155,50 @@ export default {
     }
     await S.cmd(`clear ${NAME}`);
 
+    t.step("拍村民民兵外观：铁甲+铁剑、钻石甲+弓（隐形盔甲架只显示盔甲，武器由村民本体显示）");
+    const MX = 340, MY = 140, MZ = 340;
+    await arena(t, MX, MY, MZ, 8, "grass_block", 8);
+    await S.cmd("minecraft:time set 6000");
+    await S.cmd("minecraft:weather clear");
+    const ownerUuid = offlineUuid(NAME);
+    const home = `world;${MX};${MY};${MZ}`;
+    const militiaNbt = (tag, slot, hand, armor) => `{NoAI:1b,PersistenceRequired:1b,Tags:["${tag}"],Rotation:[0f,0f],equipment:{mainhand:{id:"minecraft:${hand}",count:1},head:{id:"minecraft:${armor}_helmet",count:1},chest:{id:"minecraft:${armor}_chestplate",count:1},legs:{id:"minecraft:${armor}_leggings",count:1},feet:{id:"minecraft:${armor}_boots",count:1}},BukkitValues:{"miniworld:militia":1b,"miniworld:militia_owner":"${ownerUuid}","miniworld:militia_home":"${home}","miniworld:militia_slot":${slot}i}}`;
+    await S.cmd(`minecraft:summon villager ${MX + 0.5} ${MY} ${MZ + 0.5} ${militiaNbt("mwt_shot_militia1", 0, "iron_sword", "iron")}`);
+    await S.cmd(`minecraft:summon villager ${MX + 3.5} ${MY} ${MZ + 0.5} ${militiaNbt("mwt_shot_militia2", 1, "bow", "diamond")}`);
+    for (const tag of ["mwt_shot_militia1", "mwt_shot_militia2"]) {
+      await S.cmd(`minecraft:attribute @e[tag=${tag},limit=1] minecraft:movement_speed base set 0`).catch(() => {});
+      let ok = false;
+      for (let i = 0; i < 30 && !ok; i++) {
+        const line = await S.cmd(`uitest militiavisual @e[tag=${tag},limit=1]`, /uitest militiavisual/, 5000).catch(() => "");
+        ok = /count=1/.test(line) && /otype=VILLAGER/.test(line) && /head=(IRON|DIAMOND)_HELMET/.test(line)
+          && /chest=(IRON|DIAMOND)_CHESTPLATE/.test(line) && /\shand=AIR\b/.test(line) && /\soff=AIR\b/.test(line)
+          && /\sohand=(IRON_SWORD|BOW)\b/.test(line);
+        if (!ok) await t.sleep(300);
+      }
+      if (!ok) bad.push(`${tag} 的视觉盔甲架没生成或装备没同步`);
+    }
+    const aimAt = async (x) => {
+      // 用 yaw/pitch 明确对准胸口：控制台 tp … facing 以脚底为起点算俯仰，会仰头把民兵压到画面底部
+      const cx = x, cy = MY, cz = MZ + 4.3;
+      const dx = x - cx, dz = (MZ + 0.5) - cz, dy = (MY + 1.05) - (cy + 1.62);
+      const yaw = (Math.atan2(-dx, dz) * 180) / Math.PI;
+      const pitch = (-Math.atan2(dy, Math.hypot(dx, dz)) * 180) / Math.PI;
+      await S.cmd(`minecraft:tp ${NAME} ${cx.toFixed(2)} ${cy} ${cz.toFixed(2)} ${yaw.toFixed(1)} ${pitch.toFixed(1)}`);
+    };
+    await aimAt(MX + 0.5); // 先传过去等新区域的地形和民兵画出来，否则第一张民兵图只有天空
+    await t.sleep(6000);
+    for (const m of [
+      { tag: "mwt_shot_militia1", x: MX + 0.5, name: "c046-militia-iron", expect: "村民民兵（村民/渔夫外形，不是僵尸或玩家）：身穿原版铁头盔、铁胸甲、铁护腿、铁靴子，手里只拿着一把铁剑（不是两把）；装备位置和身体对齐自然，头顶有「民兵 · 战士」名字；没有紫黑缺贴图，也没有多出来的盔甲架模型" },
+      { tag: "mwt_shot_militia2", x: MX + 3.5, name: "c047-militia-diamond", expect: "村民民兵（村民/渔夫外形）：身穿原版钻石头盔、钻石胸甲、钻石护腿、钻石靴子，手里只拿着一把弓（不是两把）；装备位置和身体对齐自然，头顶有「民兵 · 弓箭手」名字；没有紫黑缺贴图，也没有多出来的盔甲架模型" },
+    ]) {
+      await aimAt(m.x);
+      await t.sleep(3000);
+      await shot(m.name, m.expect, { region: CENTER, regionName: "画面中间（民兵）" });
+    }
+    await S.cmd(`minecraft:kill @e[tag=mwt_shot_militia1]`).catch(() => {});
+    await S.cmd(`minecraft:kill @e[tag=mwt_shot_militia2]`).catch(() => {});
+    await t.sleep(600);
+
     t.step("召唤精灵猫，对准它截图");
     await S.cmd(`minecraft:tp ${NAME} ${SX + 0.5} ${SY} ${SZ + 0.5} -90 10`);
     await t.sleep(2500);

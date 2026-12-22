@@ -33,23 +33,23 @@ final class ScoreboardHud implements Listener {
     private static final long ERROR_LOG_INTERVAL_MS = 60_000L;
 
     // 固定的前缀和固定行只建一次，避免每秒每玩家重复创建 Component
-    private static final Component L_RANK = Component.text("境界 ", NamedTextColor.GRAY);
-    private static final Component L_HOURS = Component.text("累计专注 ", NamedTextColor.GRAY);
-    private static final Component L_COINS = Component.text("金币 ", NamedTextColor.GRAY);
-    private static final Component L_TODAY = Component.text("今日专注 ", NamedTextColor.GRAY);
-    private static final Component L_STREAK = Component.text("连续专注 ", NamedTextColor.GRAY);
-    private static final Component L_REVIVE = Component.text("今日复活 ", NamedTextColor.GRAY);
+    private static final Component L_RANK = Component.text("境界 ", NamedTextColor.WHITE);
+    private static final Component L_HOURS = Component.text("累计专注 ", NamedTextColor.WHITE);
+    private static final Component L_COINS = Component.text("金币 ", NamedTextColor.WHITE);
+    private static final Component L_TODAY = Component.text("今日专注 ", NamedTextColor.WHITE);
+    private static final Component L_STREAK = Component.text("连续专注 ", NamedTextColor.WHITE);
+    private static final Component L_REVIVE = Component.text("今日复活 ", NamedTextColor.WHITE);
     private static final Component L_TIMER = Component.text("番茄钟 ", NamedTextColor.AQUA);
-    private static final Component L_NEXT = Component.text("下一境界 ", NamedTextColor.GRAY);
-    private static final Component L_EVENT = Component.text("世界事件 ", NamedTextColor.GRAY);
-    private static final Component EVENT_OFF = L_EVENT.append(Component.text("已关闭", NamedTextColor.GRAY));
-    private static final Component MOON_NORMAL = Component.text("月相 ", NamedTextColor.GRAY)
-            .append(Component.text("正常", NamedTextColor.GRAY));
-    private static final Component MOON_BLOOD = Component.text("月相 ", NamedTextColor.GRAY)
+    private static final Component L_NEXT = Component.text("下一境界 ", NamedTextColor.WHITE);
+    private static final Component L_EVENT = Component.text("世界事件 ", NamedTextColor.WHITE);
+    private static final Component EVENT_OFF = L_EVENT.append(Component.text("已关闭", NamedTextColor.WHITE));
+    private static final Component MOON_NORMAL = Component.text("月相 ", NamedTextColor.WHITE)
+            .append(Component.text("正常", NamedTextColor.GREEN));
+    private static final Component MOON_BLOOD = Component.text("月相 ", NamedTextColor.WHITE)
             .append(Component.text("血月", NamedTextColor.RED));
-    private static final Component MOON_BLACK = Component.text("月相 ", NamedTextColor.GRAY)
+    private static final Component MOON_BLACK = Component.text("月相 ", NamedTextColor.WHITE)
             .append(Component.text("黑月", NamedTextColor.LIGHT_PURPLE));
-    private static final Component MOON_DEATH = Component.text("月相 ", NamedTextColor.GRAY)
+    private static final Component MOON_DEATH = Component.text("月相 ", NamedTextColor.WHITE)
             .append(Component.text("死月", NamedTextColor.DARK_GRAY));
 
     private final JiangHu plugin;
@@ -130,7 +130,7 @@ final class ScoreboardHud implements Listener {
         List<Component> out = new ArrayList<>();
         JsonObject c = plugin.cache.get(p.getUniqueId());
         if (c == null) {
-            out.add(Component.text("正在同步网页数据…", NamedTextColor.GRAY));
+            out.add(Component.text("正在同步网页数据…", NamedTextColor.WHITE));
             return out;
         }
         int lv = intField(c, "level", 0);
@@ -139,7 +139,7 @@ final class ScoreboardHud implements Listener {
         out.add(L_HOURS.append(Component.text(fmt1(hours) + " 小时", NamedTextColor.YELLOW)));
         out.add(L_COINS.append(Component.text(String.valueOf(intField(c, "coins", 0)), NamedTextColor.GOLD)));
         out.add(L_TODAY.append(Component.text(intField(c, "today", 0) + " 分钟", NamedTextColor.WHITE)));
-        out.add(L_STREAK.append(Component.text(intField(c, "streak", 0) + " 天", NamedTextColor.WHITE)));
+        out.add(L_STREAK.append(Component.text(JiangHu.streakDays(c) + " 天", NamedTextColor.WHITE)));
         if (plugin.revives != null) {
             int[] rc = plugin.revives.hudCounts(p.getUniqueId(), p.getName());
             out.add(L_REVIVE
@@ -150,8 +150,11 @@ final class ScoreboardHud implements Listener {
         long now = System.currentTimeMillis();
         if (runUntil > now) {
             long left = runUntil - now;
-            out.add(L_TIMER.append(Component.text(
-                    String.format(Locale.ROOT, "还剩 %02d:%02d", left / 60000, (left % 60000) / 1000), NamedTextColor.AQUA)));
+            Component timer = L_TIMER.append(Component.text(
+                    String.format(Locale.ROOT, "还剩 %02d:%02d", left / 60000, (left % 60000) / 1000), NamedTextColor.AQUA));
+            String label = JiangHu.focusLabel(c);
+            if (!label.isEmpty()) timer = timer.append(Component.text(" · " + label, NamedTextColor.WHITE));
+            out.add(timer);
         } else {
             JsonElement nextEl = c.get("next");
             double nextHours = nextEl != null && nextEl.isJsonObject()
@@ -176,7 +179,7 @@ final class ScoreboardHud implements Listener {
             if (ev != null) {
                 out.add(L_EVENT.append(Component.text(ev.name + " · 还剩 " + we.remainingDays() + " 天", ev.textColor)));
             } else {
-                out.add(L_EVENT.append(Component.text("无 · 下次 " + we.nextEventDays() + " 天后", NamedTextColor.GRAY)));
+                out.add(L_EVENT.append(Component.text("无 · 下次 " + we.nextEventDays() + " 天后", NamedTextColor.WHITE)));
             }
         }
         return out;

@@ -51,7 +51,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | dialog <main|homes|claims|players|travel|style|tools|misc>");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>");
     }
 
     @Override
@@ -96,10 +96,12 @@ public final class UITest extends JavaPlugin {
                 case "style" -> "openStyle";
                 case "tools" -> "openTools";
                 case "misc" -> "openMisc";
+                case "revive" -> "openRevive";
+                case "guide" -> "openGuide";
                 default -> null;
             };
             if (method == null) {
-                sender.sendMessage("用法：/uitest dialog main|homes|claims|players|travel|style|tools|misc");
+                sender.sendMessage("用法：/uitest dialog main|homes|claims|players|travel|style|tools|misc|revive|guide");
                 return true;
             }
             try { // 真客户端截图剧本用：直接打开 MiniWorld 的原生 Dialog 子页，绕过已有窗口

@@ -61,12 +61,61 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
+import java.util.regex.Pattern;
 
 public final class JiangHu extends JavaPlugin implements Listener {
     static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
     /** PDC 命名空间固定为 jianghu，改插件显示名也不丢旧存档里的数据 */
     static final String LEGACY_NAMESPACE = "jianghu";
     static final Component PREFIX = Component.text("[迷你世界] ", NamedTextColor.GOLD);
+    /** 专注标签所有展示最多 10 个 Unicode 码点（超过取前 9 个 + …），与 Worker 清洗规则一致 */
+    static final int FOCUS_LABEL_MAX_CODEPOINTS = 10;
+    private static final Pattern FOCUS_LABEL_HEX = Pattern.compile("§[xX](?:§[0-9a-fA-F]){6}|§[xX][0-9a-fA-F]{6}");
+    private static final Pattern FOCUS_LABEL_FORMAT = Pattern.compile("§[0-9a-fA-Fk-oK-OrR]");
+    private static final Pattern FOCUS_LABEL_CONTROL = Pattern.compile("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]");
+    private static final Pattern FOCUS_LABEL_SPACE = Pattern.compile("(?U)\\s+");
+
+    static String sanitizeFocusLabel(String raw, int max) {
+        if (raw == null || raw.isEmpty() || max <= 0) return "";
+        String s = FOCUS_LABEL_HEX.matcher(raw).replaceAll("");
+        s = FOCUS_LABEL_FORMAT.matcher(s).replaceAll("");
+        s = s.replace("§", "");
+        s = FOCUS_LABEL_CONTROL.matcher(s).replaceAll(" ");
+        s = FOCUS_LABEL_SPACE.matcher(s).replaceAll(" ").strip();
+        if (s.isEmpty()) return "";
+        if (s.codePointCount(0, s.length()) <= max) return s;
+        return s.substring(0, s.offsetByCodePoints(0, max - 1)) + "…";
+    }
+
+    /** 只读本人 cache 的 running_label；旧 Worker 没有这个字段或是异常类型时返回空串 */
+    static String focusLabel(JsonObject c) {
+        if (c == null) return "";
+        JsonElement e = c.get("running_label");
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) return "";
+        return sanitizeFocusLabel(e.getAsString(), FOCUS_LABEL_MAX_CODEPOINTS);
+    }
+
+    static long runningEnd(JsonObject c) {
+        if (c == null) return 0;
+        JsonElement e = c.get("running");
+        if (e == null || !e.isJsonPrimitive()) return 0;
+        try {
+            return e.getAsLong();
+        } catch (RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    static long focusRemainingMinutes(JsonObject c, long now) {
+        long end = runningEnd(c);
+        if (end <= now) return 0;
+        return Math.max(1, (end - now + 59_999) / 60_000);
+    }
+
+    static String focusStatus(JsonObject c, long now) {
+        long mins = focusRemainingMinutes(c, now);
+        return mins > 0 ? "专注中 · 剩 " + mins + " 分钟" : "";
+    }
 
     static NamespacedKey key(String k) {
         return new NamespacedKey(LEGACY_NAMESPACE, k);
@@ -127,11 +176,27 @@ public final class JiangHu extends JavaPlugin implements Listener {
             shopGui.open(p, null, 0);
         } else if (page.startsWith("spirit")) {
             menuGui.openSpirits(p);
+        } else if (page.startsWith("guide")) {
+            if (dialogMenus != null && dialogMenus.supported(p)) dialogMenus.openGuide(p);
+            else menuGui.openGuide(p);
+        } else if (page.startsWith("revive")) {
+            if (dialogMenus != null && dialogMenus.supported(p)) dialogMenus.openRevive(p);
+            else menuGui.openRevive(p);
         } else if (dialogMenus != null && dialogMenus.supported(p)) {
             dialogMenus.openMain(p);
         } else {
             menuGui.open(p);
         }
+    }
+
+    /** /menu 的可选页名：guide/新手指南、revive/复活，其他都回主菜单 */
+    private static String menuPage(String[] args) {
+        String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
+        return switch (sub) {
+            case "guide", "新手指南" -> "guide";
+            case "revive", "复活" -> "revive";
+            default -> "menu";
+        };
     }
 
     ShopDialogs dialogs() {
@@ -404,6 +469,195 @@ public final class JiangHu extends JavaPlugin implements Listener {
         JsonArray snapshot = ranks;
         for (JsonElement e : snapshot) if (e.getAsJsonObject().get("level").getAsInt() == level) return e.getAsJsonObject();
         return null;
+    }
+
+    record StreakTier(int days, int need, double mult) {
+    }
+
+    private static final int[] STREAK_TIER_DAYS = {3, 7, 30};
+    private static final double[] STREAK_TIER_MULT = {1.1, 1.2, 1.3};
+
+    static double streakMult(int streak) {
+        double m = 1.0;
+        for (int i = 0; i < STREAK_TIER_DAYS.length; i++) if (streak >= STREAK_TIER_DAYS[i]) m = STREAK_TIER_MULT[i];
+        return m;
+    }
+
+    static StreakTier nextStreakTier(int streak) {
+        int s = Math.max(0, streak);
+        for (int i = 0; i < STREAK_TIER_DAYS.length; i++)
+            if (s < STREAK_TIER_DAYS[i]) return new StreakTier(STREAK_TIER_DAYS[i], STREAK_TIER_DAYS[i] - s, STREAK_TIER_MULT[i]);
+        return null;
+    }
+
+    static double normalizeStreakBonus(double v) {
+        if (v > 0 && v < 1) return 1 + v; // 兼容分数形式 0.1 = +10%
+        return v >= 1 ? v : 1;
+    }
+
+    static String streakMultText(double mult) {
+        return "×" + String.format(Locale.ROOT, "%.1f", normalizeStreakBonus(mult));
+    }
+
+    static String streakTierHint(StreakTier tier) {
+        return tier == null ? "已达最高档" : "再连续 " + tier.need() + " 天到 " + streakMultText(tier.mult());
+    }
+
+    static boolean rankHasReward(JsonObject r) {
+        if (r == null) return false;
+        if (!strOr(r, "reward", "").isBlank()) return true;
+        JsonElement permsEl = r.get("perms");
+        if (permsEl != null && permsEl.isJsonArray()) {
+            for (JsonElement pe : permsEl.getAsJsonArray()) {
+                if (pe == null || !pe.isJsonPrimitive() || !pe.getAsJsonPrimitive().isString()) continue;
+                String perm = pe.getAsString().trim();
+                if (!perm.isEmpty() && !perm.startsWith("-")) return true;
+            }
+        }
+        JsonElement itemsEl = r.get("items");
+        if (itemsEl != null && itemsEl.isJsonArray() && !itemsEl.getAsJsonArray().isEmpty()) return true;
+        for (String k : new String[]{"claim", "fly_claim", "fly_global", "limit_add"})
+            if (numOr(r, k, 0) > 0) return true;
+        if (numOrNull(r, "discount") != null) return true;
+        return boolOrNull(r, "limit_double") == Boolean.TRUE;
+    }
+
+    static JsonObject nextUnlockRank(JsonArray ranks, int level) {
+        if (ranks == null) return null;
+        for (JsonElement e : ranks) {
+            if (e == null || !e.isJsonObject()) continue;
+            JsonObject r = e.getAsJsonObject();
+            if (intOr(r, "level", 0) > level && rankHasReward(r)) return r;
+        }
+        return null;
+    }
+
+    JsonObject nextUnlockRank(int level) {
+        return nextUnlockRank(ranks, level);
+    }
+
+    static JsonObject nextUnlockOf(JsonArray ranks, JsonObject c) {
+        if (c != null) {
+            JsonElement e = c.get("next_unlock");
+            if (e != null) {
+                if (e.isJsonNull()) return null; // 新 Worker 明确表示已满级
+                if (e.isJsonObject()) return e.getAsJsonObject();
+            }
+        }
+        return nextUnlockRank(ranks, c == null ? 0 : intOr(c, "level", 0));
+    }
+
+    JsonObject nextUnlockOf(JsonObject c) {
+        return nextUnlockOf(ranks, c);
+    }
+
+    static int streakDays(JsonObject c) {
+        if (c == null) return 0;
+        Double sd = numOrNull(c, "streak_days");
+        if (sd != null) return Math.max(0, (int) Math.round(sd));
+        return Math.max(0, intOr(c, "streak", 0));
+    }
+
+    static double streakMultOf(JsonObject c) {
+        Double m = numOrNull(c, "streak_mult");
+        return m != null ? normalizeStreakBonus(m) : streakMult(streakDays(c));
+    }
+
+    static StreakTier streakNextOf(JsonObject c) {
+        if (c != null) {
+            JsonElement e = c.get("streak_next");
+            if (e != null && e.isJsonNull()) return null;
+            if (e != null && e.isJsonObject()) {
+                JsonObject o = e.getAsJsonObject();
+                Double need = numOrNull(o, "need");
+                Double mult = numOrNull(o, "mult");
+                if (need != null || mult != null)
+                    return new StreakTier(intOr(o, "days", 0), need == null ? 0 : Math.max(0, (int) Math.round(need)),
+                            mult == null ? 1 : normalizeStreakBonus(mult));
+            }
+        }
+        return nextStreakTier(streakDays(c));
+    }
+
+    static String streakLine(JsonObject c) {
+        return "连续加成：金币 " + streakMultText(streakMultOf(c)) + "（" + streakTierHint(streakNextOf(c)) + "）";
+    }
+
+    static String nextUnlockWhenText(JsonObject c, JsonObject nu) {
+        if (nu == null) return "";
+        double left = numOr(nu, "hours", 0) - numOr(c, "hours", 0);
+        return left <= 0 ? "已达标" : String.format(Locale.ROOT, "还差 %.1f 小时", left);
+    }
+
+    static String nextUnlockLine(JsonObject c, JsonObject nu) {
+        if (nu == null) return "下一级解锁：已满级，全部等级奖励已解锁";
+        String reward = strOr(nu, "reward", "").trim();
+        String name = strOr(nu, "name", "");
+        return "下一级解锁：Lv." + intOr(nu, "level", 0) + " " + name + (reward.isEmpty() ? "" : " · " + reward)
+                + "（" + nextUnlockWhenText(c, nu) + "）";
+    }
+
+    static String focusEventText(JsonObject d, int left, boolean hasRevives) {
+        int minutes = intOr(d, "minutes", 0);
+        int tom = intOr(d, "tomatoes", 1);
+        int coins = intOr(d, "coins", 0);
+        String base = "&a完成一个 " + minutes + " 分钟的番茄，获得 &e" + tom + " 个番茄、" + coins + " 金币";
+        Boolean firstToday = boolOrNull(d, "first_today");
+        Integer streak = intOrNull(d, "streak");
+        Double bonusRaw = numOrNull(d, "streak_bonus");
+        if (firstToday == null && streak == null && bonusRaw == null)
+            return base + (hasRevives ? "（今日复活还剩 " + left + " 次）" : "");
+        List<String> notes = new ArrayList<>();
+        if (Boolean.TRUE.equals(firstToday)) notes.add("今日首个双倍");
+        if (bonusRaw != null) {
+            double bonus = normalizeStreakBonus(bonusRaw);
+            if (bonus > 1.0001) {
+                int pct = (int) Math.round((bonus - 1) * 100);
+                notes.add(streak != null ? "连续 " + streak + " 天金币 +" + pct + "%" : "连续加成 +" + pct + "%");
+            }
+        }
+        if (hasRevives) notes.add("今日复活还剩 " + left + " 次"); // 放最后，兼容「今日复活还剩 N 次」旧正则
+        return base + (notes.isEmpty() ? "" : "（" + String.join("、", notes) + "）");
+    }
+
+    static int intOr(JsonObject o, String k, int def) {
+        Double v = numOrNull(o, k);
+        return v == null ? def : (int) Math.round(v);
+    }
+
+    static double numOr(JsonObject o, String k, double def) {
+        Double v = numOrNull(o, k);
+        return v == null ? def : v;
+    }
+
+    static String strOr(JsonObject o, String k, String def) {
+        if (o == null) return def;
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) return def;
+        return e.getAsString();
+    }
+
+    private static Integer intOrNull(JsonObject o, String k) {
+        Double v = numOrNull(o, k);
+        return v == null ? null : (int) Math.round(v);
+    }
+
+    private static Double numOrNull(JsonObject o, String k) {
+        if (o == null) return null;
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) return null;
+        try {
+            return e.getAsDouble();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static Boolean boolOrNull(JsonObject o, String k) {
+        if (o == null) return null;
+        JsonElement e = o.get(k);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isBoolean()) return null;
+        return e.getAsBoolean();
     }
 
     static void msg(CommandSender s, Component c) {
@@ -796,9 +1050,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 // 玩家不在线也要记下今日番茄（被每日复活踢出后在网页专注的情况）
                 int left = revives == null ? 0 : revives.onFocus(uuid, p != null ? p.getName() : null, d);
                 if (p != null) {
-                    int tom = d.has("tomatoes") ? d.get("tomatoes").getAsInt() : 1;
-                    msg(p, "&a完成一个 " + d.get("minutes").getAsInt() + " 分钟的番茄，获得 &e" + tom + " 个番茄、"
-                            + d.get("coins").getAsInt() + " 金币" + (revives == null ? "" : "（今日复活还剩 " + left + " 次）"));
+                    msg(p, focusEventText(d, left, revives != null));
                     p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
                 }
                 return true;
@@ -895,6 +1147,16 @@ public final class JiangHu extends JavaPlugin implements Listener {
         fw.setSilent(false);
     }
 
+    /** 主菜单在线摘要：在线人数和专注中人数都含自己（与在线玩家页「不含自己」不同） */
+    String onlineSummary(long now) {
+        int online = 0, focusing = 0;
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            online++;
+            if (focusRemainingMinutes(cache.get(p.getUniqueId()), now) > 0) focusing++;
+        }
+        return "在线 " + online + " 人 · 专注中 " + focusing + " 人";
+    }
+
     // ---------- 专注进度条：网页或游戏里开的番茄都会显示 ----------
     private void tickBars() {
         long now = System.currentTimeMillis();
@@ -904,7 +1166,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         pendingPluginTp.values().removeIf(t -> t < now);
         for (Player p : Bukkit.getOnlinePlayers()) {
             JsonObject c = cache.get(p.getUniqueId());
-            long end = c != null && c.has("running") ? c.get("running").getAsLong() : 0;
+            long end = runningEnd(c);
             BossBar bar = bars.get(p.getUniqueId());
             if (end <= 0) {
                 if (bar != null) {
@@ -914,7 +1176,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 continue;
             }
             long left = Math.max(0, end - now);
-            String t = String.format("专注中 · 还剩 %02d:%02d", left / 60000, (left % 60000) / 1000);
+            String label = focusLabel(c);
+            String t = label.isEmpty()
+                    ? String.format(Locale.ROOT, "专注中 · 还剩 %02d:%02d", left / 60000, (left % 60000) / 1000)
+                    : String.format(Locale.ROOT, "专注中 · %s · 还剩 %02d:%02d", label, left / 60000, (left % 60000) / 1000);
             if (bar == null) {
                 bar = BossBar.bossBar(Component.text(t), 1f, BossBar.Color.YELLOW, BossBar.Overlay.PROGRESS);
                 bars.put(p.getUniqueId(), bar);
@@ -1882,7 +2147,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (e.getPlayer().isOnline())
                 msg(e.getPlayer(), Component.text("[打开菜单]", NamedTextColor.YELLOW).clickEvent(ClickEvent.runCommand("/menu"))
-                        .append(Component.text(" 也可以按 Shift+F（蹲下按 F）直接打开", NamedTextColor.GRAY)));
+                        .append(Component.text(" 也可以按 Shift+F（蹲下按 F）直接打开", NamedTextColor.GRAY))
+                        .append(Component.text("  ", NamedTextColor.GRAY))
+                        .append(Component.text("[先看新手指南]", NamedTextColor.AQUA).clickEvent(ClickEvent.runCommand("/menu guide"))));
         }, 60L);
     }
 
@@ -1936,7 +2203,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 return true;
             }
             case "menu" -> {
-                openMenu(p, "menu");
+                openMenu(p, menuPage(args));
                 return true;
             }
             case "spirit" -> {
@@ -2038,7 +2305,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 JsonObject r = rank(c.get("level").getAsInt());
                 String rn = r == null ? "?" : r.get("color").getAsString() + r.get("name").getAsString();
                 msg(p, "&f等级：" + rn + " &7(第 " + c.get("level").getAsInt() + " 级)");
-                msg(p, String.format("&f累计专注 &e%.1f&f 小时 · 今日 &e%d&f 分钟 · 连续 &e%d&f 天", c.get("hours").getAsDouble(), c.get("today").getAsInt(), c.get("streak").getAsInt()));
+                msg(p, String.format("&f累计专注 &e%.1f&f 小时 · 今日 &e%d&f 分钟 · 连续 &e%d&f 天", c.get("hours").getAsDouble(), c.get("today").getAsInt(), streakDays(c)));
                 msg(p, "&f金币 &e" + c.get("coins").getAsInt() + " &f· 领地飞行券 &e" + c.get("fly_claim").getAsInt() + " &f· 全图飞行券 &e" + c.get("fly_global").getAsInt());
                 if (revives != null) msg(p, revives.statusLine(p.getUniqueId(), p.getName()));
                 if (c.has("next") && !c.get("next").isJsonNull()) {
@@ -2053,6 +2320,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "revive", "复活" -> revives.command(p, args);
             case "help" -> {
                 msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
+                msg(p, "&e/menu guide &7新手指南；&e/menu revive &7今日复活");
                 msg(p, "&e/web &7网页登录链接");
                 msg(p, "&e/shop &7商店");
                 msg(p, "&7专注计时只能在网页上开（/web），游戏里会显示进度条");

@@ -167,6 +167,64 @@ function unlockLv(perm) {
   const r = (CFG?.ranks || []).find((x) => (x.perms || []).includes(perm));
   return r ? (r.level === 0 ? "一开始就有" : `Lv.${r.level} 解锁`) : "";
 }
+const STREAK_TIERS = [[3, 1.1], [7, 1.2], [30, 1.3]];
+function streakMult(streak) {
+  let m = 1;
+  for (const [d, x] of STREAK_TIERS) if (Number(streak) >= d) m = x;
+  return m;
+}
+function nextStreakTier(streak) {
+  const s = Math.max(0, Number(streak) || 0);
+  const t = STREAK_TIERS.find(([d]) => s < d);
+  return t ? { days: t[0], need: t[0] - s, mult: t[1] } : null;
+}
+function rankHasReward(r) {
+  if (!r || typeof r !== "object") return false;
+  if (typeof r.reward === "string" && r.reward.trim() !== "") return true;
+  if (Array.isArray(r.perms) && r.perms.some((p) => typeof p === "string" && p.trim() !== "" && !p.trim().startsWith("-"))) return true;
+  if (Array.isArray(r.items) && r.items.length > 0) return true;
+  for (const k of ["claim", "fly_claim", "fly_global", "limit_add"]) if (Number(r[k]) > 0) return true;
+  if (typeof r.discount === "number" && Number.isFinite(r.discount)) return true;
+  return r.limit_double === true;
+}
+function nextUnlockRank(level, ranks = CFG?.ranks || []) {
+  const cur = Number(level) || 0;
+  for (const r of ranks) {
+    if (Number(r.level) > cur && rankHasReward(r)) return { level: r.level, name: r.name, hours: r.hours, reward: typeof r.reward === "string" ? r.reward : "" };
+  }
+  return null;
+}
+const multText = (m) => `×${(Number(m) || 1).toFixed(1)}`;
+function streakHint(t) { return t ? `再连续 ${t.need} 天到 ${multText(t.mult)}` : "已达最高档"; }
+function bonusInfo(me = ME, ranks = CFG?.ranks || []) {
+  const sd = me?.streak_days ?? me?.streak ?? 0;
+  return {
+    sd,
+    sm: me?.streak_mult ?? streakMult(sd),
+    sn: me?.streak_next !== undefined ? me.streak_next : nextStreakTier(sd),
+    nu: me?.next_unlock !== undefined ? me.next_unlock : nextUnlockRank(me?.level ?? 0, ranks),
+  };
+}
+function labelText(v) {
+  const s = String(v ?? "").trim();
+  return s || "未填";
+}
+function bjTime(ms) {
+  if (ms == null) return "";
+  const t = Number(ms);
+  return Number.isFinite(t) ? new Date(t + 8 * 3600e3).toISOString().slice(0, 16).replace("T", " ") : "";
+}
+function fmtMin(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? +n.toFixed(2) : 0;
+}
+function focusRewardNote(r) {
+  const notes = [];
+  if (r?.firstToday ?? r?.first_today) notes.push("今日首个双倍");
+  const sb = Number(r?.streak_bonus ?? streakMult(Number(r?.streak) || 0));
+  if (sb > 1.0001) notes.push(`连续 ${r?.streak ?? "?"} 天金币 +${Math.round((sb - 1) * 100)}%`);
+  return notes.length ? `（${notes.join("、")}）` : "";
+}
 function guide() {
   const L = unlockLv;
   const ranks = CFG?.ranks || [];
@@ -369,12 +427,13 @@ function timer() {
 }
 
 function focusFoot() {
-  const r = ME.rank, n = ME.next;
+  const r = ME.rank, n = ME.next, b = bonusInfo(), nu = b.nu;
   const pct = n ? Math.min(100, ((ME.hours - r.hours) / (n.hours - r.hours)) * 100) : 100;
   return `<div class="level foot">
     <div class="top"><span class="nm">Lv.${ME.level} ${esc(r.name)}</span><span class="note">${n ? `还差 ${(n.hours - ME.hours).toFixed(1)} 小时升级` : "已满级"}</span></div>
     <div class="track"><i style="width:${pct}%"></i></div>
-    <div class="note">累计 ${ME.hours.toFixed(1)} 小时 · 连续 ${ME.streak} 天</div>
+    <div class="note">累计 ${ME.hours.toFixed(1)} 小时 · 连续 ${b.sd} 天 · 金币加成 ${multText(b.sm)}（${streakHint(b.sn)}）</div>
+    <div class="note">下一级解锁：${nu ? `Lv.${nu.level} ${esc(nu.name)} · ${esc(nu.reward)}（还差 ${Math.max(0, nu.hours - ME.hours).toFixed(1)} 小时）` : "已满级，全部等级奖励已解锁"}</div>
   </div>`;
 }
 function nav() {
@@ -421,14 +480,29 @@ async function renderPage() {
       + `<p class="note">本周</p><div class="list">${BOARD.week.length ? BOARD.week.map((r, i) => row(r, i, (r.minutes / 60).toFixed(1) + " 小时")).join("") : `<div class="empty">还没有人上榜</div>`}</div>`;
   } else if (page === "history") {
     el.innerHTML = `<div class="empty">加载中…</div>`;
-    const h = await api("/api/history"); if (h.error) return;
-    const map = Object.fromEntries(h.days.map((d) => [d.day, d.focus_sec]));
+    const h = await api("/api/history"); if (h.error) { el.innerHTML = `<div class="empty">${esc(h.error)}</div>`; return; }
+    const days = Array.isArray(h.days) ? h.days : [], ledger = Array.isArray(h.ledger) ? h.ledger : [];
+    const focus = Array.isArray(h.focus) ? h.focus : [], tags = Array.isArray(h.tags) ? h.tags : [];
+    const map = Object.fromEntries(days.map((d) => [d.day, d.focus_sec]));
     const arr = []; for (let i = 29; i >= 0; i--) arr.push(map[new Date(Date.now() + 8 * 3600e3 - i * 86400e3).toISOString().slice(0, 10)] || 0);
     const max = Math.max(3600, ...arr);
+    const coinText = (v) => { const n = Number(v) || 0; return `<span class="${n >= 0 ? "plus" : "minus"}">${n >= 0 ? "+" : ""}${n}</span>`; };
     el.innerHTML = `<p class="note" style="margin-bottom:8px">近 30 天</p><div class="days">${arr.map((s) => `<i title="${Math.round(s / 60)} 分钟" style="height:${(s / max) * 100}%"></i>`).join("")}</div>
-      <div class="list">${h.ledger.length ? h.ledger.map((l) => `<div class="row"><span class="grow">${esc(l.reason)}</span><span class="${l.delta >= 0 ? "plus" : "minus"}">${l.delta >= 0 ? "+" : ""}${l.delta}</span></div>`).join("") : `<div class="empty">还没有记录</div>`}</div>`;
+      <p class="note" style="margin:14px 0 4px">近 7 天标签</p>
+      <div class="list">${tags.length ? tags.map((x) => `<div class="row"><span class="grow">${esc(labelText(x.label))}</span><span class="d">${Number(x.sessions) || 0} 次 · ${fmtMin(x.minutes)} 分钟</span>${coinText(x.coins)}</div>`).join("") : `<div class="empty">近 7 天还没有专注记录</div>`}</div>
+      <p class="note" style="margin:14px 0 4px">最近专注</p>
+      <div class="list">${focus.length ? focus.map((x) => `<div class="row"><span class="d">${esc(bjTime(x.finished ?? x.start))}</span><span class="grow">${esc(labelText(x.label))}</span><span class="d">${fmtMin(x.minutes)} 分钟</span>${coinText(x.coins)}</div>`).join("") : `<div class="empty">还没有完成的专注</div>`}</div>
+      <p class="note" style="margin:14px 0 4px">金币流水</p>
+      <div class="list">${ledger.length ? ledger.map((l) => `<div class="row"><span class="grow">${esc(l.reason)}</span><span class="${l.delta >= 0 ? "plus" : "minus"}">${l.delta >= 0 ? "+" : ""}${l.delta}</span></div>`).join("") : `<div class="empty">还没有记录</div>`}</div>`;
   } else if (page === "levels") {
-    el.innerHTML = `<p class="note" style="margin-bottom:6px">每升一级另送 等级×20 金币</p><div class="list">${CFG.ranks.slice(1).map((r) => `<div class="row ${r.level === ME.level ? "cur" : ""} ${r.level < ME.level ? "got" : ""}"><span class="i">${r.level}</span><span>${esc(r.name)}</span><span class="d">${r.hours} 小时</span><span class="grow" style="text-align:right">${esc(r.reward)}</span></div>`).join("")}</div>`;
+    const b = bonusInfo(), nu = b.nu;
+    el.innerHTML = `<p class="note" style="margin-bottom:6px">连续 ${b.sd} 天 · 金币加成 ${multText(b.sm)}（${streakHint(b.sn)}）</p>
+      <p class="note" style="margin-bottom:6px">下一级解锁：${nu ? `Lv.${nu.level} ${esc(nu.name)}（还差 ${Math.max(0, nu.hours - ME.hours).toFixed(1)} 小时）· ${esc(nu.reward)}` : "已满级，全部等级奖励已解锁"}</p>
+      <p class="note" style="margin-bottom:6px">每升一级另送 等级×20 金币</p>
+      <div class="list">${CFG.ranks.slice(1).map((r) => {
+        const mark = nu && r.level === nu.level ? `<span class="d">下一级解锁</span>` : "";
+        return `<div class="row ${r.level === ME.level ? "cur" : ""} ${r.level < ME.level ? "got" : ""}"><span class="i">${r.level}</span><span>${esc(r.name)}</span>${mark}<span class="d">${r.hours} 小时</span><span class="grow" style="text-align:right">${esc(r.reward)}</span></div>`;
+      }).join("")}</div>`;
   } else if (page === "admin") {
     const r = await api("/api/admin", { action: "list" }); if (!CFG) return; if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
     ADM = r.players;
@@ -546,12 +620,13 @@ async function finishFocus(tries = 0) {
     return;
   }
   beep();
-  if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.tomatoes} 个番茄、+${r.coins} 金币` });
+  const noteText = focusRewardNote(r);
+  if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.tomatoes} 个番茄、+${r.coins} 金币${noteText}` });
   if (document.fullscreenElement) document.exitFullscreen();
   wake?.release?.();
   await load();
   if (r.levelups?.length) levelupModal(r.levelups);
-  else toast(`完成，获得 ${r.tomatoes} 个番茄、+${r.coins} 金币${r.firstToday ? "（今日首个双倍）" : ""}`);
+  else toast(`完成，获得 ${r.tomatoes} 个番茄、+${r.coins} 金币${noteText}`);
 }
 function startTick() {
   clearInterval(tick);

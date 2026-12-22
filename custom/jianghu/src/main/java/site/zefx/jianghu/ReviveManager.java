@@ -52,6 +52,10 @@ final class ReviveManager implements Listener {
         boolean locked;
     }
 
+    /** 菜单展示用的只读快照：今日剩余、今日番茄、已用、是否锁定、日期 */
+    record Snapshot(int remaining, int tomatoes, int used, boolean locked, String day) {
+    }
+
     private final JiangHu plugin;
     private final File file;
     private final Map<UUID, State> players = new HashMap<>();
@@ -339,6 +343,14 @@ final class ReviveManager implements Listener {
         return new int[]{remaining(s), s.tomatoes};
     }
 
+    /** 给菜单用（只读快照，不改状态、不落盘）：无记录或跨日时按重置后的值返回，真正清零由定时/登录/同步负责 */
+    synchronized Snapshot snapshot(UUID u) {
+        State s = players.get(u);
+        String d = today();
+        if (s == null || !d.equals(s.day)) return new Snapshot(dailyLives(), 0, 0, false, d);
+        return new Snapshot(remaining(s), s.tomatoes, s.used, s.locked, s.day);
+    }
+
     synchronized String statusLine(UUID u, String name) {
         State s = state(u, name);
         String who = s.name.isEmpty() ? u.toString() : s.name;
@@ -350,6 +362,32 @@ final class ReviveManager implements Listener {
         for (Map.Entry<UUID, State> e : players.entrySet())
             if (e.getValue().name != null && e.getValue().name.equalsIgnoreCase(name)) return e.getKey();
         return null;
+    }
+
+    /** 清空所有已知记录（含离线），和 /jh revive reset all 一致；锁内只改内存和主线程写盘，消息由调用方发 */
+    synchronized void resetAll() {
+        String d = today();
+        for (State s : players.values()) {
+            s.day = d;
+            s.used = 0;
+            s.tomatoes = 0;
+            s.locked = false;
+        }
+        save();
+    }
+
+    /** 重置单个玩家，返回显示名（找不到返回 null）；锁内只改内存和主线程写盘，消息由调用方发 */
+    synchronized String resetOne(String who) {
+        Player on = Bukkit.getPlayerExact(who);
+        UUID u = on != null ? on.getUniqueId() : findUuid(who);
+        if (u == null) return null;
+        State s = state(u, on != null ? on.getName() : null);
+        s.day = today();
+        s.used = 0;
+        s.tomatoes = 0;
+        s.locked = false;
+        save();
+        return s.name.isEmpty() ? who : s.name;
     }
 
     private void help(CommandSender s) {
@@ -402,32 +440,13 @@ final class ReviveManager implements Listener {
                     JiangHu.msg(sender, "&e/jh revive reset <玩家|all>");
                     return true;
                 }
-                synchronized (this) {
-                    String d = today();
-                    if (who.equalsIgnoreCase("all")) {
-                        for (State s : players.values()) {
-                            s.day = d;
-                            s.used = 0;
-                            s.tomatoes = 0;
-                            s.locked = false;
-                        }
-                        save();
-                        JiangHu.msg(sender, "&a已重置所有人的今日复活状态");
-                    } else {
-                        Player on = Bukkit.getPlayerExact(who);
-                        UUID u = on != null ? on.getUniqueId() : findUuid(who);
-                        if (u == null) {
-                            JiangHu.msg(sender, "&c找不到玩家 " + who);
-                            return true;
-                        }
-                        State s = state(u, on != null ? on.getName() : null);
-                        s.day = d;
-                        s.used = 0;
-                        s.tomatoes = 0;
-                        s.locked = false;
-                        save();
-                        JiangHu.msg(sender, "&a已重置 " + (s.name.isEmpty() ? who : s.name) + " 的今日复活状态");
-                    }
+                if (who.equalsIgnoreCase("all")) {
+                    resetAll();
+                    JiangHu.msg(sender, "&a已重置所有人的今日复活状态");
+                } else {
+                    String name = resetOne(who);
+                    if (name == null) JiangHu.msg(sender, "&c找不到玩家 " + who);
+                    else JiangHu.msg(sender, "&a已重置 " + name + " 的今日复活状态");
                 }
             }
             case "day", "日期" -> {

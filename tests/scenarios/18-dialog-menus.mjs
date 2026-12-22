@@ -2,10 +2,67 @@
 // 多块领地（列表、改名、信任/取消信任、爆炸开关、放弃脚下/全部）、在线玩家页（tpa/tpahere/私聊/信任）、
 // 主菜单里的领地/家/玩家/消息设置入口；以及放箱子不会自动圈地。机器人走 ViaVersion 旧协议，实际点的是箱子回退界面。
 import fs from "node:fs";
+import path from "node:path";
 import vec3 from "vec3";
+import { offlineUuid, sleep, run } from "../harness/util.mjs";
 import { resetPlayer, setLevel, arena, tp } from "./_lib.mjs";
 
 const { Vec3 } = vec3;
+const PW = "test-pass-123";
+
+function allJars(root) {
+  const out = [];
+  for (const e of fs.readdirSync(root, { withFileTypes: true })) {
+    const p = path.join(root, e.name);
+    if (e.isDirectory()) out.push(...allJars(p));
+    else if (e.name.endsWith(".jar")) out.push(p);
+  }
+  return out;
+}
+
+async function webLogin(t, name) {
+  const sp = await t.worker.server("/api/server/setpw", { uuid: offlineUuid(name), name, password: PW });
+  if (sp.error) throw new Error(`${name} 设置网页密码失败：${sp.error}`);
+  const lr = await fetch(t.worker.url + "/api/login", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, password: PW }),
+  });
+  const cookie = (lr.headers.get("set-cookie") || "").split(";")[0];
+  if (!cookie.startsWith("jh=")) throw new Error(`${name} 网页登录失败：${await lr.text()}`);
+  return cookie;
+}
+
+async function webFocus(t, cookie, body) {
+  const r = await fetch(t.worker.url + "/api/focus/start", {
+    method: "POST", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (j.error) throw new Error("开始番茄失败：" + j.error);
+}
+
+async function webCancel(t, cookie) {
+  const r = await fetch(t.worker.url + "/api/focus/cancel", {
+    method: "POST", headers: { "content-type": "application/json", cookie }, body: "{}",
+  });
+  const j = await r.json();
+  if (j.error) throw new Error("取消番茄失败：" + j.error);
+}
+
+async function waitMainMenu(p, pred, what, timeout = 15000) {
+  const t0 = Date.now();
+  let last = "";
+  while (Date.now() - t0 < timeout) {
+    p.closeWindow();
+    await sleep(300);
+    await openMenu(p);
+    const slots = p.slots();
+    last = slots.map((x) => `${x.slot}:${x.name} | ${x.lore}`).join("\n");
+    if (pred(slots)) return slots;
+    p.closeWindow();
+    await sleep(800);
+  }
+  p.closeWindow();
+  throw new Error(`主菜单 ${timeout / 1000} 秒内没有出现 ${what}。当前：\n${last}`);
+}
 
 async function openMenu(p) {
   p.cmd("menu");
@@ -94,12 +151,13 @@ export default {
     await arena(t, X1, Y, Z1, 10);
     await arena(t, X2, Y, Z2, 10);
 
-    t.step("主菜单入口：我的家、我的领地、在线玩家、消息与设置都在");
+    t.step("主菜单入口：我的家、我的领地、在线玩家、消息与设置、新手指南和今日复活都在");
     p.cmd("menu");
     await p.waitWindow(/^菜单$/);
     const mainNames = p.slots().map((x) => `${x.name} ${x.lore}`).join("\n");
-    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家"])
+    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家", "新手指南"])
       t.check(mainNames.includes(want), `主菜单有「${want}」`);
+    t.check(/今日复活：剩 \d+ 次 · 番茄 \d+ 个/.test(mainNames), `主菜单有今日复活摘要（${mainNames.split("\n").filter((x) => /复活/.test(x)).join("、")}）`);
     p.closeWindow();
 
     // ---------- 家 ----------
@@ -401,6 +459,220 @@ export default {
     await p.click(/^返回菜单$/);
     await p.waitWindow(/^菜单$/);
     p.closeWindow();
+
+    // ---------- 专注标签与好友专注状态 ----------
+    t.step("专注标签与好友状态：好友只看得到专注中，看不到标签；主菜单摘要含自己");
+    const hc = await webLogin(t, h.name);
+    const pc = await webLogin(t, p.name);
+    await webCancel(t, hc);
+    await webCancel(t, pc);
+    await webFocus(t, hc, { minutes: 25, label: "好友秘密标签" });
+    let slots = await waitMainMenu(p, (s) => {
+      const head = s.find((x) => x.slot === 4);
+      return !!head && /在线 2 人 · 专注中 1 人/.test(head.lore);
+    }, "在线 2 人 · 专注中 1 人");
+    let head = slots.find((x) => x.slot === 4);
+    t.check(/在线 2 人 · 专注中 1 人/.test(head.lore), `TestPlayer 主菜单头像 lore 显示「在线 2 人 · 专注中 1 人」（${head.lore}）`);
+    t.check(!slots.some((x) => x.lore.includes("好友秘密标签") || x.name.includes("好友秘密标签")), "主菜单不显示好友的标签");
+    await p.click(/^在线玩家$/);
+    await p.waitWindow(/^在线玩家$/);
+    const hSlot = p.findSlot(new RegExp(`^${h.name}$`));
+    t.check(!!hSlot, "在线玩家页里 Hachimew 格子名称仍是玩家名");
+    t.check(/专注中 · 剩 \d+ 分钟/.test(hSlot.lore), `Hachimew 格子 lore 显示专注中剩余分钟（${hSlot.lore}）`);
+    t.check(!hSlot.lore.includes("好友秘密标签"), "好友格子 lore 不含标签");
+    const pageText = p.slots().map((x) => `${x.name} ${x.lore}`).join("\n");
+    t.check(!pageText.includes("好友秘密标签"), "在线玩家整页不含好友标签");
+    p.closeWindow();
+
+    t.step("专注标签：本人主菜单显示清洗截断后的标签；好友的在线玩家页只看得到专注状态");
+    await webFocus(t, pc, { minutes: 25, label: "§c一二三四五六七八九十十一" });
+    slots = await waitMainMenu(p, (s) => {
+      const clock = s.find((x) => x.slot === 0);
+      const headSlot = s.find((x) => x.slot === 4);
+      return !!clock && /^专注中 · 一二三四五六七八九… · 还剩 \d+ 分钟$/.test(clock.name)
+        && !!headSlot && /在线 2 人 · 专注中 2 人/.test(headSlot.lore);
+    }, "本人标签「专注中 · 一二三四五六七八九… · 还剩 N 分钟」和在线 2 人 · 专注中 2 人");
+    const clock = slots.find((x) => x.slot === 0);
+    t.check(/^专注中 · 一二三四五六七八九… · 还剩 \d+ 分钟$/.test(clock.name), `主菜单时钟显示本人标签（去色码、9 字+…，${clock.name}）`);
+    t.check(!clock.name.includes("§") && !clock.name.includes("十"), "本人标签不含 § 或超长部分");
+    head = slots.find((x) => x.slot === 4);
+    t.check(/在线 2 人 · 专注中 2 人/.test(head.lore), `头像 lore 摘要变为「在线 2 人 · 专注中 2 人」（${head.lore}）`);
+    p.closeWindow();
+
+    h.cmd("menu");
+    await h.waitWindow(/^菜单$/);
+    await h.click(/^在线玩家$/);
+    await h.waitWindow(/^在线玩家$/);
+    const pSlot = h.findSlot(new RegExp(`^${p.name}$`));
+    t.check(!!pSlot, "Hachimew 的在线玩家页里 TestPlayer 格子名称仍是玩家名");
+    t.check(/专注中 · 剩 \d+ 分钟/.test(pSlot.lore), `Hachimew 看到 TestPlayer 的专注状态（${pSlot.lore}）`);
+    const hPage = h.slots().map((x) => `${x.name} ${x.lore}`).join("\n");
+    t.check(!hPage.includes("一二三四五六七八九") && !hPage.includes("§c") && !hPage.includes("好友秘密标签"),
+      "Hachimew 的在线玩家页不含任何好友标签");
+    h.closeWindow();
+
+    t.step("专注取消后主菜单恢复「开始专注」和「在线 2 人 · 专注中 0 人」");
+    await webCancel(t, hc);
+    await webCancel(t, pc);
+    slots = await waitMainMenu(p, (s) => {
+      const clockSlot = s.find((x) => x.slot === 0);
+      const headSlot = s.find((x) => x.slot === 4);
+      return !!clockSlot && /^开始专注$/.test(clockSlot.name) && !!headSlot && /在线 2 人 · 专注中 0 人/.test(headSlot.lore);
+    }, "「开始专注」和「在线 2 人 · 专注中 0 人」");
+    t.eq(slots.find((x) => x.slot === 0).name, "开始专注", "双方取消专注后主菜单时钟恢复「开始专注」");
+    t.check(/在线 2 人 · 专注中 0 人/.test(slots.find((x) => x.slot === 4).lore), "摘要回到「在线 2 人 · 专注中 0 人」");
+    p.closeWindow();
+
+    // ---------- 番茄奖励说明与下一级解锁预告 ----------
+    t.step("番茄奖励说明：主菜单和等级奖励页显示连续加成、下一级解锁顺延到 Lv.6");
+    const mr = p.mark();
+    await t.worker.admin("reset", "TestPlayer", 0);
+    await p.waitMsg(/管理员把你的等级调整为/, 15000, mr);
+    await setLevel(t, p, 4);
+    await openMenu(p);
+    const mainSlots = p.slots();
+    const mhead = mainSlots.find((x) => x.slot === 4);
+    t.check(!!mhead && mhead.lore.includes("连续 0 天"), `重置后主菜单连续天数显示 0 天（${mhead?.lore}）`);
+    t.check(!!mhead && mhead.lore.includes("连续加成：金币 ×1.0（再连续 3 天到 ×1.1）"), `主菜单显示当前连续加成和到下一档天数（${mhead?.lore}）`);
+    t.check(!!mhead && mhead.lore.includes("还差 6.0 小时升到「闻鸡起舞」"), `主菜单保留紧邻下一级 Lv.5 的还差小时（${mhead?.lore}）`);
+    t.check(!!mhead && mhead.lore.includes("下一级解锁：Lv.6 挑灯夜读 · 领地飞行券×1（还差 13.0 小时）"),
+      `主菜单下一级解锁跳过空档 Lv.5 指向 Lv.6（${mhead?.lore}）`);
+    await p.click(/^等级奖励$/);
+    const lvWin = await p.waitWindow(/^等级奖励$/);
+    const lvSlots = p.slots(lvWin);
+    const lvItems = lvSlots.filter((s) => /^Lv\.\d+/.test(s.name));
+    t.check(lvItems.length >= 40, `等级奖励页仍有 ${lvItems.length} 个「Lv.X 名称」条目（物品名没改）`);
+    const lv5 = lvSlots.find((s) => /^Lv\.5 /.test(s.name));
+    const lv6 = lvSlots.find((s) => /^Lv\.6 /.test(s.name));
+    t.check(!!lv5 && !lv5.lore.includes("下一级解锁"), `Lv.5 空档仍列出但不带下一级解锁标记（${lv5?.lore}）`);
+    t.check(!!lv6 && lv6.lore.includes("下一级解锁"), `Lv.6 条目 lore 带下一级解锁标记（${lv6?.lore}）`);
+    const infoStreak = lvSlots.find((s) => /^连续专注 /.test(s.name));
+    t.check(!!infoStreak && infoStreak.name === "连续专注 0 天" && infoStreak.lore.includes("当前金币加成 ×1.0") && infoStreak.lore.includes("再连续 3 天到 ×1.1"),
+      `等级页信息物品显示连续专注天数和倍率（${infoStreak?.name} — ${infoStreak?.lore}）`);
+    const infoNext = lvSlots.find((s) => /^下一级解锁$/.test(s.name));
+    t.check(!!infoNext && infoNext.lore.includes("Lv.6 挑灯夜读 · 领地飞行券×1") && infoNext.lore.includes("还差 13.0 小时"),
+      `等级页信息物品预告下一级解锁 Lv.6 和还差 13.0 小时（${infoNext?.lore}）`);
+    await p.click(/^返回$/);
+    await p.waitWindow(/^菜单$/);
+    p.closeWindow();
+
+    t.step("Java 纯逻辑：连续倍率、空档等级、旧事件文案兼容和旧 Worker 缺字段回退");
+    {
+      const libs = path.join(t.server.dir, "libraries");
+      const cp = [t.ctx.pluginJar, ...allJars(libs)].join(path.delimiter);
+      const dir = path.join(t.ctx.work, "focusrewardcheck");
+      const src = path.join(dir, "src", "site", "zefx", "jianghu", "FocusRewardCheck.java");
+      const classes = path.join(dir, "classes");
+      fs.mkdirSync(path.dirname(src), { recursive: true });
+      fs.writeFileSync(src, `package site.zefx.jianghu;
+import com.google.gson.*;
+import java.nio.file.*;
+public class FocusRewardCheck {
+  static int bad = 0;
+  static void check(boolean ok, String msg) {
+    if (!ok) { System.out.println("FAIL " + msg); bad++; } else System.out.println("OK " + msg);
+  }
+  static JsonObject obj(String json) { return JsonParser.parseString(json).getAsJsonObject(); }
+  static String legacy(JsonObject d, int left, boolean rev) { return JiangHu.focusEventText(d, left, rev); }
+  public static void main(String[] args) throws Exception {
+    int[] streaks = {0, 1, 2, 3, 6, 7, 29, 30, 31};
+    double[] mults = {1, 1, 1, 1.1, 1.1, 1.2, 1.2, 1.3, 1.3};
+    int[] needs = {3, 2, 1, 4, 1, 23, 1, -1, -1};
+    double[] nextM = {1.1, 1.1, 1.1, 1.2, 1.2, 1.3, 1.3, 0, 0};
+    for (int i = 0; i < streaks.length; i++) {
+      int s = streaks[i];
+      check(Math.abs(JiangHu.streakMult(s) - mults[i]) < 1e-9, "streakMult(" + s + ")=" + mults[i]);
+      JiangHu.StreakTier t = JiangHu.nextStreakTier(s);
+      int need = t == null ? -1 : t.need();
+      check(need == needs[i], "nextStreakTier(" + s + ").need=" + needs[i]);
+      if (t != null) check(Math.abs(t.mult() - nextM[i]) < 1e-9, "nextStreakTier(" + s + ").mult=" + nextM[i]);
+    }
+    JsonArray ranks = JsonParser.parseString(Files.readString(Path.of(args[0]))).getAsJsonArray();
+    StringBuilder empty = new StringBuilder();
+    for (JsonElement el : ranks) {
+      JsonObject r = el.getAsJsonObject();
+      int lv = r.get("level").getAsInt();
+      if (lv < 1 || lv > 40) continue;
+      boolean has = JiangHu.rankHasReward(r);
+      boolean expected = lv != 5 && lv != 29 && lv != 37;
+      if (!has) empty.append(lv).append(",");
+      check(has == expected, "rankHasReward(" + lv + ")=" + expected);
+    }
+    check(empty.toString().equals("5,29,37,"), "只有 Lv5/Lv29/Lv37 是无奖励空档，实际：" + empty);
+    int[][] nu = {{0, 1}, {4, 6}, {5, 6}, {28, 30}, {36, 38}, {39, 40}, {40, -1}};
+    for (int[] c : nu) {
+      JsonObject r = JiangHu.nextUnlockRank(ranks, c[0]);
+      int got = r == null ? -1 : r.get("level").getAsInt();
+      check(got == c[1], "nextUnlockRank(" + c[0] + ")=" + got);
+    }
+    JsonObject oldEv = obj("""
+        {"minutes":25,"coins":20,"tomatoes":1,"today_tomatoes":1,"day":"2026-12-21","name":"X"}
+        """);
+    check(legacy(oldEv, 11, true).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、20 金币（今日复活还剩 11 次）"), "旧格式事件含复活文案逐字兼容");
+    check(legacy(oldEv, 0, false).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、20 金币"), "旧格式事件无复活文案逐字兼容");
+    JsonObject firstEv = obj("""
+        {"minutes":25,"coins":20,"tomatoes":1,"first_today":true,"streak":1,"streak_bonus":1}
+        """);
+    check(legacy(firstEv, 11, true).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、20 金币（今日首个双倍、今日复活还剩 11 次）"), "新事件首个双倍文案");
+    JsonObject laterEv = obj("""
+        {"minutes":45,"coins":18,"tomatoes":2,"first_today":false,"streak":1,"streak_bonus":1}
+        """);
+    check(legacy(laterEv, 11, true).equals("&a完成一个 45 分钟的番茄，获得 &e2 个番茄、18 金币（今日复活还剩 11 次）"), "同日后续番茄不误报双倍");
+    JsonObject streakEv = obj("""
+        {"minutes":25,"coins":11,"tomatoes":1,"first_today":false,"streak":3,"streak_bonus":1.1}
+        """);
+    check(legacy(streakEv, 5, true).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、11 金币（连续 3 天金币 +10%、今日复活还剩 5 次）"), "连续 3 天 +10% 文案，复活备注在最后");
+    JsonObject bothEv = obj("""
+        {"minutes":25,"coins":22,"tomatoes":1,"first_today":true,"streak":3,"streak_bonus":1.1}
+        """);
+    check(legacy(bothEv, 5, true).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、22 金币（今日首个双倍、连续 3 天金币 +10%、今日复活还剩 5 次）"), "双倍和连续加成同时出现时顺序正确");
+    JsonObject fracEv = obj("""
+        {"minutes":25,"coins":11,"tomatoes":1,"first_today":false,"streak_bonus":0.2}
+        """);
+    check(legacy(fracEv, 5, false).equals("&a完成一个 25 分钟的番茄，获得 &e1 个番茄、11 金币（连续加成 +20%）"), "分数形式 streak_bonus 兼容为 +20%，缺 streak 时用连续加成");
+    JsonObject badEv = obj("""
+        {"minutes":"坏","coins":null,"tomatoes":"x","first_today":"yes","streak":null,"streak_bonus":"1.1"}
+        """);
+    check(legacy(badEv, 7, true).equals("&a完成一个 0 分钟的番茄，获得 &e1 个番茄、0 金币（今日复活还剩 7 次）"), "字段类型异常按缺失处理，不抛异常");
+    JsonObject newCache = obj("""
+        {"streak":5,"streak_days":3,"streak_mult":1.1,"streak_next":{"days":7,"need":4,"mult":1.2},"level":4,"hours":15,
+         "next_unlock":{"level":6,"name":"挑灯夜读","hours":28,"reward":"领地飞行券×1"}}
+        """);
+    check(JiangHu.streakDays(newCache) == 3, "优先读 streak_days");
+    check(Math.abs(JiangHu.streakMultOf(newCache) - 1.1) < 1e-9, "优先读 streak_mult");
+    JiangHu.StreakTier st = JiangHu.streakNextOf(newCache);
+    check(st != null && st.need() == 4 && Math.abs(st.mult() - 1.2) < 1e-9, "优先读 streak_next");
+    JsonObject nuCache = JiangHu.nextUnlockOf(ranks, newCache);
+    check(JiangHu.nextUnlockLine(newCache, nuCache).equals("下一级解锁：Lv.6 挑灯夜读 · 领地飞行券×1（还差 13.0 小时）"), "缓存 next_unlock 生成下一级解锁文案");
+    JsonObject oldCache = obj("""
+        {"streak":5,"level":4,"hours":15}
+        """);
+    check(JiangHu.streakDays(oldCache) == 5 && Math.abs(JiangHu.streakMultOf(oldCache) - 1.1) < 1e-9, "旧 Worker 缺字段时回退原始 streak 和倍率");
+    st = JiangHu.streakNextOf(oldCache);
+    check(st != null && st.need() == 2 && Math.abs(st.mult() - 1.2) < 1e-9, "旧 Worker 缺字段时按 streak 算下一档");
+    check(JiangHu.nextUnlockOf(ranks, oldCache).get("level").getAsInt() == 6, "旧 Worker 缺 next_unlock 时按等级和 ranks 顺延到 Lv.6");
+    JsonObject maxCache = obj("""
+        {"streak":40,"streak_days":40,"streak_mult":1.3,"streak_next":null,"level":40,"hours":985,"next_unlock":null}
+        """);
+    check(JiangHu.streakNextOf(maxCache) == null, "新 Worker 返回 streak_next=null 时尊重最高档");
+    check(JiangHu.nextUnlockOf(ranks, maxCache) == null, "新 Worker 返回 next_unlock=null 时尊重已满级");
+    check(JiangHu.nextUnlockLine(maxCache, null).equals("下一级解锁：已满级，全部等级奖励已解锁"), "满级下一级解锁文案");
+    check(JiangHu.streakDays(null) == 0 && JiangHu.streakMultOf(null) == 1 && JiangHu.streakNextOf(null) != null
+        && JiangHu.nextUnlockWhenText(null, null).equals(""), "cache 为 null 时各读取 helper 不抛异常");
+    System.exit(bad == 0 ? 0 : 1);
+  }
+}
+`);
+      const javac = path.join(process.env.JAVA_HOME || "", "bin", "javac");
+      const java = path.join(process.env.JAVA_HOME || "", "bin", "java");
+      const c = await run(fs.existsSync(javac) ? javac : "javac", ["-encoding", "UTF-8", "-cp", cp, "-d", classes, src], { timeout: 60000 });
+      t.eq(c.code, 0, `编译 FocusRewardCheck 成功${c.code ? "：" + c.out.slice(-1000) : ""}`);
+      const ranksPath = path.join(t.ctx.root, "ranks.json");
+      const r = await run(fs.existsSync(java) ? java : "java", ["-cp", classes + path.delimiter + cp, "site.zefx.jianghu.FocusRewardCheck", ranksPath], { timeout: 60000 });
+      t.eq(r.code, 0, `FocusRewardCheck 全部断言通过${r.code ? "：" + r.out.slice(-1500) : ""}`);
+      t.check(r.out.includes("OK 旧格式事件含复活文案逐字兼容") && r.out.includes("OK 连续 3 天 +10% 文案，复活备注在最后")
+        && r.out.includes("OK 新 Worker 返回 next_unlock=null 时尊重已满级"), "走完了旧事件文案兼容、连续加成文案和空档顺延检查");
+    }
 
     await h.quit();
   },

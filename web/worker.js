@@ -20,6 +20,60 @@ const AUTH_MAX_PER_WINDOW = 30; // 每个 IP 每分钟最多登录 + 注册尝�
 const day = (t = Date.now()) => new Date(t + TZ).toISOString().slice(0, 10);
 // 一个番茄钟算几个「番茄」：25/45/60/90 分钟 = 1/2/3/4 个；其它时长按 45/60/90 分钟分四档
 const tomatoesFor = (minutes) => (minutes >= 90 ? 4 : minutes >= 60 ? 3 : minutes >= 45 ? 2 : 1);
+// 连续专注加成：达到 3/7/30 天分别 ×1.1/×1.2/×1.3
+const STREAK_TIERS = [[3, 1.1], [7, 1.2], [30, 1.3]];
+function streakMult(streak) {
+  let m = 1;
+  for (const [d, x] of STREAK_TIERS) if (Number(streak) >= d) m = x;
+  return m;
+}
+function nextStreakTier(streak) {
+  const s = Math.max(0, Number(streak) || 0);
+  const t = STREAK_TIERS.find(([d]) => s < d);
+  return t ? { days: t[0], need: t[0] - s, mult: t[1] } : null;
+}
+// 只有今天/昨天（以及提前几秒结算跨到明天）有专注，连续天数才算数；断签显示 0
+function effectiveStreak(p, now = Date.now()) {
+  const s = Number(p?.streak) || 0;
+  if (!(s > 0)) return 0;
+  const ld = p.last_day;
+  if (ld !== day(now) && ld !== day(now - 86400000) && ld !== day(now + 86400000)) return 0;
+  return s;
+}
+// 是否算「有奖励/内容」的等级：故意不算每级都有的金币；空档等级（Lv5/29/37）顺延
+function rankHasReward(r) {
+  if (!r || typeof r !== "object") return false;
+  if (typeof r.reward === "string" && r.reward.trim() !== "") return true;
+  if (Array.isArray(r.perms) && r.perms.some((p) => typeof p === "string" && p.trim() !== "" && !p.trim().startsWith("-"))) return true;
+  if (Array.isArray(r.items) && r.items.length > 0) return true;
+  for (const k of ["claim", "fly_claim", "fly_global", "limit_add"]) if (Number(r[k]) > 0) return true;
+  if (typeof r.discount === "number" && Number.isFinite(r.discount)) return true;
+  return r.limit_double === true;
+}
+function nextUnlockRank(level) {
+  const cur = Number(level) || 0;
+  for (const r of DATA.ranks) {
+    if (Number(r.level) > cur && rankHasReward(r)) return { level: r.level, name: r.name, hours: r.hours, reward: typeof r.reward === "string" ? r.reward : "" };
+  }
+  return null;
+}
+// 专注标签：只接受字符串；去掉 Minecraft 色码/控制与双向格式字符，空白压成一个空格，按 Unicode 码点截断（不拆 emoji）
+function cleanFocusLabel(v, max = 30) {
+  if (typeof v !== "string") return "";
+  let s = v
+    .replace(/§x(?:§[0-9a-f]){6}|§x[0-9a-f]{6}/gi, "")
+    .replace(/§[0-9a-fk-or]/gi, "")
+    .replace(/§/g, "")
+    .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  const cps = [...s];
+  if (cps.length > max) s = cps.slice(0, Math.max(0, max)).join("");
+  return s;
+}
+function historyLabel(v) {
+  return cleanFocusLabel(v, 30) || "未填";
+}
 const json = (o, status = 200, headers = {}) =>
   new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
 const rand = (n = 24) => {
@@ -113,6 +167,7 @@ export class Hub extends DurableObject {
       CREATE INDEX IF NOT EXISTS idx_events_unacked ON events(id) WHERE acked = 0;
       CREATE INDEX IF NOT EXISTS idx_events_acked ON events(created) WHERE acked = 1;
       CREATE INDEX IF NOT EXISTS idx_focus_running ON focus(uuid) WHERE status = 'running';
+      CREATE INDEX IF NOT EXISTS idx_focus_uuid_done ON focus(uuid, status, finished);
       CREATE INDEX IF NOT EXISTS idx_ledger_uuid ON ledger(uuid, id);
       CREATE INDEX IF NOT EXISTS idx_daily_day ON daily(day, uuid, focus_sec);
       CREATE INDEX IF NOT EXISTS idx_earned_rid_created ON earned_rid(created);
@@ -324,9 +379,12 @@ export class Hub extends DurableObject {
     const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, day()) || { focus_sec: 0, orders: 0, sessions: 0 };
     const running = this.one("SELECT id,start,minutes,label FROM focus WHERE uuid = ? AND status = 'running'", uuid);
     const pk = perks(p.level);
+    const streakDays = effectiveStreak(p);
     const out = {
       uuid: p.uuid, name: p.name, coins: p.coins, hours: +hours.toFixed(2), level: p.level,
-      rank: cur, next, streak: p.streak, fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
+      rank: cur, next, streak: p.streak, streak_days: streakDays, streak_mult: streakMult(streakDays),
+      streak_next: nextStreakTier(streakDays), next_unlock: nextUnlockRank(p.level),
+      fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
       today: { minutes: Math.floor(today.focus_sec / 60), orders: today.orders, sessions: today.sessions },
       discount: pk.discount, limit: pk.limit, running, admin: !!p.admin || this.isWebAdmin(p.name),
     };
@@ -339,7 +397,7 @@ export class Hub extends DurableObject {
     minutes = DATA.test ? +minutes : Math.round(+minutes);
     if (!(minutes >= (DATA.test ? 0.05 : 5) && minutes <= 120)) return { error: "时长要在 5 到 120 分钟之间" };
     if (this.one("SELECT id FROM focus WHERE uuid = ? AND status = 'running'", uuid)) return { error: "已经有一个番茄在进行中" };
-    this.run("INSERT INTO focus(uuid,start,minutes,status,label) VALUES(?,?,?,?,?)", uuid, Date.now(), minutes, "running", String(label || "").slice(0, 30));
+    this.run("INSERT INTO focus(uuid,start,minutes,status,label) VALUES(?,?,?,?,?)", uuid, Date.now(), minutes, "running", cleanFocusLabel(label, 30));
     return { ok: true };
   }
   focusCancel(uuid) {
@@ -366,19 +424,21 @@ export class Hub extends DurableObject {
       // 连续打卡：昨天有专注就 +1，断了从 1 开始
       let streak = p.streak;
       if (p.last_day !== d) streak = p.last_day === day(endAt - 86400000) ? streak + 1 : 1;
-      let mult = 1;
-      if (streak >= 30) mult = 1.3; else if (streak >= 7) mult = 1.2; else if (streak >= 3) mult = 1.1;
+      const mult = streakMult(streak);
       let gain = Math.round(f.minutes * COIN_PER_MIN * mult);
       if (firstToday) gain *= 2;
+      const notes = [];
+      if (firstToday) notes.push("今日首个双倍");
+      if (mult > 1) notes.push(`连续 ${streak} 天金币 +${Math.round((mult - 1) * 100)}%`);
 
       this.run("UPDATE focus SET status = 'done', finished = ?, coins = ? WHERE id = ?", now, gain, f.id);
       this.run(`INSERT INTO daily(uuid,day,focus_sec,sessions) VALUES(?,?,?,?)
         ON CONFLICT(uuid,day) DO UPDATE SET focus_sec = focus_sec + excluded.focus_sec, sessions = sessions + excluded.sessions`, uuid, d, Math.round(f.minutes * 60 * SCALE), tomatoes);
       this.run("UPDATE players SET focus_sec = focus_sec + ?, streak = ?, last_day = ? WHERE uuid = ?", Math.round(f.minutes * 60 * SCALE), streak, d, uuid);
-      this.coins(uuid, gain, `专注 ${f.minutes} 分钟` + (firstToday ? "（今日首个双倍）" : ""));
-      this.event(uuid, "focus", { minutes: f.minutes, coins: gain, tomatoes, today_tomatoes: totalToday, day: d, name: p?.name || "" });
+      this.coins(uuid, gain, `专注 ${f.minutes} 分钟` + (notes.length ? `（${notes.join("、")}）` : ""));
+      this.event(uuid, "focus", { minutes: f.minutes, coins: gain, tomatoes, today_tomatoes: totalToday, day: d, name: p?.name || "", first_today: firstToday, streak, streak_bonus: mult });
       const ups = this.checkLevel(uuid);
-      return { ok: true, coins: gain, firstToday, streak, levelups: ups, tomatoes, today_tomatoes: totalToday, day: d };
+      return { ok: true, coins: gain, firstToday, first_today: firstToday, streak, streak_bonus: mult, levelups: ups, tomatoes, today_tomatoes: totalToday, day: d };
     });
   }
   checkLevel(uuid, p) {
@@ -566,7 +626,9 @@ export class Hub extends DurableObject {
             if (this.checkLevel(u, row).length) row = null; // 升级改过数据，profile 重新读
             const pr = this.profile(u, true, row);
             if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, today_tomatoes: pr.today.sessions, streak: pr.streak,
+              streak_days: pr.streak_days, streak_mult: pr.streak_mult, streak_next: pr.streak_next, next_unlock: pr.next_unlock,
               fly_claim: pr.fly_claim, fly_global: pr.fly_global, running: pr.running ? pr.running.start + pr.running.minutes * 60000 : 0, running_total: pr.running ? pr.running.minutes * 60000 : 0,
+              running_label: pr.running ? cleanFocusLabel(pr.running.label, 30) : "",
               next: pr.next ? { name: pr.next.name, hours: pr.next.hours } : null, discount: pr.discount, limit: pr.limit, orders: pr.today.orders,
               claim_given: pr.claim_given || 0 };
           }
@@ -779,9 +841,29 @@ export class Hub extends DurableObject {
       return json(this.admin(me.name, body));
     }
     if (path === "/api/history") {
+      const focus = this.all(`SELECT start, COALESCE(finished, start) AS finished, COALESCE(minutes, 0) AS minutes, label, COALESCE(coins, 0) AS coins
+        FROM focus WHERE uuid = ? AND status = 'done' ORDER BY COALESCE(finished, start) DESC, id DESC LIMIT 30`, uuid)
+        .map((r) => ({
+          start: r.start, finished: r.finished, minutes: Number((Number(r.minutes) || 0).toFixed(2)),
+          label: historyLabel(r.label), coins: Number(r.coins) || 0,
+        }));
+      const since = day(Date.now() - 6 * 86400000);
+      const cutoff = Date.parse(since + "T00:00:00+08:00");
+      const tagsMap = new Map();
+      for (const r of this.all(`SELECT label, COALESCE(minutes, 0) AS minutes, COALESCE(coins, 0) AS coins
+        FROM focus WHERE uuid = ? AND status = 'done' AND COALESCE(finished, start) >= ?`, uuid, cutoff)) {
+        const label = historyLabel(r.label);
+        const cur = tagsMap.get(label) || { label, sessions: 0, minutes: 0, coins: 0 };
+        cur.sessions += 1;
+        cur.minutes = Number((cur.minutes + (Number(r.minutes) || 0)).toFixed(2));
+        cur.coins += Number(r.coins) || 0;
+        tagsMap.set(label, cur);
+      }
+      const tags = [...tagsMap.values()].sort((a, b) => b.minutes - a.minutes || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
       return json({
         ledger: this.all("SELECT delta, reason, created FROM ledger WHERE uuid = ? ORDER BY id DESC LIMIT 30", uuid),
         days: this.all("SELECT day, focus_sec FROM daily WHERE uuid = ? AND day >= ? ORDER BY day", uuid, day(Date.now() - 29 * 86400000)),
+        focus, tags,
       });
     }
     return json({ error: "未知接口" }, 404);

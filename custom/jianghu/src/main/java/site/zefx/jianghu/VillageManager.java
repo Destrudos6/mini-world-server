@@ -1,5 +1,6 @@
 package site.zefx.jianghu;
 
+import com.google.gson.JsonObject;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -29,6 +30,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -58,7 +60,7 @@ final class VillageManager {
     private final VillageStore store;
     private final LinkedHashMap<String, Village> villages = new LinkedHashMap<>();
     private final LinkedHashMap<UUID, PlayerVillageData> players = new LinkedHashMap<>();
-    private final LinkedHashMap<String, PendingReward> pending = new LinkedHashMap<>();
+    final LinkedHashMap<String, PendingReward> pending = new LinkedHashMap<>();
     private final Map<String, Long> attackCooldown = new HashMap<>();
     private HawkerState hawker;
     private int debugOffset;
@@ -66,6 +68,8 @@ final class VillageManager {
     private int counter = 1;
     private int tickTask = -1;
     private int tickCount;
+    VillageGoods goods;
+    VillageTrades trades;
     VillageGui gui;
     VillageDialogs dialogs;
     private VillageProtection protection;
@@ -84,9 +88,12 @@ final class VillageManager {
     void enable() {
         load();
         recover();
+        goods = new VillageGoods(this);
+        trades = new VillageTrades(this, goods);
         gui = new VillageGui(this);
         dialogs = new VillageDialogs(this);
         protection = new VillageProtection(this);
+        Bukkit.getPluginManager().registerEvents(goods, plugin);
         Bukkit.getPluginManager().registerEvents(protection, plugin);
         Bukkit.getPluginManager().registerEvents(gui, plugin);
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L).getTaskId();
@@ -114,6 +121,7 @@ final class VillageManager {
             v.siege.raiders.clear();
             v.siege.participants.clear();
         }
+        if (trades != null) trades.reset();
         store.shutdown();
         villages.clear();
         players.clear();
@@ -148,6 +156,11 @@ final class VillageManager {
 
     void save() {
         store.markDirty();
+    }
+
+    /** 立即落盘（卖东西/写 pending 奖励前用，先落盘再发网络请求）。 */
+    void persistNow() {
+        store.saveNow();
     }
 
     // ---------- 配置（缺键回退默认值，不缓存） ----------
@@ -915,6 +928,7 @@ final class VillageManager {
             clearVillageEntities(v);
             clearVillageBlocks(v);
         }
+        if (trades != null) trades.reset();
         villages.clear();
         players.clear();
         pending.clear();
@@ -1411,6 +1425,7 @@ final class VillageManager {
             }
             if (tickCount % 30 == 0) {
                 for (Village v : villages.values()) alignVillage(v);
+                if (trades != null) trades.retryPending();
             }
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("文化村庄定时任务出错：" + ex);
@@ -1579,10 +1594,46 @@ final class VillageManager {
         else gui.openChronicle(p, v.id);
     }
 
+    void openShop(Player p, String id) {
+        if (p == null || !checkUsable(p)) return;
+        Village v = village(id);
+        if (v == null) {
+            JiangHu.msg(p, "&c找不到这个村庄");
+            return;
+        }
+        tryDiscoverNear(p, v);
+        if (!canAccess(p, v)) {
+            JiangHu.msg(p, "&e还没发现这个村庄，先走近 " + discoverRadius() + " 格内");
+            return;
+        }
+        gui.openShop(p, v.id);
+    }
+
+    void openSell(Player p, String id) {
+        if (p == null || !checkUsable(p)) return;
+        Village v = village(id);
+        if (v == null) {
+            JiangHu.msg(p, "&c找不到这个村庄");
+            return;
+        }
+        tryDiscoverNear(p, v);
+        if (!canAccess(p, v)) {
+            JiangHu.msg(p, "&e还没发现这个村庄，先走近 " + discoverRadius() + " 格内");
+            return;
+        }
+        gui.openSell(p, v.id);
+    }
+
     void openHawker(Player p) {
         if (p == null || !checkUsable(p)) return;
         if (useDialog(p)) dialogs.openHawker(p);
         else gui.openHawker(p);
+    }
+
+    /** 原生 Dialog 页面转向行商箱子页（避免 openHawker 又回到 Dialog）。 */
+    void openHawkerChest(Player p) {
+        if (p == null || !checkUsable(p)) return;
+        gui.openHawker(p);
     }
 
     void openHelp(Player p) {
@@ -2086,9 +2137,49 @@ final class VillageManager {
         int xp = online == null ? 0 : online.getTotalExperience();
         int hc = d == null ? 0 : d.hawkerCycle;
         String pname = d != null && d.name != null && !d.name.isEmpty() ? d.name : name;
+        int coins = -1;
+        JsonObject cj = plugin.cache.get(uuid);
+        if (cj != null && cj.has("coins") && cj.get("coins").isJsonPrimitive()) {
+            try {
+                coins = cj.get("coins").getAsInt();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        int tradeRep = pv == null ? 0 : pv.tradeRepToday;
+        int donateRep = pv == null ? 0 : pv.donateRepToday;
+        int pendingCoins = 0;
+        for (PendingReward pr : pending.values()) if (uuid.equals(pr.uuid)) pendingCoins += pr.coins;
         return "VILLAGE-PLAYER name=" + pname + " rep=" + rep + " tier=" + tierOfRep(rep).index
                 + " contrib=" + contrib + " discovered=" + (discovered ? 1 : 0)
-                + " active=" + (active ? 1 : 0) + " done=" + done + " xp=" + xp + " hawkerCycle=" + hc;
+                + " active=" + (active ? 1 : 0) + " done=" + done + " xp=" + xp + " hawkerCycle=" + hc
+                + " coins=" + coins + " tradeRep=" + tradeRep + " donateRep=" + donateRep + " pendingCoins=" + pendingCoins;
+    }
+
+    String debugEffects(String name) {
+        Player p = name == null ? null : Bukkit.getPlayerExact(name);
+        if (p == null) return "VILLAGE-EFFECTS player=" + name + " effects=none";
+        List<String> parts = new ArrayList<>();
+        for (PotionEffect pe : p.getActivePotionEffects()) {
+            if (pe.getType() == null || pe.getType().getKey() == null) continue;
+            int sec = Math.max(1, (pe.getDuration() + 19) / 20);
+            parts.add(pe.getType().getKey().getKey() + ":" + pe.getAmplifier() + ":" + sec);
+        }
+        parts.sort(String::compareTo);
+        return "VILLAGE-EFFECTS player=" + p.getName() + " effects=" + (parts.isEmpty() ? "none" : String.join(",", parts));
+    }
+
+    String debugConsume(String name) {
+        Player p = name == null ? null : Bukkit.getPlayerExact(name);
+        if (p == null) return "VILLAGE-CONSUME fired=0";
+        ItemStack hand = p.getInventory().getItemInMainHand();
+        if (hand.getType().isAir()) return "VILLAGE-CONSUME fired=0";
+        try {
+            Bukkit.getPluginManager().callEvent(new org.bukkit.event.player.PlayerItemConsumeEvent(p, hand));
+            return "VILLAGE-CONSUME fired=1";
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("uitest consume 触发失败：" + ex);
+            return "VILLAGE-CONSUME fired=0";
+        }
     }
 
     String debugStock(String id) {
@@ -2150,6 +2241,9 @@ final class VillageManager {
     }
 
     List<String> debugLint() {
-        return VillageBlueprints.lintAll();
+        List<String> errs = new ArrayList<>(VillageBlueprints.lintAll());
+        errs.addAll(VillageGoods.lint());
+        if (trades != null) errs.addAll(trades.lintConfig());
+        return errs;
     }
 }

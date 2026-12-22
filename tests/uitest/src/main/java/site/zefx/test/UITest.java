@@ -139,6 +139,14 @@ public final class UITest extends JavaPlugin {
                         sender.sendMessage(str(vm, "debugStock", new Class<?>[]{String.class}, args[2]));
                     }
                     case "hawker" -> sender.sendMessage(str(vm, "debugHawker", new Class<?>[]{}));
+                    case "effects" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village effects <player>"); return true; }
+                        sender.sendMessage(str(vm, "debugEffects", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "consume" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village consume <player>"); return true; }
+                        sender.sendMessage(str(vm, "debugConsume", new Class<?>[]{String.class}, args[2]));
+                    }
                     case "entities" -> {
                         if (args.length < 3) { sender.sendMessage("用法：/uitest village entities <id>"); return true; }
                         sender.sendMessage(str(vm, "debugEntities", new Class<?>[]{String.class}, args[2]));
@@ -148,7 +156,7 @@ public final class UITest extends JavaPlugin {
                         sender.sendMessage("VILLAGE-LINT ok=" + (errs.isEmpty() ? 1 : 0) + " errors=" + errs.size());
                         for (Object e : errs) sender.sendMessage("LINT-ERROR " + e);
                     }
-                    default -> sender.sendMessage("用法：/uitest village info|count|landmark|protects|trybreak|player|stock|hawker|entities|lint ...");
+                    default -> sender.sendMessage("用法：/uitest village info|count|landmark|protects|trybreak|player|stock|hawker|effects|consume|entities|lint ...");
                 }
             } catch (Throwable ex) {
                 sender.sendMessage("uitest village 失败：" + ex);

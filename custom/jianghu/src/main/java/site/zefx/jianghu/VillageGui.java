@@ -71,6 +71,29 @@ final class VillageGui implements Listener {
         return s.length() <= max ? s : s.substring(0, max);
     }
 
+    /** 交易/打开界面后刷新当前箱子页（只刷商店/出售/行商，避免打断其他页）。 */
+    void refreshIfOpen(Player p) {
+        if (p == null || !p.isOnline()) return;
+        InventoryHolder topHolder = p.getOpenInventory().getTopInventory().getHolder();
+        if (!(topHolder instanceof Holder cur)) return;
+        String kind = cur.kind;
+        String vid = cur.villageId;
+        if (!"shop".equals(kind) && !"sell".equals(kind) && !"hawker".equals(kind)) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!p.isOnline()) return;
+            InventoryHolder now = p.getOpenInventory().getTopInventory().getHolder();
+            if (!(now instanceof Holder h)) return;
+            if (!kind.equals(h.kind) || !vid.equals(h.villageId)) return;
+            switch (kind) {
+                case "shop" -> openShop(p, vid);
+                case "sell" -> openSell(p, vid);
+                case "hawker" -> openHawker(p);
+                default -> {
+                }
+            }
+        });
+    }
+
     // ---------- 监听 ----------
     @EventHandler
     public void onDrag(InventoryDragEvent e) {
@@ -120,7 +143,9 @@ final class VillageGui implements Listener {
                 e -> manager.openCultures(p));
         set(h, 11, MenuGui.item(Material.VILLAGER_SPAWN_EGG, "已发现的村庄", NamedTextColor.WHITE, "已发现 " + found + "/" + total + " 座"),
                 e -> manager.openVillages(p));
-        set(h, 12, MenuGui.item(Material.EMERALD, "行商", NamedTextColor.WHITE, "今日行商：" + manager.hawkerCulture().displayName + "文化"),
+        set(h, 12, MenuGui.item(Material.EMERALD, "行商", NamedTextColor.WHITE,
+                "今日行商：" + manager.hawkerCulture().displayName + "文化 · 还剩 " + left + " 天轮换",
+                "用金币买跨文化特产，每 3 天换一个文化"),
                 e -> manager.openHawker(p));
         set(h, 13, MenuGui.item(Material.PAPER, "说明", NamedTextColor.WHITE, "怎么发现、捐赠、投票和传送"),
                 e -> manager.openHelp(p));
@@ -294,13 +319,16 @@ final class VillageGui implements Listener {
             }
         }
         head.add("守村战：" + siegeLine(v));
+        head.add("今日行商：" + manager.hawkerCulture().displayName + "文化 · 还剩 " + manager.hawkerDaysLeft() + " 天轮换");
         if (v.discounted) head.add("奇观已落成：特产永久 9 折");
         set(h, 4, MenuGui.item(v.culture.icon, v.name, NamedTextColor.GOLD, head.toArray(new String[0])), null);
 
         set(h, 10, MenuGui.item(Material.CHEST, "捐赠材料", NamedTextColor.WHITE, "捐材料建设当前项目",
                 "左键 1 件 · Shift 整组 · 一键补齐"), e -> manager.openDonate(p, v.id));
-        set(h, 11, MenuGui.item(Material.EMERALD, "特产商店", NamedTextColor.WHITE, "特产买卖会在后续版本开放"),
-                e -> JiangHu.msg(p, "&7特产商店会在后续版本开放"));
+        set(h, 11, MenuGui.item(Material.EMERALD, "特产商店", NamedTextColor.WHITE,
+                "买 3 种特产 · 每日 0 点补货",
+                "卖本村收购材料和特产回购"),
+                e -> manager.openShop(p, v.id));
         set(h, 12, MenuGui.item(Material.PAPER, "委托任务", NamedTextColor.WHITE, "委托会在后续版本开放"),
                 e -> JiangHu.msg(p, "&7委托会在后续版本开放"));
 
@@ -431,30 +459,145 @@ final class VillageGui implements Listener {
         p.openInventory(h.inv);
     }
 
+    // ---------- 商店 ----------
+    void openShop(Player p, String id) {
+        Village v = manager.village(id);
+        if (v == null) return;
+        Holder h = create("shop", v.id, "特产 · " + v.name);
+        UUID u = p.getUniqueId();
+        int tier = manager.tierOf(v, u).index;
+        double mult = manager.trades.buyMultiplier(tier);
+        List<String> head = new ArrayList<>();
+        head.add("文化：" + v.culture.displayName + "文化");
+        head.add(manager.tierLine(v, u));
+        head.add("你的购买价倍率：×" + (Math.round(mult * 100) / 100.0) + "（" + RepTier.of(tier).label + "档）");
+        if (v.discounted) head.add("奇观已落成：价格再 ×" + manager.cfgDouble("trade.wonder-discount", 0.9) + "（已计入）");
+        head.add("今日库存每天 0 点补满；左上 3 格是特产，下方可去出售物资");
+        set(h, 4, MenuGui.item(Material.EMERALD, "特产商店", NamedTextColor.GOLD, head.toArray(new String[0])), null);
+        int slot = 10;
+        for (VillageCulture.GoodDef g : v.culture.goods()) {
+            List<String> lacks = manager.trades.unlockLacks(v, g, u);
+            int stock = v.stock.getOrDefault(g.id, 0);
+            int price = manager.trades.buyPrice(v, g, tier);
+            List<String> lore = new ArrayList<>();
+            lore.add("价格：" + price + " 金币" + (g.amount > 1 ? " / " + g.amount + " 个" : ""));
+            lore.add("今日库存：" + stock);
+            lore.add("基础价：" + g.price + " 金币");
+            lore.add("效果：" + g.effect);
+            boolean locked = !lacks.isEmpty();
+            if (locked) {
+                lore.addAll(lacks);
+            } else if (stock <= 0) {
+                lore.add("今日售罄，明天 0 点补货");
+            } else {
+                lore.add("点击买 1" + (g.amount > 1 ? " 份（" + g.amount + " 个）" : " 个"));
+            }
+            ItemStack it = MenuGui.item(g.material, g.name,
+                    locked ? NamedTextColor.GRAY : NamedTextColor.WHITE, lore.toArray(new String[0]));
+            if (g.amount > 1) it.setAmount(Math.min(g.material.getMaxStackSize(), g.amount));
+            set(h, slot++, it, e -> {
+                Village vv = manager.village(h.villageId);
+                if (vv != null) manager.trades.buyVillage(p, vv, g.id);
+            });
+        }
+        set(h, 45, MenuGui.item(Material.GOLD_INGOT, "出售物资", NamedTextColor.WHITE,
+                "卖本村收购材料和本村特产换金币"), e -> manager.openSell(p, v.id));
+        set(h, 46, MenuGui.item(Material.EMERALD, "行商", NamedTextColor.WHITE,
+                "今日行商：" + manager.hawkerCulture().displayName + "文化 · " + manager.hawkerDaysLeft() + " 天后轮换"),
+                e -> manager.openHawker(p));
+        set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openVillage(p, h.villageId));
+        bottom(h);
+        p.openInventory(h.inv);
+    }
+
+    // ---------- 出售 ----------
+    void openSell(Player p, String id) {
+        Village v = manager.village(id);
+        if (v == null) return;
+        Holder h = create("sell", v.id, "出售物资");
+        UUID u = p.getUniqueId();
+        String lock = manager.trades.sellLockLine(v, u);
+        List<String> head = new ArrayList<>();
+        head.add("村庄：" + v.name + " · " + v.culture.displayName + "文化");
+        head.add("左键卖 1 件，Shift+左键整组卖出；特产按份回购");
+        if (lock != null) {
+            head.add(lock);
+        } else {
+            head.add("本地收购材料和本村特产都可以卖");
+        }
+        set(h, 4, MenuGui.item(Material.GOLD_INGOT, "出售物资", NamedTextColor.GOLD, head.toArray(new String[0])), null);
+        int slot = 10;
+        for (Map.Entry<Material, Integer> e : v.culture.accepts.entrySet()) {
+            Material mat = e.getKey();
+            int price = e.getValue();
+            int have = manager.countInInventory(p, mat);
+            List<String> lore = new ArrayList<>();
+            lore.add("收购价：" + price + " 金币 / 个");
+            lore.add("你有：" + have + " 个");
+            if (lock != null) lore.add(lock);
+            else if (have <= 0) lore.add("背包里没有");
+            else lore.add("左键卖 1 个 · Shift 卖整组");
+            ItemStack it = MenuGui.item(mat, label(mat),
+                    lock != null ? NamedTextColor.GRAY : NamedTextColor.WHITE, lore.toArray(new String[0]));
+            set(h, slot++, it, ev -> {
+                Village vv = manager.village(h.villageId);
+                if (vv != null) manager.trades.sellMaterial(p, vv, mat, ev.getClick().isShiftClick());
+            });
+        }
+        slot = 14;
+        for (VillageCulture.GoodDef g : v.culture.goods()) {
+            int price = manager.trades.sellPrice(g);
+            int have = manager.trades.countGood(p, g.id);
+            int bundle = Math.max(1, g.amount);
+            List<String> lore = new ArrayList<>();
+            lore.add("回购价：" + price + " 金币" + (bundle > 1 ? " / " + bundle + " 个" : ""));
+            lore.add("你有：" + have + " 个" + (bundle > 1 ? "（每 " + bundle + " 个一份）" : ""));
+            if (lock != null) lore.add(lock);
+            else if (have < bundle) lore.add("需要 " + bundle + " 个才能卖一份");
+            else lore.add("左键卖 1 份 · Shift 卖所有整份");
+            ItemStack it = MenuGui.item(g.material, g.name,
+                    lock != null ? NamedTextColor.GRAY : NamedTextColor.WHITE, lore.toArray(new String[0]));
+            if (bundle > 1) it.setAmount(Math.min(g.material.getMaxStackSize(), bundle));
+            set(h, slot++, it, ev -> {
+                Village vv = manager.village(h.villageId);
+                if (vv != null) manager.trades.sellGood(p, vv, g.id, ev.getClick().isShiftClick());
+            });
+        }
+        set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openShop(p, h.villageId));
+        bottom(h);
+        p.openInventory(h.inv);
+    }
+
     // ---------- 行商 ----------
     void openHawker(Player p) {
         Holder h = create("hawker", "", "行商");
         HawkerState hk = manager.hawker();
         VillageCulture c = manager.hawkerCulture();
         List<String> head = new ArrayList<>();
-        head.add("当前：" + c.displayName + "文化");
-        head.add("下次轮换：" + (hk == null ? "-" : manager.dayText(hk.endDay)) + "（" + manager.hawkerDaysLeft() + " 天后）");
-        head.add("行商买卖会在后续版本开放");
+        head.add("今日行商：" + c.displayName + "文化 · 还剩 " + manager.hawkerDaysLeft() + " 天轮换");
+        head.add("下次轮换：" + (hk == null ? "-" : manager.dayText(hk.endDay)));
+        head.add("价格为基础价 ×" + manager.cfgDouble("hawker.price-multiplier", 1.2) + "，不吃声望和奇观折扣");
+        head.add("每周期每人每种限购 " + Math.max(0, manager.cfgInt("hawker.per-player-limit", 2)) + " 件");
         set(h, 4, MenuGui.item(Material.EMERALD, "行商", NamedTextColor.GOLD, head.toArray(new String[0])), null);
-        double mult = manager.cfgDouble("hawker.price-multiplier", 1.2);
         int limit = Math.max(0, manager.cfgInt("hawker.per-player-limit", 2));
         int slot = 10;
         for (VillageCulture.GoodDef g : c.goods()) {
-            int price = Math.max(1, (int) Math.round(g.price * mult));
+            int price = manager.trades.hawkerPrice(g);
             int stock = hk == null ? 0 : hk.stock.getOrDefault(g.id, 0);
+            int bought = manager.trades.hawkerBought(p, g.id);
             List<String> lore = new ArrayList<>();
             lore.add("价格：" + price + " 金币" + (g.amount > 1 ? " / " + g.amount + " 个" : ""));
             lore.add("本周期剩余：" + stock);
-            lore.add("每人限购：" + limit + " 件");
+            lore.add("你已买：" + bought + " / " + limit + "（每周期每人限购 " + limit + " 件）");
             lore.add("效果：" + g.effect);
-            lore.add("行商买卖会在后续版本开放");
-            set(h, slot++, MenuGui.item(g.material, g.name, NamedTextColor.WHITE, lore.toArray(new String[0])),
-                    e -> JiangHu.msg(p, "&7行商买卖会在后续版本开放"));
+            boolean canBuy = stock > 0 && (limit <= 0 || bought < limit);
+            if (stock <= 0) lore.add("本周期已售完，下个周期再来");
+            else if (limit > 0 && bought >= limit) lore.add("已达限购，下个周期可再买");
+            else lore.add("点击买 1" + (g.amount > 1 ? " 份（" + g.amount + " 个）" : " 个"));
+            ItemStack it = MenuGui.item(g.material, g.name,
+                    canBuy ? NamedTextColor.WHITE : NamedTextColor.GRAY, lore.toArray(new String[0]));
+            if (g.amount > 1) it.setAmount(Math.min(g.material.getMaxStackSize(), g.amount));
+            set(h, slot++, it, e -> manager.trades.buyHawker(p, g.id));
         }
         set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openHome(p));
         bottom(h);
@@ -469,6 +612,10 @@ final class VillageGui implements Listener {
                 {"捐赠", "站在村庄 32 格内打开村庄页 → 捐赠材料；左键捐 1 件，Shift+左键捐整组，可一键补齐"},
                 {"声望", "每捐 4 件材料 +1 声望，每天最多 +40；声望分陌生 / 熟悉 / 可靠 / 挚友四档"},
                 {"建设", "每个文化有 3 个普通项目和 1 个奇观，每个项目 3 个阶段；捐够材料自动建成并解锁新特产"},
+                {"商店", "村庄页 → 特产商店：买 3 种特产（G2 需完成任意 1 个普通项目且熟悉，G3 需 3 个普通项目且可靠）；声望越高越便宜，陌生档加价，奇观落成再 9 折"},
+                {"出售", "商店页 → 出售物资：声望达到「熟悉」后可卖本村收购材料和特产回购；左键卖 1，Shift 整组；每买 1 次 +2 交易声望、卖 1 次 +1，每天合计最多 +20"},
+                {"行商", "首页/商店/行商页：行商每 3 天换一个文化，价格为基础价 ×1.2，每周期每种库存 4、每人限购 2；跨日可重买"},
+                {"食物", "特产食物和饮料右键/按住右键食用，有各自效果；建筑装饰类特产没有食用效果"},
                 {"投票", "声望达到「可靠」（120）后可给下一个普通项目投票；当前项目完工时按票数决定，平票按固定顺序"},
                 {"传送", "已发现的村庄可以在村庄页点传送，所有传送共享冷却"},
                 {"保护", "非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫，否则扣 15 声望"}
@@ -644,6 +791,13 @@ final class VillageGui implements Listener {
             case DIRT -> "泥土";
             case FARMLAND -> "耕地";
             case WHEAT -> "小麦";
+            case SUGAR_CANE -> "甘蔗";
+            case COCOA_BEANS -> "可可豆";
+            case GOLD_NUGGET -> "金粒";
+            case PAPER -> "纸";
+            case SAND -> "沙子";
+            case COD -> "鳕鱼";
+            case BONE -> "骨头";
             default -> m.name().toLowerCase().replace('_', ' ');
         };
     }

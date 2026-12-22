@@ -145,12 +145,13 @@ final class VillageDialogs {
             body.add(d.line(sb.toString()));
         }
         body.add(d.line("守村战：" + siegeLine(v)));
+        body.add(d.line("今日行商：" + manager.hawkerCulture().displayName + "文化 · 还剩 " + manager.hawkerDaysLeft() + " 天轮换"));
         if (v.discounted) body.add(d.line("奇观已落成：特产永久 9 折"));
         List<ActionButton> b = new ArrayList<>();
         b.add(d.button("捐赠材料", "捐材料建设当前项目（开箱子界面）", NamedTextColor.GREEN,
                 () -> d.chest(p, x -> manager.openDonate(x, v.id))));
-        b.add(d.button("特产商店", "特产买卖会在后续版本开放", NamedTextColor.GRAY,
-                () -> JiangHu.msg(p, "&7特产商店会在后续版本开放")));
+        b.add(d.button("特产商店", "买特产、卖材料换金币（开箱子界面）", NamedTextColor.AQUA,
+                () -> d.chest(p, x -> manager.openShop(x, v.id))));
         b.add(d.button("委托任务", "委托会在后续版本开放", NamedTextColor.GRAY,
                 () -> JiangHu.msg(p, "&7委托会在后续版本开放")));
         b.add(d.button("投票", "投下一个项目（开箱子界面）", NamedTextColor.WHITE,
@@ -188,17 +189,20 @@ final class VillageDialogs {
         HawkerState hk = manager.hawker();
         VillageCulture c = manager.hawkerCulture();
         List<DialogBody> body = new ArrayList<>();
-        body.add(d.line("当前：" + c.displayName + "文化 · 下次轮换 " + (hk == null ? "-" : manager.dayText(hk.endDay))
+        body.add(d.line("今日行商：" + c.displayName + "文化 · 下次轮换 " + (hk == null ? "-" : manager.dayText(hk.endDay))
                 + "（" + manager.hawkerDaysLeft() + " 天后）"));
-        double mult = manager.cfgDouble("hawker.price-multiplier", 1.2);
+        body.add(d.line("价格为基础价 ×" + manager.cfgDouble("hawker.price-multiplier", 1.2) + "，不吃声望和奇观折扣。"));
         int limit = Math.max(0, manager.cfgInt("hawker.per-player-limit", 2));
         for (VillageCulture.GoodDef g : c.goods()) {
-            int price = Math.max(1, (int) Math.round(g.price * mult));
+            int price = manager.trades.hawkerPrice(g);
             int stock = hk == null ? 0 : hk.stock.getOrDefault(g.id, 0);
-            body.add(d.line(g.name + "：" + price + " 金币 · 剩余 " + stock + " · 每人限购 " + limit + " · " + g.effect));
+            int bought = manager.trades.hawkerBought(p, g.id);
+            body.add(d.line(g.name + "：" + price + " 金币 · 剩余 " + stock + " · 你已买 " + bought + "/" + limit
+                    + " · " + g.effect));
         }
-        body.add(d.line("行商买卖会在后续版本开放"));
         List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("购买特产", "打开行商箱子界面（点特产买 1）", NamedTextColor.GREEN,
+                () -> d.chest(p, x -> manager.openHawkerChest(x))));
         b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
         d.show(p, "行商", body, b);
     }
@@ -211,6 +215,10 @@ final class VillageDialogs {
         body.add(d.line("捐赠：站在村庄 32 格内打开村庄页 → 捐赠材料；左键 1 件，Shift 整组，可一键补齐"));
         body.add(d.line("声望：每捐 4 件材料 +1 声望，每天最多 +40；分陌生 / 熟悉 / 可靠 / 挚友四档"));
         body.add(d.line("建设：每个文化有 3 个普通项目和 1 个奇观，每个项目 3 个阶段"));
+        body.add(d.line("商店：村庄页 → 特产商店，声望越高越便宜；G2 需完成任意 1 个普通项目且熟悉，G3 需 3 个普通项目且可靠"));
+        body.add(d.line("出售：商店页 → 出售物资，熟悉档后可卖本村收购材料和特产回购；买 1 次 +2、卖 1 次 +1，每天合计最多 +20 声望"));
+        body.add(d.line("行商：每 3 天换一个文化，价格为基础价 ×1.2，每周期每种库存 4、每人限购 2"));
+        body.add(d.line("食物：特产食物和饮料右键/按住右键食用，有各自效果；建筑装饰类特产没有食用效果"));
         body.add(d.line("投票：声望达到「可靠」（120）后可投下一个普通项目，当前项目完工时按票数决定"));
         body.add(d.line("传送：已发现的村庄可以传送，所有传送共享冷却"));
         body.add(d.line("保护：非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫"));

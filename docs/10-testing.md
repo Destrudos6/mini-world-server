@@ -42,10 +42,10 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 ```
 
 - **绝不碰正式环境**：测试服监听 127.0.0.1，网页是本地 wrangler，插件密钥是新注册的；不连 mc.zefx.site、不连面板。
-- **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
+- **底包**：第一次会建一个「底包」（Paper、全部插件、首次开服生成的插件配置和世界）放在缓存里。`plugins.lock`、`server.conf`、`properties.txt`、`tests/test-plugins.txt` 和 `BASE_VERSION` 不变就复用；每次测试都从底包复制一份全新的，所以每次都是「全新环境」（暮色世界没解锁、没人有等级）。
 - **测试服固定离线模式**：仓库 `properties.txt` 是正式服的正版验证（`online-mode=true`），但机器人是离线账号；`tests/harness/server.mjs` 的 `makeSrc()` 会把测试部署副本 `.deploy/src/properties.txt` 改成 `online-mode=false`（不动仓库文件），这样 `deploy.sh` 仍走离线 UUID 白名单合并。底包 key 包含 `properties.txt`，改它自动重建底包。
-- **测试辅助**：只给测试服的小插件 `tests/uitest/`（不进 `plugins.txt`、不上正式服）提供 `/uitest spawn <世界> <生物> <x> <y> <z>`（按 `NATURAL` 原因触发生物刷新，测试刷怪替换）、`/uitest exhaust <玩家> <数值>`（发一次 `EntityExhaustionEvent` 并打印处理后的疲劳值）、`/uitest weather [世界]`（打印天气和持续时间）、`/uitest plaguecheck [世界]`（数瘟疫刷出的僵尸村民和其中不怕太阳的数量）、`/uitest dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>`（给真客户端截图剧本直接打开原生 Dialog 页面，只给测试服用）、`/uitest mobflags <选择器>`（读攻城/民兵 PDC 标记、体型、引信和四格装备）、`/uitest gpinfo <玩家>`（反射读 GP 剩余/累计/奖励领地和领地数）。
-- **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把世界事件结束（`jh event end`）、复活日期恢复自动并重置所有人的今日复活状态（`jh revive day auto`、`jh revive reset all`）并删掉 `world-events.yml`、时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责；世界事件的状态文件被删后，`WorldEvents` 在下一次 tick 会发现文件不存在并重置内存状态（下一场倒计时重新随机）；其余插件内存里的状态（管理模式、月相）仍要剧本自己收尾。
+- **测试辅助**：只给测试服的小插件 `tests/uitest/`（不进 `plugins.txt`、不上正式服）提供 `/uitest spawn <世界> <生物> <x> <y> <z>`（按 `NATURAL` 原因触发生物刷新，测试刷怪替换）、`/uitest exhaust <玩家> <数值>`（发一次 `EntityExhaustionEvent` 并打印处理后的疲劳值）、`/uitest weather [世界]`（打印天气和持续时间）、`/uitest plaguecheck [世界]`（数瘟疫刷出的僵尸村民和其中不怕太阳的数量）、`/uitest dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>`（给真客户端截图剧本直接打开原生 Dialog 页面，只给测试服用）、`/uitest mobflags <选择器>`（读攻城/民兵 PDC 标记、体型、引信和四格装备）、`/uitest gpinfo <玩家>`（反射读 GP 剩余/累计/奖励领地和领地数）、`/uitest village info <id>`（`VillageManager.debugInfo`）、`count <id> <project>`、`landmark <id> <project> <stage>`、`protects <world> <x> <y> <z>`、`trybreak <player> <world> <x> <y> <z>`（触发一次 `BlockBreakEvent` 看是否被村庄保护拦下）、`player <name> <id>`、`stock <id>`、`hawker`、`effects <player>`、`consume <player>`（手工触发一次 `PlayerItemConsumeEvent`）、`entities <id>`、`lint`（合并建筑/特产/交易/委托/守村战的配置与静态自检）。
+- **每个剧本开始前重置世界**：`resetWorld()`（`tests/scenarios/_lib.mjs`）把世界事件结束（`jh event end`）、复活日期恢复自动并重置所有人的今日复活状态（`jh revive day auto`、`jh revive reset all`）并删掉 `world-events.yml`、时间天气、gamerule、两个维度里的怪和掉落物、forceload 平台、暮色的全服解锁记录和传送门连接恢复成刚开服的样子，文化村庄执行 `jh village removeall` 并删掉 `villages.yml`、`village-players.yml`，免得上一个剧本留下的全局状态影响下一个。玩家自己的状态仍由各剧本开头的 `resetPlayer` 负责；世界事件的状态文件被删后，`WorldEvents` 在下一次 tick 会发现文件不存在并重置内存状态（下一场倒计时重新随机）；其余插件内存里的状态（管理模式、月相）仍要剧本自己收尾。
 - **机器人**（`tests/harness/bot.mjs`）：mineflayer 离线账号。mineflayer 目前最高支持 26.1 协议，测试服额外装 ViaVersion + ViaBackwards 让它进 26.3 服（**只装在测试服，绝不写进 plugins.txt**）。测试机器人经 ViaVersion 进入，`DialogMenus` 自动回退到箱子菜单（`MenuGui`），所以剧本可直接断言窗口和槽位。
 - **网页**（剧本 11）：Playwright 的无界面 Chromium 打开本地网页：注册（游戏里机器人点确认）→ 登录（默认「专注」页，沉浸页隐藏底部切换）→ 专注（测试版网页可选 0.1 分钟；`JH_TEST=1` 时完成接口跳过「还没到时间」检查，可提前结算 25/45/60/90 分钟档位）→ 升级 → 底部切到「游戏」页商店下单（游戏里到货），刷新还在游戏页 → 管理员管理页 → 手机尺寸（专注页和游戏页），每步截图。
 - **真客户端**（剧本 12，只在 full 跑，`tests/harness/client.mjs`）：
@@ -89,6 +89,9 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 27-teleport-cooldown | 传送冷却（测试服 `server-overrides.txt` 缩到 5 秒）：失败的家命令不耗冷却，紧接着 `/home` 成功；连续 `/home` 被拒并提示剩余秒数；`/spawn`、`/espawn`、`/essentials:home`、`/call` 别名共享冷却不能绕过；冷却后 `/spawn` 成功；冷却中菜单点回家被拒、冷却后菜单回家成功；`/tpa` 接受后也进入共享冷却；`/tpaccept` 按实际被传送者检查（发送者冷却中时接受被拒，冷却后同一请求可接受）；管理员管理模式连续 `/spawn` 无冷却且管理 `/tp` 可移动冷却中的玩家 |
 | 28-siege-militia | 常态化攻城怪 + 村民民兵 + 领地奖励缩水：Lv8 奖励为 100、降回 Lv0 后 bonus 归零且已圈好的 11×11 领地保留（GP `gpinfo`）；领地内工具僵尸不拆墙、开放场地石墙被铁镐拆开；攻城苦力怕体型 1.5–2 倍、先见玩家才蓄力、切创造后熄灭引信、墙后按最后目击点贴墙自爆且抗性保护下玩家存活；徽章配方注册、管理员给徽章、两只村民都可转化且锚定附近钟、无敌人时分散巡逻、捡铁剑/铁胸甲/弓切换战士/弓箭手、发现僵尸给动作栏警报并击杀；测试服覆盖 `creeper-chance: 1.0` |
 | 29-web-rid | 网页管理员名单动态同步：直接调 `/api/server/sync` 验证 `admins` 清洗（trim/小写/去重/丢弃非法项）与空数组覆盖（允许清空）；改测试服 `.deploy/src/admins.txt` 加入 `AdminWeb` → 插件同步后 `/api/me.admin=true`、`/api/admin` 可进；清空名单 → 同步后不再有管理员权限、`/api/admin` 403；最后原样还原 `admins.txt` 并等同步回原名册；直接调 `/api/server/grant` 验证带 `rid` 首次发币并返回 `{coins, rid:true}`、同 rid 重放幂等不再加币、同 rid 改 amount 或换玩家 409 且余额不变、非法 rid（空格/超长）400、不带 rid 仍正常加币（`rid:false`） |
+| 30-village-core | 文化村庄核心（超时 300 秒）：主菜单入口「文化村庄」（原生 Dialog 按钮和箱子槽 43）、`/menu village`、`/jh village`；文化档案 7 种文化、诺曼详情 3 特产/4 称号/4 项目、印度显示未发现；非管理员不能放置，管理员确认后放在脚下，广场/村长/守卫/告示牌和保护生效；TestPlayer 走到村边自动发现并 +5 声望；捐料阶段 1（左键 1 件、Shift 整组、一键补齐，升级广播并画好农舍）；共享进度（Hachimew 捐一半白陶瓦，TestPlayer 一键补齐到阶段 2，两人贡献都记录）；投票（可靠 120 可投/改投，声望不够显示锁定和还差多少）；农舍阶段 3 完工按票选进入木棚集市（压过固定顺序的石砌礼拜堂）；后续 market → chapel → 奇观 castle，奇观落成后 9 折 + 库存 +2，完成后 done；修复（挖掉地标方块后 `repair` 恢复）；重置（清空建筑/进度/投票/编年史和玩家数据，重建广场、村长、守卫、告示牌）；第二村（印度莲井集，未走近不可见/面板被拒，发现后图鉴列出两村）；传送（GUI 确认后到村口，立刻再传和命令都提示冷却，管理员连传两次不受限）；删除（普通玩家不可用，管理员确认后 `remove` 清除记录/方块/实体，`removeall` 清空）；`resetWorld` 清理后 `info` 报不存在；七文化 lint；七文化外观（依次放置、推进项目 0 三阶段，方块数严格递增、地标命中、删除清空） |
+| 31-village-trade-quests | 文化村庄交易与委托（超时 480 秒）：陌生档 G1 加价 1.1 倍、G2/G3 锁定写清差多少、买苹果酒扣 9 金币/库存 -1/声望 +2；熟悉档价格降回 8，售罄不扣币，`rollover 1` 补满库存并重置交易声望；完成农舍解锁 G2，可靠/挚友档价格 7/6，点 G3 时只差项目数；食物效果（苹果酒给速度 45 秒，糖渍苹果给生命恢复 8 秒和伤害吸收 60 秒）；出售（陌生拒卖，熟悉后小麦左键/Shift 卖、特产回购，Worker 余额逐笔核对）；交易声望每日合计上限 20，`rollover 1` 重置；声望上限 9999，捐赠每日上限 40 跨日恢复；3 个普通项目后 G3 只差声望，可靠解锁彩窗玻璃片，建筑特产无食用效果，奇观落成 9 折；行商（1.2 倍价、库存 4、每人每种限购 2，两个玩家买到售完，`rollover 3` 轮换印度并重置）；攻击村长/守卫（非管理员 −15 声望、30 秒冷却内不重复扣、村长和守卫不掉血，管理员不受罚）；委托 offers 确定性（陌生 2 个、可靠 3 个、重复一致、`rollover 1` 换新）；委托 deliver（面板接取、给 8 份材料、面板交付，金币/声望/经验增加且扣料）；重复接取同一模板被拒；courier（带 4 份材料到村南石标，tick 自动完成并扣料）；visit（到村东石灯自动完成）；fetch（生成失物，到西侧标记拾取即完成，得诺曼 G1 苹果酒 ×1）；失败/放弃（`expire` 超时扣 5 声望并清失物，面板放弃需确认扣 5，重复操作不重复扣）；存档包含行商/库存/玩家交易与行商限购字段且无 `.tmp`，`status` 输出、lint 无新数据错误 |
+| 32-village-siege | 文化村庄守村战（超时 420 秒）：初始村长 1、守卫 2、无盗匪，`siege=0`、下次守村战在 day+5；手动开战广播袭击并生成 4 只带村庄/角色标记的盗匪；伤害盗匪记录参与者，清完广播守住、声望/金币 +15、`nextSiege` 重置；超时失败广播失利、当前阶段圆石进度 12 → 9，参与者无奖励、不扣声望；中止（`start 60` 后立刻 `end`，盗匪清掉、无奖惩、进度不变、无胜负广播）；自动触发（`schedule 0` 后玩家在村内，测试服 `server-overrides.txt` 把 `village.siege.warning-seconds` 覆盖为 2 秒，预警约 2 秒后自动开战并生成盗匪）；持久化（`villages.yml` 含 siege/board/elder/guards/chronicle，`village-players.yml` 有玩家与 UUID，无 `.tmp`）；纯 Java `VillageCheck`（`lintAll` 为空，7 文化 × 4 项目 × 3 阶段、特产/称号/收购/委托/守村战数据完整） |
 
 ## 4. 写新剧本
 
@@ -126,7 +129,7 @@ export default {
 - 剧本之间共用一个测试服：**全局世界状态不用管**（每个剧本开始前有 `resetWorld()`：时间天气、gamerule、怪和掉落物、forceload、暮色解锁记录）；**玩家自己的状态**（背包、模式、位置）要开头 `resetPlayer`；**内存里的状态**（管理模式、正在进行的月相）仍要自己在结尾关掉。
 - 要真客户端看画面的，加到剧本 12 或新写一个 `modes: ["full"]` 的剧本，用 `t.startClient(名字)`、`t.client.chat()`、`t.client.key()`、`t.client.shot(file, 规则)`，截图路径用 `t.screen(名字, 应该看到什么)` 取（会登记进报告和 index.html）。
 - 日志里新出现的报错默认算失败。确认无害才加进 `tests/log-ignore.txt`，**必须写原因**。
-- 只对测试服生效的配置改动写进 `tests/server-overrides.txt`（格式同 `patches.txt`），每条写清原因。
+- 只对测试服生效的配置改动写进 `tests/server-overrides.txt`（格式同 `patches.txt`，整行原文匹配），每条写清原因；例如 32 号把 `village.siege.warning-seconds` 从 10 秒缩到 2 秒。改仓库 `config.yml` 里被覆盖行的默认值或注释文字时要同步改覆盖行，否则报告的环境警告会报「找不到整行」（见 docs/06 #116）。
 
 ## 5. 读报告与截图
 
@@ -163,7 +166,7 @@ export default {
 |---|---|
 | `server/plugins/BetterModel/**` | 首领模型（`tw_*.bbmodel`）和 BetterModel 配置 |
 | `custom/jianghu/src/main/resources/pack/**` | 资源包素材：道具外观、贴图、`files.txt`、`credits.txt` |
-| `custom/jianghu/.../DialogMenus.java` | 原生 Dialog 主菜单和确认框 |
+| `custom/jianghu/.../DialogMenus.java` | 原生 Dialog 主菜单、子页和确认框（12 号截图会直接拍主菜单和各子页，改这里会跑 full；文化村庄主菜单按钮也在 `openMain` 里） |
 | `custom/jianghu/.../LookPack.java` | 资源包合成与下发（合进 BetterModel 包和道具外观） |
 | `custom/jianghu/.../TwilightModels.java` | 首领绑 BetterModel 模型 |
 | `custom/jianghu/.../MoonItems.java` | 道具表（每件道具的外观 id；背包截图按它列道具） |
@@ -171,9 +174,9 @@ export default {
 | `tests/scenarios/12-client-screens.mjs`、`tests/harness/client.mjs` | 截图剧本和真客户端启动器本身 |
 | `.github/workflows/test.yml` | 本工作流（改了要确认 full 那条路也还能走通） |
 
-> 注：2026-12-21 的 `f423e7e3` 已把 `FULL_PATHS` 按上表更新：去掉已删除的 MCGUI/字体/WebGui 路径，加入 `DialogMenus.java`，并用 `set -f` 关闭 shell 通配符展开，避免 `**` 被提前展开。`update.yml` 的自动提交推送重试、镜像备份校验、未配 `CF_API_TOKEN` 时打警告见 docs/01 第 4 节。
+> 注：2026-12-21 的 `f423e7e3` 已把 `FULL_PATHS` 按上表更新：去掉已删除的 MCGUI/字体/WebGui 路径，加入 `DialogMenus.java`（原生 Dialog 主菜单首屏就是 12 号截图对象，所以改它必须跑 full），并用 `set -f` 关闭 shell 通配符展开，避免 `**` 被提前展开。文化村庄的 `VillageDialogs`/`VillageGui`/`VillageManager` 等没有加入 `FULL_PATHS`：12 号没有新增村庄页面截图，村庄页面靠箱子界面剧本 30/31/32 和纯 Java `lintAll` 覆盖；如果以后给 12 号加村庄 Dialog 截图，再把对应路径加进 `FULL_PATHS`。`update.yml` 的自动提交推送重试、镜像备份校验、未配 `CF_API_TOKEN` 时打警告见 docs/01 第 4 节。
 
-**不算**外观（只跑 quick）：箱子菜单 `MenuGui.java`、对话框 `ShopDialogs.java`、暂停菜单数据包 `server/world/datapacks/zhuanzhu-menu/**`（截图剧本拍不到，机器人剧本 03/06 等已覆盖箱子菜单逻辑）、网页 `web/**`（11 号剧本在 quick 里就有网页截图）、其他玩法 Java、配置。插件升级（`plugins.lock`）由机器人提交，不触发本工作流，靠每天的 full 兜底。
+**不算**外观（只跑 quick）：箱子菜单 `MenuGui.java`、对话框 `ShopDialogs.java`、暂停菜单数据包 `server/world/datapacks/zhuanzhu-menu/**`（截图剧本拍不到，机器人剧本 03/06 等已覆盖箱子菜单逻辑）、网页 `web/**`（11 号剧本在 quick 里就有网页截图）、文化村庄 `Village*.java`（箱子界面和群系/建筑逻辑由 30/31/32 号剧本覆盖，原生 Dialog 村庄页面未截图）、其他玩法 Java、配置。插件升级（`plugins.lock`）由机器人提交，不触发本工作流，靠每天的 full 兜底。
 
 - **失败就是红**：full 的任何剧本失败（含截图像素检查不过）→ job 失败 → PR 检查显示红叉、main 上那次提交显示红叉。截图「长得对不对」像素规则判断不了，仍要人/Agent 看图。
 - 机器：`ubuntu-latest`（x86_64，4 核 16 GB）。full 额外 `apt-get install xvfb xdotool imagemagick mesa…`。
@@ -207,6 +210,9 @@ export default {
 - 损坏的 `whitelist.json` 不覆盖：离线模式手工步骤：停服把 `whitelist.json` 写成坏 JSON，开服（或控制台 `whitelist add` 触发）后应看到「格式不对…这轮先不改它」警告、文件字节不变；修复为合法 JSON 后下一次检查自动恢复。正版模式的 `checkOnline`/`applyOnline` 需要正版测试服连 Mojang：把 `whitelist.json` 写坏等每分钟检查，应告警且不覆盖；修复后按 `whitelist.txt`/`admins.txt` 补正版 UUID（正常路径 2026-12-20 已手工验证过，本次只改坏文件保护与原子写）。`writeAtomic` 的写入/替换/无 `.tmp` 已由 24 号剧本的临时目录 Java 检查覆盖，「不支持原子移动退回普通替换」分支靠代码检查。
 - 商店配置校验与坏 `give` 事件：`loadConfig` 的 `shopProblem` 在测试服正常配置下只当回归（06/11 号剧本购买正常）；临时把服务器上 `plugins/MiniWorld/shop.json` 改坏（加未知物品/错误附魔书/错误飞行券 id）后重启或等 30 分钟重载，应告警具体第 N 件/key/id 并继续用旧快照，恢复后正常。`handleEvent` 里永久性坏物品的 `give` 事件（日志带事件 id、item、amount；提示玩家联系管理员；不到货、不再重试；不播到货音效）需要直接造一条坏事件（如在测试服 SQLite 里插一行），quick 里商店/Worker 端校验不会产生这种事件，未自动化；背包满保留重试路径在 13 号等剧本有间接覆盖（`canFit`/补发），坏升级奖励只跳过该件同理靠手工造 `levelup` 事件验证。
 - 每日复活的并发保护（`ReviveManager.findUuid` 加锁、跨日重置在异步登录线程经 `runMain` 回主线程写盘、`joinNotice` 放进同一把锁）：19 号剧本覆盖跨日/番茄/锁定的同步流程；异步登录线程与主线程同时触发的真实竞态无法从机器人剧本稳定复现，靠代码审查和 `findUuid` 同步保证。`runMain` 调度失败时金币队列释放 `inFlight`/`earningNow` 的分支也只在插件停用/调度器不可用时发生，未自动化。
+
+- 文化村庄（30/31/32 号剧本）在 quick 里用测试机器人走箱子界面，覆盖放置、七文化外观与地标、保护、发现、捐赠/投票/奇观、修复/重置/删除、传送、商店/出售/行商、食物效果、声望上限、攻击惩罚、委托、编年史、守村战和持久化文件，32 号另用纯 Java `VillageCheck` 跑 `lintAll`。未测：原生 Dialog 的村庄页面（首页/文化档案/文化详情/村庄列表/村庄页/编年史/行商/说明）在真客户端的显示与点击（机器人经 ViaVersion 走箱子界面，12 号没有村庄截图）；区块卸载/重启恢复（进行中守村战锚点区块卸载再加载、孤儿盗匪懒清理、重启后 `recover()`、损坏的 `villages.yml`/`village-players.yml` 保留原文件 + `.bad` + 停写，quick 不卸载区块也不重启）；多名玩家同时参加同一场守村战、参与者离线后发金币、真实断网/超时/旧 Worker 下出售和委托待发金币的重试与提示；真客户端里 7 文化建筑外观、粒子、村长/守卫/盗匪观感；面板内存和国内网络下 `/api/server/charge`/`/api/server/grant` 的超时重试。
+- 曾经在 CI 偶发失败并已加固的剧本（看到红叉先看是不是同一处，再决定重跑还是修时序）：04 号（慢环境脚本往返超过 10 tick、旧钻石掉落物被误认，`9e0a806`/`b91351e9`/`e60dbdba`）、18 号（打开菜单页偶发窗口切换丢失，`b91351e9`）、28 号（僵尸绕过 5 格宽测试墙、GP 在线时长累计格数影响断言，`dc0714aa`/`b91351e9`）、21 号（夹具文件 mtime 竞争，`4dc89c95`）。文化村庄 30/31/32 号超时分别是 300/480/420 秒（要放 7 文化、反复等 tick/同步和 2 秒预警），不要随意缩短；测试服覆盖行对不上时先看报告开头的环境警告（`tests/server-overrides.txt` 整行匹配），修好再重跑。
 
 ## 9. 故障排查
 

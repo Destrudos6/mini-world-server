@@ -4,12 +4,12 @@
 paper.jar|https://fill-data.papermc.io/v1/objects/7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425/paper-26.3-277.jar|7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425|26.3-277|stable
 plugins/luckperms.jar|https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar|f559bad1effa0eaa00f44191d13512dcce962f271186043ed7ee1c10f39f36cf|v5.5.95-bukkit|release
 plugins/vaultunlocked.jar|https://cdn.modrinth.com/data/ayRaM8J7/versions/PekMzpZA/VaultUnlocked-2.21.1.jar|df0c0199554bdc93d76aa957ae037f62c0f57584db205f81f0050b6f7b15961d|2.21.1|release
-plugins/EssentialsX.jar|https://ci.ender.zone/job/EssentialsX/1847/artifact/jars/EssentialsX-2.22.1-dev+42-1f02d08.jar|9a62cf72473a03adcc8ae69b005ccd4d4cec8cd503b1862c8bd96d474ae424ac|2.22.1-dev+42-1f02d08|dev
-plugins/EssentialsXSpawn.jar|https://ci.ender.zone/job/EssentialsX/1847/artifact/jars/EssentialsXSpawn-2.22.1-dev+42-1f02d08.jar|d96f1fb630adfb47500004f381036b066ed4992d46c00fc3ef9bdc640f4a7575|2.22.1-dev+42-1f02d08|dev
+plugins/EssentialsX.jar|https://ci.ender.zone/job/EssentialsX/1850/artifact/jars/EssentialsX-2.22.2-dev+1-02b59f7.jar|db6782c994ee3866e1d4b99ff4326dc240a91338b8b936b8b951aacae2fb49b1|2.22.2-dev+1-02b59f7|dev
+plugins/EssentialsXSpawn.jar|https://ci.ender.zone/job/EssentialsX/1850/artifact/jars/EssentialsXSpawn-2.22.2-dev+1-02b59f7.jar|7b56d445f26ed737fb7ae736b6421ea6a4312aabeb657a8c2847400f5b100e3b|2.22.2-dev+1-02b59f7|dev
 plugins/skinsrestorer.jar|https://cdn.modrinth.com/data/TsLS8Py5/versions/kDI5xf0m/SkinsRestorer.jar|d0e39d8bb2032e53a23ef9c9fc19bc2b8d0c08a130e28a77a9754089b4a1ccc3|15.12.7|release
 plugins/griefprevention.jar|https://cdn.modrinth.com/data/O4o4mKaq/versions/MtwPHMAS/GriefPrevention.jar|83d199575808ddbab49de36990b99ed1e5549a8c4e844a9906ac30e90fe51701|16.18.8|release
 plugins/coreprotect.jar|https://cdn.modrinth.com/data/Lu3KuzdV/versions/PTDli43x/CoreProtect-CE-25.0.jar|830ae2ed497dd9859444bc7ac675b1c23f064bfdb5edeae19a5d319279c06fed|25.0|release
-plugins/EssentialsXChat.jar|https://ci.ender.zone/job/EssentialsX/1847/artifact/jars/EssentialsXChat-2.22.1-dev+42-1f02d08.jar|2e6cc69311b2821f73abf500c2b908fdb360c66c683bdbf14b867ec1f214fdc6|2.22.1-dev+42-1f02d08|dev
+plugins/EssentialsXChat.jar|https://ci.ender.zone/job/EssentialsX/1850/artifact/jars/EssentialsXChat-2.22.2-dev+1-02b59f7.jar|7de593e1ecb6b187a98ed6d5d28d135226eafd248a86f9cd5365e53fbdc9491c|2.22.2-dev+1-02b59f7|dev
 plugins/placeholderapi.jar|https://cdn.modrinth.com/data/lKEzGugV/versions/pIvQcXW8/PlaceholderAPI-2.12.3.jar|fde03259f5af6938f3c33eeb4d814000a1adabf1d2304ce14970be81f609a437|2.12.3|release
 plugins/tab-was-taken.jar|https://cdn.modrinth.com/data/gG7VFbG0/versions/mhcHVbI0/TAB%20v6.3.0.jar|cc3abae189503a34d4d70aa869a9d9e85f9b6328b55588d26c0fbb52bf2a2000|6.3.0|release
 plugins/veinminer.jar|https://cdn.modrinth.com/data/OhduvhIc/versions/br3NnBxO/veinminer-paper-2.14.1.jar|5b76ed309093ee12d139e5da0048d8e5b1ad0585c1d07fbc569ee0b19c462264|2.14.1|release
@@ -31,4 +31,4 @@ plugins/skippy-pearls.jar|https://cdn.modrinth.com/data/KM7gMSY1/versions/VnVKmH
 plugins/lmd.jar|https://cdn.modrinth.com/data/vE2FN5qn/versions/TQCJjueW/LetMeDespawn-1.26.10.3.jar|f3f1f8fe90aaa044299b046d38412a82ba80e66ead5b35cdae8980033c5309d1|1.26.10.3|release
 plugins/better-boat-movement.jar|https://cdn.modrinth.com/data/wTfH1dkt/versions/SG1DyMJk/better-boat-movement-3.2.0-26.1%2Bpaper.jar|9e03d9d893fcb34edbe2b09fc10c3931607dec867640263d776271f9aacc1907|3.2.0-26.1+paper|release
 plugins/bettermodel.jar|https://cdn.modrinth.com/data/4h8rX3rt/versions/50Z2mzEV/bettermodel-3.8.0-paper.jar|ea37fed0782ca94b4543ed0b59eadc285171b86b6d78119b17c8afa5ba2df670|3.8.0|release
-plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|e8cb7a081dc0648b6fffba77ede4291a15b09b08cc654dd86149b069e5ac9869|e8cb7a08|custom
+plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|2ed14036ac2683bb2d42e53ff1b531ad3b1f08bc9ee284cc538848621ed01172|2ed14036|custom

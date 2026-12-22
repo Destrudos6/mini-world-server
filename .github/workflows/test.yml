@@ -233,7 +233,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: 保存缓存
-        if: always() && steps.cache.outputs.cache-hit != 'true' && hashFiles('test-report/results.json') != ''
+        # 分片共用一个缓存键，只让分片 1 保存，避免另两个分片报「Cache save failed」
+        if: always() && matrix.shard == 1 && steps.cache.outputs.cache-hit != 'true' && hashFiles('test-report/results.json') != ''
         uses: actions/cache/save@v4
         with:
           path: /home/runner/mwt-cache

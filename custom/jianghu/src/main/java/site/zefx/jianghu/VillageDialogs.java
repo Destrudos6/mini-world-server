@@ -1,0 +1,221 @@
+package site.zefx.jianghu;
+
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+/** 文化村庄原生 Dialog 页：首页、文化档案、村庄摘要、编年史、行商、说明。密集页与需点背包的页面走箱子。 */
+final class VillageDialogs {
+    private final VillageManager manager;
+    private final JiangHu plugin;
+
+    VillageDialogs(VillageManager manager) {
+        this.manager = manager;
+        this.plugin = manager.plugin;
+    }
+
+    private DialogMenus dm() {
+        return plugin.dialogMenus();
+    }
+
+    void openHome(Player p) {
+        DialogMenus d = dm();
+        if (d == null) {
+            manager.openHome(p);
+            return;
+        }
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line("已发现 " + manager.discoveredCount(p.getUniqueId()) + "/" + manager.villages().size() + " 座文化村庄"));
+        body.add(d.line("今日行商：" + manager.hawkerCulture().displayName + "文化 · " + manager.hawkerDaysLeft() + " 天后轮换"));
+        body.add(d.line("走进村庄 48 格内自动发现；捐材料一起建设"));
+        List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("文化档案", "7 种文化的简介、特产、称号和项目", NamedTextColor.GOLD, () -> openCultures(p)));
+        b.add(d.button("村庄", "已发现的村庄、捐赠、投票和传送", NamedTextColor.GREEN, () -> openVillages(p)));
+        b.add(d.button("行商", "今日行商特产和轮换时间", NamedTextColor.AQUA, () -> openHawker(p)));
+        b.add(d.button("说明", "怎么发现、捐赠、投票和传送", NamedTextColor.WHITE, () -> openHelp(p)));
+        b.add(d.button("返回主菜单", null, NamedTextColor.GRAY, () -> d.openMain(p)));
+        d.show(p, "文化村庄", body, b);
+    }
+
+    void openCultures(Player p) {
+        DialogMenus d = dm();
+        if (d == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line("7 种文化：点一个看简介、特产、称号和项目"));
+        List<ActionButton> b = new ArrayList<>();
+        for (VillageCulture c : VillageCulture.values()) {
+            b.add(d.button(c.displayName + "文化", c.theme, NamedTextColor.WHITE, () -> openCulture(p, c)));
+        }
+        b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
+        d.show(p, "文化档案", body, b);
+    }
+
+    void openCulture(Player p, VillageCulture c) {
+        DialogMenus d = dm();
+        if (d == null || c == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line(c.intro));
+        body.add(d.line("主题：" + c.theme));
+        for (VillageCulture.GoodDef g : c.goods()) {
+            body.add(d.line("特产「" + g.name + "」：基础价 " + g.price + " 金币"
+                    + (g.amount > 1 ? " / " + g.amount + " 个" : "") + " · " + g.effect));
+        }
+        int[] t = manager.tiers();
+        for (int i = 0; i < 4; i++) {
+            body.add(d.line("称号「" + c.title(i) + "」：" + t[i] + " 声望（" + RepTier.of(i).label + "）"));
+        }
+        List<VillageBlueprints.ProjectDef> defs = VillageBlueprints.PROJECTS.get(c);
+        if (defs != null) {
+            for (VillageBlueprints.ProjectDef def : defs) {
+                body.add(d.line("项目「" + def.name + "」" + (def.wonder ? "（奇观）" : "") + "："
+                        + def.stageName(1) + " → " + def.stageName(2) + " → " + def.stageName(3)));
+            }
+        }
+        List<ActionButton> b = new ArrayList<>();
+        int total = 0, seen = 0;
+        for (Village v : manager.villages()) {
+            if (v.culture != c) continue;
+            total++;
+            if (manager.isDiscovered(v, p.getUniqueId()) || AdminMode.active(p)) {
+                seen++;
+                b.add(d.button("去「" + v.name + "」", "打开村庄", NamedTextColor.GREEN, () -> openVillage(p, v)));
+            }
+        }
+        body.add(d.line(total == 0 ? "未发现（还没有" + c.displayName + "文化的村庄）"
+                : (seen == 0 ? "未发现（0/" + total + "）" : "已发现 " + seen + "/" + total)));
+        b.add(d.button("返回文化档案", null, NamedTextColor.GRAY, () -> openCultures(p)));
+        b.add(d.button("返回首页", null, NamedTextColor.GRAY, () -> openHome(p)));
+        d.show(p, "文化 · " + c.displayName, body, b);
+    }
+
+    void openVillages(Player p) {
+        DialogMenus d = dm();
+        if (d == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line("已发现 " + manager.discoveredCount(p.getUniqueId()) + "/" + manager.villages().size() + " 座"));
+        boolean admin = AdminMode.active(p);
+        List<ActionButton> b = new ArrayList<>();
+        for (Village v : manager.villages()) {
+            if (!admin && !manager.isDiscovered(v, p.getUniqueId())) continue;
+            b.add(d.button(v.name, v.culture.displayName + "文化 · " + manager.currentProjectLine(v),
+                    NamedTextColor.WHITE, () -> openVillage(p, v)));
+        }
+        int hidden = admin ? 0 : manager.undiscoveredCount(p.getUniqueId());
+        if (hidden > 0) body.add(d.line("还有 " + hidden + " 座未发现"));
+        if (b.isEmpty()) body.add(d.line("还没有发现任何村庄，走近 48 格内就能发现"));
+        b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
+        d.show(p, "已发现的村庄", body, b);
+    }
+
+    private String siegeLine(Village v) {
+        if (v.siege != null && v.siege.active) return "守村战进行中";
+        int next = v.siege == null ? 0 : v.siege.nextDay;
+        return "下次 " + manager.dayText(next) + "（" + Math.max(0, next - manager.todayEpochDay()) + " 天后）";
+    }
+
+    void openVillage(Player p, Village v) {
+        DialogMenus d = dm();
+        if (d == null || v == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line(v.name + " · " + v.culture.displayName + "文化 · " + v.x + ", " + v.y + ", " + v.z));
+        body.add(d.line(manager.tierLine(v, p.getUniqueId())));
+        body.add(d.line("你的贡献：" + manager.contribOf(v, p.getUniqueId()) + " 件"));
+        body.add(d.line("当前项目：" + manager.currentProjectLine(v)));
+        VillageBlueprints.ProjectDef def = manager.currentDef(v);
+        ProjectState ps = def == null ? null : v.projects.get(def.id);
+        LinkedHashMap<Material, Integer> req = manager.currentReq(v);
+        if (def == null || ps == null || req == null) {
+            body.add(d.line("所有建筑已建成"));
+        } else {
+            StringBuilder sb = new StringBuilder("阶段 " + (ps.stage + 1) + "「" + def.stageName(ps.stage + 1) + "」缺料：");
+            boolean first = true;
+            for (var e : req.entrySet()) {
+                int need = e.getValue();
+                int have = Math.min(ps.progress.getOrDefault(e.getKey(), 0), need);
+                if (!first) sb.append("，");
+                first = false;
+                sb.append(VillageGui.label(e.getKey())).append(' ').append(have).append('/').append(need);
+            }
+            body.add(d.line(sb.toString()));
+        }
+        body.add(d.line("守村战：" + siegeLine(v)));
+        if (v.discounted) body.add(d.line("奇观已落成：特产永久 9 折"));
+        List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("捐赠材料", "捐材料建设当前项目（开箱子界面）", NamedTextColor.GREEN,
+                () -> d.chest(p, x -> manager.openDonate(x, v.id))));
+        b.add(d.button("特产商店", "特产买卖会在后续版本开放", NamedTextColor.GRAY,
+                () -> JiangHu.msg(p, "&7特产商店会在后续版本开放")));
+        b.add(d.button("委托任务", "委托会在后续版本开放", NamedTextColor.GRAY,
+                () -> JiangHu.msg(p, "&7委托会在后续版本开放")));
+        b.add(d.button("投票", "投下一个项目（开箱子界面）", NamedTextColor.WHITE,
+                () -> d.chest(p, x -> manager.openVote(x, v.id))));
+        b.add(d.button("编年史", "查看村庄事件记录", NamedTextColor.WHITE,
+                () -> openChronicle(p, v)));
+        b.add(d.button("传送", "传送到村口到达点（会进入传送冷却）", NamedTextColor.AQUA,
+                () -> plugin.menuGui.confirm(p, "传送到「" + v.name + "」？（会进入传送冷却）",
+                        () -> manager.teleport(p, v), () -> openVillage(p, v))));
+        b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openVillages(p)));
+        d.show(p, "村庄 · " + v.name, body, b);
+    }
+
+    void openChronicle(Player p, Village v) {
+        DialogMenus d = dm();
+        if (d == null || v == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        if (v.chronicle.isEmpty()) {
+            body.add(d.line("还没有记录"));
+        } else {
+            int n = 0;
+            for (String line : v.chronicle) {
+                if (n++ >= 12) break;
+                body.add(d.line(line));
+            }
+        }
+        List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("返回村庄", null, NamedTextColor.GRAY, () -> openVillage(p, v)));
+        d.show(p, "编年史 · " + v.name, body, b);
+    }
+
+    void openHawker(Player p) {
+        DialogMenus d = dm();
+        if (d == null) return;
+        HawkerState hk = manager.hawker();
+        VillageCulture c = manager.hawkerCulture();
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line("当前：" + c.displayName + "文化 · 下次轮换 " + (hk == null ? "-" : manager.dayText(hk.endDay))
+                + "（" + manager.hawkerDaysLeft() + " 天后）"));
+        double mult = manager.cfgDouble("hawker.price-multiplier", 1.2);
+        int limit = Math.max(0, manager.cfgInt("hawker.per-player-limit", 2));
+        for (VillageCulture.GoodDef g : c.goods()) {
+            int price = Math.max(1, (int) Math.round(g.price * mult));
+            int stock = hk == null ? 0 : hk.stock.getOrDefault(g.id, 0);
+            body.add(d.line(g.name + "：" + price + " 金币 · 剩余 " + stock + " · 每人限购 " + limit + " · " + g.effect));
+        }
+        body.add(d.line("行商买卖会在后续版本开放"));
+        List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
+        d.show(p, "行商", body, b);
+    }
+
+    void openHelp(Player p) {
+        DialogMenus d = dm();
+        if (d == null) return;
+        List<DialogBody> body = new ArrayList<>();
+        body.add(d.line("发现：走到村庄 48 格内自动发现，首次发现 +5 声望"));
+        body.add(d.line("捐赠：站在村庄 32 格内打开村庄页 → 捐赠材料；左键 1 件，Shift 整组，可一键补齐"));
+        body.add(d.line("声望：每捐 4 件材料 +1 声望，每天最多 +40；分陌生 / 熟悉 / 可靠 / 挚友四档"));
+        body.add(d.line("建设：每个文化有 3 个普通项目和 1 个奇观，每个项目 3 个阶段"));
+        body.add(d.line("投票：声望达到「可靠」（120）后可投下一个普通项目，当前项目完工时按票数决定"));
+        body.add(d.line("传送：已发现的村庄可以传送，所有传送共享冷却"));
+        body.add(d.line("保护：非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫"));
+        List<ActionButton> b = new ArrayList<>();
+        b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
+        d.show(p, "文化村庄说明", body, b);
+    }
+}

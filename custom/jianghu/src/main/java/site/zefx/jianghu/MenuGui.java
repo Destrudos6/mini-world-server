@@ -248,6 +248,12 @@ final class MenuGui implements Listener {
                     : "下一场大约 " + plugin.worldEvents.nextEventDays() + " 天后";
             set(g, 40, item(Material.BELL, "世界事件", NamedTextColor.GOLD, sub, "点一下看四个事件的规则"), e -> openEvents(p));
         }
+        if (plugin.villages != null) {
+            List<String> lore = new ArrayList<>(List.of(plugin.villages.homeSummary(p)));
+            lore.add("点一下打开文化村庄");
+            set(g, 43, item(Material.VILLAGER_SPAWN_EGG, "文化村庄", NamedTextColor.GOLD, lore.toArray(new String[0])),
+                    e -> plugin.villages.openHome(p));
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());
@@ -814,6 +820,10 @@ final class MenuGui implements Listener {
                 set(g, 19, item(Material.SUNFLOWER, "白天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成白天？", () -> { p.closeInventory(); plugin.run(p, "time set day"); }, () -> openAdmin(p, tab)));
                 set(g, 20, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成晴天？", () -> { p.closeInventory(); plugin.run(p, "weather clear"); }, () -> openAdmin(p, tab)));
                 set(g, 21, item(Material.SPYGLASS, "查方块记录", NamedTextColor.WHITE, "开/关，点方块看谁动过"), run(p, "co i"));
+                if (plugin.villages != null) {
+                    set(g, 22, item(Material.EMERALD, "文化村庄管理", NamedTextColor.WHITE, "放置、修复、重置、跨日和行商"),
+                            e -> plugin.villages.openAdmin(p));
+                }
             }
         }
         adminTabBar(g, p, tab);

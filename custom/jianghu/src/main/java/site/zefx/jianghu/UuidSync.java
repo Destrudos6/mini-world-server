@@ -1389,7 +1389,7 @@ public final class UuidSync {
                 "plugins/AuraSkills/userdata/" + u + ".yml"}) {
             addHashIfExists(root, root.resolve(rel), personal, ov, ovData);
         }
-        for (String rel : new String[]{"plugins/MiniWorld/revives.yml", "plugins/MiniWorld/spirits.yml"}) {
+        for (String rel : new String[]{"plugins/MiniWorld/revives.yml", "plugins/MiniWorld/spirits.yml", "plugins/MiniWorld/village-players.yml"}) {
             Path f = root.resolve(rel).toAbsolutePath().normalize();
             String block = playerBlockText(f, u, ov, ovData);
             if (block != null) block = maskOtherUuids(block, u);
@@ -1398,7 +1398,7 @@ public final class UuidSync {
         // 共享文件整文件指纹只能证明“文件变了”，不能证明是本玩家改的；
         // 单独记 sharedFp，变化时保守保留 pending，不因其他玩家改动误删保护。
         for (String rel : new String[]{"plugins/MiniWorld/world-events.yml", "plugins/MiniWorld/twilight-portals.yml",
-                "plugins/AxGraves/data.json", "plugins/SimpleBackpack/teams.yml"}) {
+                "plugins/MiniWorld/villages.yml", "plugins/AxGraves/data.json", "plugins/SimpleBackpack/teams.yml"}) {
             Path abs = root.resolve(rel).toAbsolutePath().normalize();
             boolean overridden = ov != null && abs.equals(ov);
             if (!overridden && !Files.isRegularFile(abs)) continue;
@@ -2015,7 +2015,7 @@ public final class UuidSync {
             st.see(root.resolve(rel));
         }
         // 共享文件只说明“这一侧有数据”（found），整文件 mtime 会被其他玩家/每日保存刷新，绝不能计入 latest
-        for (String rel : new String[]{"plugins/MiniWorld/revives.yml", "plugins/MiniWorld/spirits.yml"}) {
+        for (String rel : new String[]{"plugins/MiniWorld/revives.yml", "plugins/MiniWorld/spirits.yml", "plugins/MiniWorld/village-players.yml"}) {
             Path f = root.resolve(rel);
             if (!Files.isRegularFile(f)) continue;
             try {
@@ -2025,7 +2025,7 @@ public final class UuidSync {
             }
         }
         for (String rel : new String[]{"plugins/MiniWorld/world-events.yml", "plugins/MiniWorld/twilight-portals.yml",
-                "plugins/AxGraves/data.json", "plugins/SimpleBackpack/teams.yml"}) {
+                "plugins/MiniWorld/villages.yml", "plugins/AxGraves/data.json", "plugins/SimpleBackpack/teams.yml"}) {
             if (textContainsUuid(root.resolve(rel), uuid)) st.seePresence();
         }
         Path claims = root.resolve("plugins/GriefPreventionData/ClaimData");
@@ -2237,8 +2237,10 @@ public final class UuidSync {
                 attempt(p, "AuraSkills 玩家数据", () -> migrateAuraSkills(p));
                 attempt(p, "MiniWorld revives.yml", () -> migratePlayerBlocks(p, "plugins/MiniWorld/revives.yml"));
                 attempt(p, "MiniWorld spirits.yml", () -> migratePlayerBlocks(p, "plugins/MiniWorld/spirits.yml"));
+                attempt(p, "MiniWorld village-players.yml", () -> migratePlayerBlocks(p, "plugins/MiniWorld/village-players.yml"));
                 attempt(p, "MiniWorld world-events.yml", () -> replaceTextFile(p, "plugins/MiniWorld/world-events.yml"));
                 attempt(p, "MiniWorld twilight-portals.yml", () -> replaceTextFile(p, "plugins/MiniWorld/twilight-portals.yml"));
+                attempt(p, "MiniWorld villages.yml", () -> replaceTextFile(p, "plugins/MiniWorld/villages.yml"));
                 attempt(p, "AxGraves 墓碑", () -> replaceTextFile(p, "plugins/AxGraves/data.json"));
                 attempt(p, "SimpleBackpack 团队", () -> replaceTextFile(p, "plugins/SimpleBackpack/teams.yml"));
             }

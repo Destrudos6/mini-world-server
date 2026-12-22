@@ -143,7 +143,7 @@ jobs:
     env:
       MODE: ${{ needs.plan.outputs.mode }}
       ONLY: ${{ github.event.inputs.only }}
-      MWT_CACHE: ${{ github.workspace }}/../mwt-cache
+      MWT_CACHE: /home/runner/mwt-cache
       MWT_HEAP: "2048"
       MWT_CLIENT_HEAP: "2048"
       MWT_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.shards }}
@@ -170,7 +170,7 @@ jobs:
         id: cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ github.workspace }}/../mwt-cache
+          path: /home/runner/mwt-cache
           key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt', 'tests/harness/server.mjs') }}
           restore-keys: |
             mwt-${{ env.MODE }}-
@@ -236,5 +236,5 @@ jobs:
         if: always() && steps.cache.outputs.cache-hit != 'true' && hashFiles('test-report/results.json') != ''
         uses: actions/cache/save@v4
         with:
-          path: ${{ github.workspace }}/../mwt-cache
+          path: /home/runner/mwt-cache
           key: mwt-${{ env.MODE }}-${{ hashFiles('plugins.lock', 'server.conf', 'properties.txt', 'tests/test-plugins.txt', 'tests/harness/server.mjs') }}

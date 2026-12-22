@@ -1752,6 +1752,35 @@ final class VillageManager {
         };
     }
 
+    /** 首页顶部：已发现村庄的声望概览（称号）。 */
+    String homeRepLine(Player p) {
+        if (p == null) return "声望：还没有发现村庄";
+        List<String> parts = new ArrayList<>();
+        for (Village v : villages.values()) {
+            if (!isDiscovered(v, p.getUniqueId())) continue;
+            int rep = repOf(v, p.getUniqueId());
+            parts.add(v.name + " " + rep + "「" + v.culture.title(tierOfRep(rep).index) + "」");
+        }
+        return parts.isEmpty() ? "声望：还没有发现村庄" : "声望：" + String.join(" / ", parts);
+    }
+
+    /** 首页顶部：进行中/预警中优先，否则最近一场守村战。 */
+    String homeSiegeLine(Player p) {
+        if (p == null) return "守村战：发现村庄后可见";
+        Village active = null, next = null;
+        for (Village v : villages.values()) {
+            if (!isDiscovered(v, p.getUniqueId()) || v.siege == null) continue;
+            if (v.siege.active || v.siege.warning) {
+                active = v;
+                break;
+            }
+            if (next == null || v.siege.nextDay < next.siege.nextDay) next = v;
+        }
+        Village pick = active != null ? active : next;
+        if (pick == null) return "守村战：发现村庄后可见";
+        return "守村战：" + pick.name + " " + (siege == null ? "未安排" : siege.statusLine(pick));
+    }
+
     // ---------- 命令 ----------
     private void help(CommandSender sender) {
         JiangHu.msg(sender, "&6文化村庄命令");

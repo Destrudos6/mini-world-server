@@ -36,6 +36,17 @@ async function vplayer(t, name, id = VID) {
   return kvAfter(line, "VILLAGE-PLAYER ");
 }
 
+// 击杀敌对怪时插件按概率给打怪金币（僵尸平均 0.2 枚），动作栏用「+N 金币」提示；守村战测试要把它和胜利奖励分开算
+function killCoinBonus(p, since) {
+  let sum = 0;
+  for (const m of p.msgs.slice(since)) {
+    if (m.kind !== "bar") continue;
+    const mm = m.text.trim().match(/^\+(\d+) 金币/);
+    if (mm) sum += Number(mm[1]);
+  }
+  return sum;
+}
+
 async function waitCoins(t, name, expected, timeout = 20000) {
   const t0 = Date.now();
   let last = null;
@@ -204,7 +215,9 @@ export default {
     await sleep(300);
     let pv = await vplayer(t, "TestPlayer");
     t.eq(pv.rep, repBeforeWin + 15, "守村战胜利参与者声望 +15");
-    await waitCoins(t, "TestPlayer", 115);
+    const killCoins = killCoinBonus(p, winPMark);
+    const coinsAfterWin = 115 + killCoins;
+    await waitCoins(t, "TestPlayer", coinsAfterWin);
     v = await vi(t);
     t.check(v.siege === 0 && v.raiders === 0 && v.nextSiege === v.day + 5,
       `胜利后 siege=0 raiders=0 nextSiege=day+5（${JSON.stringify(v)}）`);
@@ -239,7 +252,7 @@ export default {
     t.eq(v.chronicle, chronAfterStart + 1, "失败再写 1 条编年史");
     pv = await vplayer(t, "TestPlayer");
     t.eq(pv.rep, repBeforeFail, "失败不扣声望也不奖励参与者声望");
-    await waitCoins(t, "TestPlayer", 115);
+    await waitCoins(t, "TestPlayer", coinsAfterWin);
     await openDonate(p);
     t.check(!!p.findSlot(/^圆石 9\/24$/),
       `失败后圆石进度 12 - max(1,ceil(12*0.2)) = 9（${p.slots().map((s) => s.name).join("、")}）`);
@@ -267,7 +280,7 @@ export default {
       `中止后 siege=0 nextSiege=day+5（${JSON.stringify(v)}）`);
     pv = await vplayer(t, "TestPlayer");
     t.eq(pv.rep, repBeforeAbort, "中止不奖励也不扣声望");
-    await waitCoins(t, "TestPlayer", 115);
+    await waitCoins(t, "TestPlayer", coinsAfterWin);
     await openDonate(p);
     t.check(!!p.findSlot(/^圆石 9\/24$/), "中止不改变建设进度（圆石仍 9/24）");
     await closeWait(p);
@@ -378,6 +391,7 @@ public class VillageCheck {
         check(d.stageNames != null && d.stageNames.length == 3, "3 stages " + c.id + "/" + d.id);
         if (d.stageNames != null) for (String sn : d.stageNames) check(!blank(sn), "stage name " + c.id + "/" + d.id);
         check(d.req.size() == 3, "3 stage req " + c.id + "/" + d.id);
+        int prevCount = 0;
         for (int si = 0; si < d.req.size(); si++) {
           stageCount++;
           boolean forbidden = false;
@@ -388,6 +402,9 @@ public class VillageCheck {
           VillageBlueprints.Plot plot = d.plot();
           VillageBuildKit kit = VillageBlueprints.generate(c, i, si + 1);
           check(kit.oobCount() == 0, "kit in bounds " + c.id + "/" + d.id + "/" + (si + 1));
+          int kc = kit.count();
+          check(kc > prevCount, "stage count increasing " + c.id + "/" + d.id + "/" + (si + 1));
+          prevCount = kc;
           boolean kitForbidden = false;
           for (Material mat : kit.materialSnapshot().values()) {
             if (mat != null && mat != Material.AIR && VillageBlueprints.isForbidden(mat)) kitForbidden = true;
@@ -396,12 +413,15 @@ public class VillageCheck {
           List<VillageBlueprints.Landmark> lms = VillageBlueprints.landmarks(c, i, si + 1);
           check(!lms.isEmpty(), "landmarks nonempty " + c.id + "/" + d.id + "/" + (si + 1));
           boolean allIn = true;
+          boolean drawn = true;
           for (VillageBlueprints.Landmark lm : lms) {
             boolean in = lm.x() >= 0 && lm.x() < plot.size && lm.z() >= 0 && lm.z() < plot.size
               && lm.y() >= 1 && lm.y() <= plot.maxHeight;
             if (!in) allIn = false;
+            else if (kit.getMaterial(lm.x(), lm.y(), lm.z()) != lm.block()) drawn = false;
           }
           check(allIn, "landmarks in bounds " + c.id + "/" + d.id + "/" + (si + 1));
+          check(drawn, "landmarks drawn in kit " + c.id + "/" + d.id + "/" + (si + 1));
         }
       }
     }
@@ -471,7 +491,7 @@ public class VillageCheck {
         }
       }
     }
-    check(found && nt == 4 && tiers[0] < tiers[1] && tiers[1] < tiers[2] && tiers[2] < tiers[3],
+    check(found && nt == 4 && tiers[0] == 0 && tiers[0] < tiers[1] && tiers[1] < tiers[2] && tiers[2] < tiers[3],
       "thresholds ascending");
     check(bad == 0, "VillageCheck no failures");
     System.exit(bad == 0 ? 0 : 1);
@@ -488,8 +508,9 @@ public class VillageCheck {
         && r.out.includes("OK siege defaults valid") && r.out.includes("OK quest 4 type constants")
         && r.out.includes("OK siege unloaded raider treated as alive")
         && r.out.includes("OK siege EntitiesLoadEvent cleanup handler")
-        && r.out.includes("OK quests EntitiesLoadEvent lost-item cleanup handler"),
-        "VillageCheck 覆盖 lintAll、阈值升序、委托类型、守村战默认值与清理/未加载断言");
+        && r.out.includes("OK quests EntitiesLoadEvent lost-item cleanup handler")
+        && r.out.includes("OK stage count increasing") && r.out.includes("OK landmarks drawn in kit"),
+        "VillageCheck 覆盖 lintAll、阈值升序、阶段递增/地标、委托类型、守村战默认值与清理/未加载断言");
     }
 
     await resetWorld(t);

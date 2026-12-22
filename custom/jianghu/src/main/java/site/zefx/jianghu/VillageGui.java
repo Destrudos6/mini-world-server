@@ -137,6 +137,8 @@ final class VillageGui implements Listener {
         int left = manager.hawkerDaysLeft();
         List<String> info = new ArrayList<>();
         info.add("已发现 " + found + "/" + total + " 座文化村庄");
+        info.add(manager.homeRepLine(p));
+        info.add(manager.homeSiegeLine(p));
         info.add("今日行商：" + manager.hawkerCulture().displayName + "文化 · " + left + " 天后轮换");
         info.add("走进村庄就能发现它，捐赠材料一起建设");
         set(h, 4, MenuGui.item(Material.BOOK, "文化村庄", NamedTextColor.GOLD, info.toArray(new String[0])), null);

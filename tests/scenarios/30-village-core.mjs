@@ -2,7 +2,7 @@
 // 投票与阶段结算、奇观、编年史、修复 / 重置 / 删除、第二村发现与传送冷却、清理。
 import fs from "node:fs";
 import { sleep } from "../harness/util.mjs";
-import { adminOn, resetPlayer, arena, tp, resetWorld } from "./_lib.mjs";
+import { adminOn, resetPlayer, arena, tp, resetWorld, dimension } from "./_lib.mjs";
 
 const X = 300, Y = 64, Z = 300;
 const X2 = 500, Z2 = 500;
@@ -244,6 +244,10 @@ export default {
     t.check(Math.hypot(p.pos.x - X, p.pos.z - Z) > 60, `TestPlayer 出生位置离村超过 60 格（${p.pos.x.toFixed(1)}, ${p.pos.z.toFixed(1)}）`);
     m = p.cmd("jh village panel norman-1");
     await p.waitMsg(/还没发现这个村庄/, 5000, m);
+    m = p.cmd("jh village tp norman-1");
+    await p.waitMsg(/还没发现这个村庄/, 5000, m);
+    await sleep(500);
+    t.check(Math.hypot(p.pos.x - (X + 2.5), p.pos.z - (Z + 4.5)) > 50, "/jh village tp 未发现村庄被拒且不传送");
     p.cmd("jh village");
     await p.waitWindow(/^文化村庄$/);
     await p.click(/^已发现的村庄$/);
@@ -253,6 +257,31 @@ export default {
     await closeWait(p);
     await sleep(1200);
     t.eq((await vplayer(t, "Hachimew", "norman-1")).discovered, 1, "放置者 Hachimew 自动发现村庄");
+
+    t.step("跨世界放置：在暮色世界（非主世界）放置被拒，不产生新村庄");
+    await t.server.cmd("minecraft:effect give Hachimew minecraft:resistance 60 4 true").catch(() => {});
+    await t.server.cmd("minecraft:effect give Hachimew minecraft:slow_falling 60 1 true").catch(() => {});
+    await t.server.cmd("minecraft:execute in minecraft:world_twilight run minecraft:tp Hachimew 300 80 300");
+    for (let i = 0; i < 30; i++) {
+      if (/twilight/.test(await dimension(t, "Hachimew"))) break;
+      await sleep(200);
+    }
+    t.check(/twilight/.test(await dimension(t, "Hachimew")), "Hachimew 已到暮色世界");
+    m = h.mark();
+    h.cmd("jh village place norman");
+    await h.waitWindow(/^在脚下建立诺曼文化村庄？$/);
+    await h.click(/^确定$/);
+    await h.waitMsg(/只能在主世界放置文化村庄/, 6000, m);
+    t.check(true, "暮色世界玩家放置被拒（只能在主世界）");
+    t.eq((await vi(t, "norman-2")).missing, 1, "跨世界放置被拒后没有创建 norman-2");
+    await t.server.cmd("spawn Hachimew");
+    for (let i = 0; i < 30; i++) {
+      if (!/twilight/.test(await dimension(t, "Hachimew"))) break;
+      await sleep(200);
+    }
+    t.check(!/twilight/.test(await dimension(t, "Hachimew")), "Hachimew 回到主世界");
+    await t.server.cmd("minecraft:effect clear Hachimew").catch(() => {});
+    await landAt(t, h, X + 0.5, Y + 1, Z + 0.5);
 
     // ---------- 4. TestPlayer 发现 ----------
     t.step("发现：TestPlayer 走到村边自动发现并 +5 声望");
@@ -512,13 +541,22 @@ export default {
     t.check(listNames.includes("橡木渡") && listNames.includes("莲井集"), `已发现的村庄列出两座村（${listNames}）`);
     await closeWait(p);
 
-    t.step("传送：GUI 确认后到村口；立刻再传和命令都提示冷却；管理员连传两次不受限");
+    t.step("传送：确认框取消不传送；确认后到村口；立刻再传和命令都提示冷却；管理员连传两次不受限");
+    const beforeCancel = { x: p.pos.x, z: p.pos.z };
+    await openPanel(p, "indian-1");
+    await p.click(/^传送$/);
+    await p.waitWindow(/^传送到「莲井集」？/);
+    await p.click(/^取消$/);
+    await sleep(600);
+    t.check(Math.hypot(p.pos.x - beforeCancel.x, p.pos.z - beforeCancel.z) < 1.5
+      && Math.hypot(p.pos.x - (X2 + 2.5), p.pos.z - (Z2 + 4.5)) > 30, "确认框点取消不传送、位置不变");
+    await closeWait(p);
     await openPanel(p, "indian-1");
     await p.click(/^传送$/);
     await p.waitWindow(/^传送到「莲井集」？/);
     await p.click(/^确定$/);
     await waitNear(p, X2 + 2.5, Z2 + 4.5, 3);
-    t.check(true, "传送到达村口到达点 (502.5, 504.5)");
+    t.check(true, "取消不消耗冷却；确认后传送到村口到达点 (502.5, 504.5)");
     m = p.mark();
     await openPanel(p, "indian-1");
     await p.click(/^传送$/);

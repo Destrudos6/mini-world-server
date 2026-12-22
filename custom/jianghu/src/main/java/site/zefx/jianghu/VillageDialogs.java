@@ -114,9 +114,19 @@ final class VillageDialogs {
     }
 
     private String siegeLine(Village v) {
-        if (v.siege != null && v.siege.active) return "守村战进行中";
-        int next = v.siege == null ? 0 : v.siege.nextDay;
-        return "下次 " + manager.dayText(next) + "（" + Math.max(0, next - manager.todayEpochDay()) + " 天后）";
+        return manager.siege == null ? "未安排" : manager.siege.statusLine(v);
+    }
+
+    private String questSummary(Player p, Village v) {
+        int offers = 0;
+        if (manager.quests != null) {
+            for (VillageQuests.QuestOffer o : manager.quests.offersFor(v, p.getUniqueId())) {
+                if (!manager.quests.acceptedToday(v, p.getUniqueId(), o.template)) offers++;
+            }
+        }
+        PlayerVillage pv = manager.findPv(v, p.getUniqueId());
+        int active = pv == null || pv.active == null ? 0 : pv.active.size();
+        return "可接 " + offers + " 个 · 进行中 " + active + " 个";
     }
 
     void openVillage(Player p, Village v) {
@@ -145,6 +155,7 @@ final class VillageDialogs {
             body.add(d.line(sb.toString()));
         }
         body.add(d.line("守村战：" + siegeLine(v)));
+        body.add(d.line("今日委托：" + questSummary(p, v)));
         body.add(d.line("今日行商：" + manager.hawkerCulture().displayName + "文化 · 还剩 " + manager.hawkerDaysLeft() + " 天轮换"));
         if (v.discounted) body.add(d.line("奇观已落成：特产永久 9 折"));
         List<ActionButton> b = new ArrayList<>();
@@ -152,8 +163,8 @@ final class VillageDialogs {
                 () -> d.chest(p, x -> manager.openDonate(x, v.id))));
         b.add(d.button("特产商店", "买特产、卖材料换金币（开箱子界面）", NamedTextColor.AQUA,
                 () -> d.chest(p, x -> manager.openShop(x, v.id))));
-        b.add(d.button("委托任务", "委托会在后续版本开放", NamedTextColor.GRAY,
-                () -> JiangHu.msg(p, "&7委托会在后续版本开放")));
+        b.add(d.button("委托任务", "接委托、交材料、寻回失物、拜访地点（开箱子界面）", NamedTextColor.GOLD,
+                () -> d.chest(p, x -> manager.openQuests(x, v.id))));
         b.add(d.button("投票", "投下一个项目（开箱子界面）", NamedTextColor.WHITE,
                 () -> d.chest(p, x -> manager.openVote(x, v.id))));
         b.add(d.button("编年史", "查看村庄事件记录", NamedTextColor.WHITE,
@@ -222,6 +233,8 @@ final class VillageDialogs {
         body.add(d.line("投票：声望达到「可靠」（120）后可投下一个普通项目，当前项目完工时按票数决定"));
         body.add(d.line("传送：已发现的村庄可以传送，所有传送共享冷却"));
         body.add(d.line("保护：非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫"));
+        body.add(d.line("委托：村庄页 → 委托任务，每天 1–3 个；完成得金币、声望、经验和特产，超时或放弃扣 5 声望"));
+        body.add(d.line("守村战：每隔几天盗匪来袭，限时清完得声望和金币；失败会损失当前阶段少量进度"));
         List<ActionButton> b = new ArrayList<>();
         b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
         d.show(p, "文化村庄说明", body, b);

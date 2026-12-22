@@ -8,7 +8,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { run, sleep, download, getJson, plain, rmrf, copyDir, hashFiles, readText } from "./util.mjs";
 
-const BASE_VERSION = "4"; // 底包的做法变了就改这个数字，强制重建
+const BASE_VERSION = "5"; // 底包的做法变了就改这个数字，强制重建
 
 export class TestServer {
   constructor(ctx) {

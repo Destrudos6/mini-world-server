@@ -70,6 +70,8 @@ final class VillageManager {
     private int tickCount;
     VillageGoods goods;
     VillageTrades trades;
+    VillageQuests quests;
+    VillageSiege siege;
     VillageGui gui;
     VillageDialogs dialogs;
     private VillageProtection protection;
@@ -90,12 +92,19 @@ final class VillageManager {
         recover();
         goods = new VillageGoods(this);
         trades = new VillageTrades(this, goods);
+        quests = new VillageQuests(this);
+        siege = new VillageSiege(this);
         gui = new VillageGui(this);
         dialogs = new VillageDialogs(this);
         protection = new VillageProtection(this);
         Bukkit.getPluginManager().registerEvents(goods, plugin);
         Bukkit.getPluginManager().registerEvents(protection, plugin);
+        Bukkit.getPluginManager().registerEvents(quests, plugin);
+        Bukkit.getPluginManager().registerEvents(siege, plugin);
         Bukkit.getPluginManager().registerEvents(gui, plugin);
+        quests.expireExpired();
+        quests.recoverLostItems();
+        siege.recoverOrphans();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L).getTaskId();
     }
 
@@ -170,6 +179,10 @@ final class VillageManager {
 
     double cfgDouble(String key, double def) {
         return plugin.getConfig().getDouble("village." + key, def);
+    }
+
+    boolean cfgBool(String key, boolean def) {
+        return plugin.getConfig().getBoolean("village." + key, def);
     }
 
     int[] tiers() {
@@ -330,6 +343,10 @@ final class VillageManager {
 
     PlayerVillageData dataOf(UUID uuid) {
         return uuid == null ? null : players.get(uuid);
+    }
+
+    List<UUID> playerUuids() {
+        return new ArrayList<>(players.keySet());
     }
 
     PlayerVillageData dataFor(UUID uuid, String name) {
@@ -599,6 +616,9 @@ final class VillageManager {
             }
             if (v.day <= 0 || v.day > today) v.day = today;
             if (v.siege == null) v.siege = new SiegeState();
+            v.siege.warning = false;
+            v.siege.warningStart = 0;
+            v.siege.warningTask = -1;
             if (v.siege.active) {
                 World w = world(v);
                 if (w != null) {
@@ -720,10 +740,40 @@ final class VillageManager {
         clearPlazaAir(w, v);
         paintPlaza(w, v);
         ensureBoard(v, w);
+        ensureMarkers(v, w);
         v.elder = null;
         v.guards.clear();
         spawnElder(v, w);
         spawnGuards(v, w);
+    }
+
+    private static final int[][] MARKERS = {VillageBlueprints.MARK_SOUTH, VillageBlueprints.MARK_EAST, VillageBlueprints.MARK_WEST};
+
+    private void ensureMarkers(Village v, World w) {
+        for (int i = 0; i < MARKERS.length; i++) {
+            int[] m = MARKERS[i];
+            if (m == null || m.length < 3) continue;
+            int x = v.x + m[0], z = v.z + m[2];
+            Block base = w.getBlockAt(x, v.y, z);
+            Material baseMat = i == 0 ? Material.STONE_BRICKS : Material.COBBLESTONE_WALL;
+            if (base.getType().isAir()) base.setType(baseMat, false);
+            Block top = w.getBlockAt(x, v.y + 1, z);
+            if (top.getType().isAir()) top.setType(Material.LANTERN, false);
+        }
+    }
+
+    private void clearMarkers(Village v, World w) {
+        for (int i = 0; i < MARKERS.length; i++) {
+            int[] m = MARKERS[i];
+            if (m == null || m.length < 3) continue;
+            int x = v.x + m[0], z = v.z + m[2];
+            Material baseMat = i == 0 ? Material.STONE_BRICKS : Material.COBBLESTONE_WALL;
+            Block base = w.getBlockAt(x, v.y, z);
+            Block top = w.getBlockAt(x, v.y + 1, z);
+            boolean topLantern = top.getType() == Material.LANTERN;
+            if (base.getType() == baseMat && (topLantern || top.getType().isAir())) base.setType(Material.AIR, false);
+            if (topLantern) top.setType(Material.AIR, false);
+        }
     }
 
     private void clearPlazaAir(World w, Village v) {
@@ -859,7 +909,7 @@ final class VillageManager {
             Entity e = w.getEntity(u);
             return e == null || !e.isValid() || e.isDead() || !(e instanceof IronGolem);
         });
-        if (!(v.siege != null && v.siege.active)) {
+        if (!(v.siege != null && (v.siege.active || v.siege.warning))) {
             int want = guardCount();
             int idx = v.guards.size();
             int attempts = 0;
@@ -894,7 +944,7 @@ final class VillageManager {
         cancelWarning(v);
     }
 
-    private void cancelWarning(Village v) {
+    void cancelWarning(Village v) {
         if (v.siege == null) return;
         if (v.siege.warningTask != -1) {
             try {
@@ -911,6 +961,7 @@ final class VillageManager {
         if (w == null) return;
         clearPlazaAir(w, v);
         for (VillageBlueprints.Plot plot : VillageBlueprints.Plot.values()) clearPlotAir(w, v, plot);
+        clearMarkers(v, w);
     }
 
     void remove(String id) {
@@ -977,6 +1028,7 @@ final class VillageManager {
         clearPlazaAir(w, v);
         paintPlaza(w, v);
         ensureBoard(v, w);
+        ensureMarkers(v, w);
         List<VillageBlueprints.ProjectDef> list = defs(v);
         for (int i = 0; i < list.size(); i++) {
             VillageBlueprints.ProjectDef def = list.get(i);
@@ -1025,7 +1077,7 @@ final class VillageManager {
         return n;
     }
 
-    private void removeFromInventory(Player p, Material mat, int amount) {
+    void removeFromInventory(Player p, Material mat, int amount) {
         int left = amount;
         ItemStack[] c = p.getInventory().getContents();
         for (int i = 0; i < c.length && left > 0; i++) {
@@ -1423,6 +1475,8 @@ final class VillageManager {
                 touchPlayer(p.getUniqueId(), p.getName());
                 for (Village v : villages.values()) tryDiscoverNear(p, v);
             }
+            if (quests != null) quests.tick();
+            if (siege != null) siege.tick(tickCount);
             if (tickCount % 30 == 0) {
                 for (Village v : villages.values()) alignVillage(v);
                 if (trades != null) trades.retryPending();
@@ -1460,6 +1514,9 @@ final class VillageManager {
                         pv.dailyDay = d;
                         pv.donateRepToday = 0;
                         pv.tradeRepToday = 0;
+                        pv.offersDay = d;
+                        pv.questDay = d;
+                        pv.questTemplates.clear();
                     }
                 }
             }
@@ -1594,6 +1651,22 @@ final class VillageManager {
         else gui.openChronicle(p, v.id);
     }
 
+    void openQuests(Player p, String id) {
+        if (p == null || !checkUsable(p)) return;
+        Village v = village(id);
+        if (v == null) {
+            JiangHu.msg(p, "&c找不到这个村庄");
+            return;
+        }
+        tryDiscoverNear(p, v);
+        if (!canAccess(p, v)) {
+            JiangHu.msg(p, "&e还没发现这个村庄，先走近 " + discoverRadius() + " 格内");
+            return;
+        }
+        if (quests != null) quests.expireCheckFor(p.getUniqueId(), v);
+        gui.openQuests(p, v.id);
+    }
+
     void openShop(Player p, String id) {
         if (p == null || !checkUsable(p)) return;
         Village v = village(id);
@@ -1686,7 +1759,7 @@ final class VillageManager {
         JiangHu.msg(sender, "&7/jh village panel <id> &f— 打开某村面板");
         JiangHu.msg(sender, "&7/jh village tp <id> &f— 传送到已发现的村庄");
         JiangHu.msg(sender, "&7/jh village help &f— 查看本帮助");
-        JiangHu.msg(sender, "&7管理员：place|remove|reset|repair|advance|status|setrep|rollover|hawker|votes|removeall");
+        JiangHu.msg(sender, "&7管理员：place|remove|reset|repair|advance|status|setrep|rollover|hawker|votes|quest|siege|schedule|removeall");
     }
 
     private static String join(String[] args, int from) {
@@ -1996,6 +2069,100 @@ final class VillageManager {
                 sender.sendMessage("votes total=" + total);
                 return true;
             }
+            case "quest" -> {
+                if (args.length < 5) {
+                    JiangHu.msg(sender, "&c用法：/jh village quest offer|list|expire <玩家> <村庄id>");
+                    return true;
+                }
+                String action = args[2].toLowerCase(Locale.ROOT);
+                Village v = village(args[4]);
+                if (v == null) {
+                    JiangHu.msg(sender, "&c找不到村庄 " + args[4]);
+                    return true;
+                }
+                UUID uuid = findUuidByName(args[3]);
+                if (uuid == null) {
+                    JiangHu.msg(sender, "&c找不到玩家 " + args[3] + "（需在线或本服有记录）");
+                    return true;
+                }
+                switch (action) {
+                    case "offer" -> quests.sendOffers(sender, v, uuid);
+                    case "list" -> quests.sendActive(sender, findPv(v, uuid));
+                    case "expire" -> {
+                        int n = quests.expireFor(uuid, args[3], v);
+                        if (n > 0) JiangHu.msg(sender, "&a已强制到期 " + n + " 个委托");
+                        else JiangHu.msg(sender, "&7没有进行中的委托");
+                    }
+                    default -> JiangHu.msg(sender, "&c用法：/jh village quest offer|list|expire <玩家> <村庄id>");
+                }
+                return true;
+            }
+            case "siege" -> {
+                if (args.length < 4) {
+                    JiangHu.msg(sender, "&c用法：/jh village siege <村庄id> start [秒]|end");
+                    return true;
+                }
+                Village v = village(args[2]);
+                if (v == null) {
+                    JiangHu.msg(sender, "&c找不到村庄 " + args[2]);
+                    return true;
+                }
+                String action = args[3].toLowerCase(Locale.ROOT);
+                if (action.equals("start")) {
+                    if (v.siege != null && v.siege.active) {
+                        JiangHu.msg(sender, "&c守村战已经在进行中");
+                        return true;
+                    }
+                    if (world(v) == null) {
+                        JiangHu.msg(sender, "&c这个村庄所在地图未加载");
+                        return true;
+                    }
+                    int sec = siege.durationSeconds();
+                    if (args.length >= 5) {
+                        try {
+                            sec = Integer.parseInt(args[4]);
+                        } catch (NumberFormatException ex) {
+                            JiangHu.msg(sender, "&c秒数必须是数字");
+                            return true;
+                        }
+                    }
+                    sec = Math.max(1, Math.min(3600, sec));
+                    if (siege.manualStart(v, sec)) JiangHu.msg(sender, "&a已开始守村战（持续 " + sec + " 秒）");
+                    else JiangHu.msg(sender, "&c当前无法开始守村战");
+                } else if (action.equals("end")) {
+                    siege.abort(v);
+                    JiangHu.msg(sender, "&a已结束守村战");
+                } else {
+                    JiangHu.msg(sender, "&c用法：/jh village siege <村庄id> start [秒]|end");
+                }
+                return true;
+            }
+            case "schedule" -> {
+                if (args.length < 4) {
+                    JiangHu.msg(sender, "&c用法：/jh village schedule <村庄id> <天数>");
+                    return true;
+                }
+                Village v = village(args[2]);
+                if (v == null) {
+                    JiangHu.msg(sender, "&c找不到村庄 " + args[2]);
+                    return true;
+                }
+                if (v.siege != null && (v.siege.active || v.siege.warning)) {
+                    JiangHu.msg(sender, "&c守村战预警或进行中，先结束后再改计划");
+                    return true;
+                }
+                int days;
+                try {
+                    days = Integer.parseInt(args[3]);
+                } catch (NumberFormatException ex) {
+                    JiangHu.msg(sender, "&c天数必须是数字");
+                    return true;
+                }
+                days = Math.max(0, Math.min(3650, days));
+                siege.schedule(v, days);
+                JiangHu.msg(sender, "&a下次守村战已改到 " + dayText(v.siege.nextDay) + "（" + days + " 天后）");
+                return true;
+            }
         }
         JiangHu.msg(sender, "&c未知子命令，/jh village help 查看用法");
         return true;
@@ -2004,26 +2171,32 @@ final class VillageManager {
     List<String> tab(CommandSender sender, String[] args) {
         if (args.length == 2) {
             return List.of("help", "panel", "tp", "place", "remove", "reset", "repair", "advance",
-                    "status", "setrep", "rollover", "hawker", "votes", "removeall");
+                    "status", "setrep", "rollover", "hawker", "votes", "quest", "siege", "schedule", "removeall");
         }
         String sub = args[1].toLowerCase(Locale.ROOT);
         if (args.length == 3) {
             return switch (sub) {
-                case "panel", "tp", "remove", "reset", "repair", "advance", "status", "votes" -> villageIds();
+                case "panel", "tp", "remove", "reset", "repair", "advance", "status", "votes", "siege", "schedule" -> villageIds();
                 case "place" -> VillageCulture.allIds();
                 case "setrep" -> onlineNames();
                 case "hawker" -> List.of("rotate");
                 case "rollover" -> List.of("1", "3");
+                case "quest" -> List.of("offer", "list", "expire");
                 default -> List.of();
             };
         }
         if (args.length == 4) {
-            if (sub.equals("setrep")) return villageIds();
+            if (sub.equals("setrep") || sub.equals("quest")) return sub.equals("quest") ? onlineNames() : villageIds();
             if (sub.equals("hawker") && args[2].equalsIgnoreCase("rotate")) return VillageCulture.allIds();
             if (sub.equals("place")) return onlineNames();
+            if (sub.equals("siege")) return List.of("start", "end");
             return List.of();
         }
-        if (args.length == 5 && sub.equals("setrep")) return List.of("0", "40", "120", "260");
+        if (args.length == 5) {
+            if (sub.equals("setrep")) return List.of("0", "40", "120", "260");
+            if (sub.equals("quest")) return villageIds();
+            if (sub.equals("siege") && args[4].equalsIgnoreCase("start")) return List.of("60", "180");
+        }
         return List.of();
     }
 
@@ -2073,6 +2246,7 @@ final class VillageManager {
                 + " stage=" + currentStage(v) + " done=" + completedProjects(v)
                 + " elder=" + elder + " guards=" + guards + " board=" + board
                 + " siege=" + (v.siege != null && v.siege.active ? 1 : 0) + " raiders=" + raiders
+                + " warning=" + (v.siege != null && v.siege.warning ? 1 : 0)
                 + " day=" + v.day + " nextSiege=" + (v.siege == null ? 0 : v.siege.nextDay)
                 + " stock=" + stock + " discounted=" + (v.discounted ? 1 : 0)
                 + " votes=" + v.votes.size() + " chronicle=" + v.chronicle.size();
@@ -2244,6 +2418,8 @@ final class VillageManager {
         List<String> errs = new ArrayList<>(VillageBlueprints.lintAll());
         errs.addAll(VillageGoods.lint());
         if (trades != null) errs.addAll(trades.lintConfig());
+        if (quests != null) errs.addAll(quests.lintConfig());
+        if (siege != null) errs.addAll(siege.lintConfig());
         return errs;
     }
 }

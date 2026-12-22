@@ -78,7 +78,7 @@ final class VillageGui implements Listener {
         if (!(topHolder instanceof Holder cur)) return;
         String kind = cur.kind;
         String vid = cur.villageId;
-        if (!"shop".equals(kind) && !"sell".equals(kind) && !"hawker".equals(kind)) return;
+        if (!"shop".equals(kind) && !"sell".equals(kind) && !"hawker".equals(kind) && !"quests".equals(kind)) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!p.isOnline()) return;
             InventoryHolder now = p.getOpenInventory().getTopInventory().getHolder();
@@ -88,6 +88,7 @@ final class VillageGui implements Listener {
                 case "shop" -> openShop(p, vid);
                 case "sell" -> openSell(p, vid);
                 case "hawker" -> openHawker(p);
+                case "quests" -> openQuests(p, vid);
                 default -> {
                 }
             }
@@ -289,10 +290,19 @@ final class VillageGui implements Listener {
 
     // ---------- 村庄主页 ----------
     private String siegeLine(Village v) {
-        if (v.siege != null && v.siege.active) return "守村战进行中";
-        int next = v.siege == null ? 0 : v.siege.nextDay;
-        int left = Math.max(0, next - manager.todayEpochDay());
-        return "下次 " + manager.dayText(next) + "（" + left + " 天后）";
+        return manager.siege == null ? "未安排" : manager.siege.statusLine(v);
+    }
+
+    private String questSummary(Player p, Village v) {
+        int offers = 0;
+        if (manager.quests != null) {
+            for (VillageQuests.QuestOffer o : manager.quests.offersFor(v, p.getUniqueId())) {
+                if (!manager.quests.acceptedToday(v, p.getUniqueId(), o.template)) offers++;
+            }
+        }
+        PlayerVillage pv = manager.findPv(v, p.getUniqueId());
+        int active = pv == null || pv.active == null ? 0 : pv.active.size();
+        return "可接 " + offers + " 个 · 进行中 " + active + " 个";
     }
 
     void openVillage(Player p, String id) {
@@ -319,6 +329,7 @@ final class VillageGui implements Listener {
             }
         }
         head.add("守村战：" + siegeLine(v));
+        head.add("今日委托：" + questSummary(p, v));
         head.add("今日行商：" + manager.hawkerCulture().displayName + "文化 · 还剩 " + manager.hawkerDaysLeft() + " 天轮换");
         if (v.discounted) head.add("奇观已落成：特产永久 9 折");
         set(h, 4, MenuGui.item(v.culture.icon, v.name, NamedTextColor.GOLD, head.toArray(new String[0])), null);
@@ -329,8 +340,11 @@ final class VillageGui implements Listener {
                 "买 3 种特产 · 每日 0 点补货",
                 "卖本村收购材料和特产回购"),
                 e -> manager.openShop(p, v.id));
-        set(h, 12, MenuGui.item(Material.PAPER, "委托任务", NamedTextColor.WHITE, "委托会在后续版本开放"),
-                e -> JiangHu.msg(p, "&7委托会在后续版本开放"));
+        set(h, 12, MenuGui.item(Material.PAPER, "委托任务", NamedTextColor.WHITE,
+                "今日委托：" + questSummary(p, v),
+                "交材料、限时送达、寻回失物、拜访地点",
+                "完成后得金币、声望和经验"),
+                e -> manager.openQuests(p, v.id));
 
         String lock = manager.voteLockLine(v, u);
         String mine = manager.myVote(v, u);
@@ -348,8 +362,9 @@ final class VillageGui implements Listener {
         set(h, 13, MenuGui.item(Material.COMPARATOR, "投票", lock != null ? NamedTextColor.GRAY : NamedTextColor.WHITE,
                 voteLore.toArray(new String[0])), e -> manager.openVote(p, v.id));
 
-        set(h, 14, MenuGui.item(Material.IRON_SWORD, "守村战", NamedTextColor.WHITE, "状态：" + siegeLine(v),
-                "守村战玩法会在后续版本开放"), e -> JiangHu.msg(p, "&7守村战玩法会在后续版本开放"));
+        set(h, 14, MenuGui.item(Material.IRON_SWORD, "守村战", NamedTextColor.WHITE,
+                "状态：" + siegeLine(v),
+                "盗匪来袭时和守卫一起守住村庄，胜利得声望和金币"), e -> openVillage(p, v.id));
         set(h, 15, MenuGui.item(Material.BOOK, "编年史", NamedTextColor.WHITE, "共 " + v.chronicle.size() + " 条"),
                 e -> manager.openChronicle(p, v.id));
         set(h, 16, MenuGui.item(Material.ENDER_PEARL, "传送", NamedTextColor.WHITE, "传送到村口到达点", "会进入传送冷却"),
@@ -398,6 +413,129 @@ final class VillageGui implements Listener {
                 manager.fillAll(p, vv);
                 openDonate(p, h.villageId);
             });
+        }
+        set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openVillage(p, h.villageId));
+        bottom(h);
+        p.openInventory(h.inv);
+    }
+
+    // ---------- 委托 ----------
+    private String offerObjective(VillageQuests.QuestOffer o) {
+        if (o == null) return "";
+        return switch (o.type) {
+            case VillageQuests.TYPE_DELIVER -> "交 " + o.amount + " 份" + label(o.material) + "，背包凑齐后点交付";
+            case VillageQuests.TYPE_COURIER -> "带 " + o.amount + " 份" + label(o.material)
+                    + "去 " + VillageQuests.targetText(o.target) + " 附近（半径 " + manager.quests.arriveRadius() + " 格）";
+            case VillageQuests.TYPE_FETCH -> "去 " + VillageQuests.targetText(o.target) + " 附近拾取失物";
+            case VillageQuests.TYPE_VISIT -> "去 " + VillageQuests.targetText(o.target) + " 附近看看";
+            default -> "";
+        };
+    }
+
+    private String activeObjective(Village v, Player p, QuestState q) {
+        return switch (q.type) {
+            case VillageQuests.TYPE_DELIVER -> "交 " + q.amount + " 份" + label(q.material)
+                    + "（背包 " + manager.countInInventory(p, q.material) + "）";
+            case VillageQuests.TYPE_COURIER -> "带 " + q.amount + " 份" + label(q.material)
+                    + "去 " + VillageQuests.targetText(q.target) + " 附近（背包 "
+                    + (q.material == null ? 0 : manager.countInInventory(p, q.material)) + "）";
+            case VillageQuests.TYPE_FETCH -> "去 " + VillageQuests.targetText(q.target) + " 附近拾取失物";
+            case VillageQuests.TYPE_VISIT -> "去 " + VillageQuests.targetText(q.target) + " 附近看看";
+            default -> "";
+        };
+    }
+
+    private static String rewardLine(int coins, int rep, int xp, String item) {
+        String s = "金币 " + coins + " · 声望 " + rep + " · 经验 " + xp;
+        if (item != null && !item.isEmpty()) {
+            VillageCulture.GoodDef g = VillageGoods.def(item);
+            s += " · " + (g == null ? "特产" : g.name) + " ×1";
+        }
+        return s;
+    }
+
+    void openQuests(Player p, String id) {
+        Village v = manager.village(id);
+        if (v == null) return;
+        Holder h = create("quests", v.id, "委托 · " + v.name);
+        UUID u = p.getUniqueId();
+        manager.quests.expireCheckFor(u, v);
+        PlayerVillage pv = manager.findPv(v, u);
+        int activeCount = pv == null || pv.active == null ? 0 : pv.active.size();
+        List<String> head = new ArrayList<>();
+        head.add("村庄：" + v.name + " · " + v.culture.displayName + "文化");
+        head.add("每日委托同村同一天一致；每天 0 点换新");
+        head.add("已接 " + activeCount + "/" + manager.quests.maxActive() + " 个 · 放弃扣 "
+                + manager.quests.failRep() + " 声望");
+        head.add("上面是今日可接，中间是进行中；下方按钮交付或放弃");
+        set(h, 4, MenuGui.item(Material.PAPER, "委托任务", NamedTextColor.GOLD, head.toArray(new String[0])), null);
+
+        List<VillageQuests.QuestOffer> offers = manager.quests.offersFor(v, u);
+        int slot = 10;
+        for (VillageQuests.QuestOffer o : offers) {
+            if (slot >= 13) break;
+            boolean acceptedToday = manager.quests.acceptedToday(v, u, o.template);
+            List<String> lore = new ArrayList<>();
+            lore.add("类型：" + VillageQuests.typeName(o.type));
+            lore.add("目标：" + offerObjective(o));
+            lore.add("时限：" + o.minutes + " 分钟");
+            lore.add("奖励：" + rewardLine(o.rewardCoins, o.rewardRep, o.rewardXp, o.rewardItem));
+            lore.add(acceptedToday ? "今天已接过，明天再来" : "点击接取");
+            Material m = o.material != null ? o.material : Material.LANTERN;
+            set(h, slot++, MenuGui.item(m, VillageQuests.typeName(o.type) + "：" + o.title,
+                    acceptedToday ? NamedTextColor.GRAY : NamedTextColor.WHITE, lore.toArray(new String[0])), e -> {
+                Village vv = manager.village(h.villageId);
+                if (vv == null) return;
+                manager.quests.accept(p, vv, o.type);
+                openQuests(p, h.villageId);
+            });
+        }
+
+        List<QuestState> actives = pv == null || pv.active == null ? List.of() : pv.active;
+        long now = System.currentTimeMillis();
+        boolean anyDeliver = false;
+        for (int i = 0; i < actives.size() && i < 3; i++) {
+            QuestState q = actives.get(i);
+            long left = Math.max(0, (q.deadline - now + 999L) / 1000L);
+            List<String> lore = new ArrayList<>();
+            lore.add("类型：" + VillageQuests.typeName(q.type));
+            lore.add("剩余：" + left + " 秒");
+            lore.add("目标：" + activeObjective(v, p, q));
+            lore.add("奖励：" + rewardLine(q.rewardCoins, q.rewardRep, q.rewardXp, q.rewardItem));
+            set(h, 19 + i, MenuGui.item(Material.WRITABLE_BOOK,
+                    "进行中：" + VillageQuests.typeName(q.type) + " · " + q.title,
+                    NamedTextColor.AQUA, lore.toArray(new String[0])), null);
+            if (VillageQuests.TYPE_DELIVER.equals(q.type)) {
+                anyDeliver = true;
+                set(h, 28 + i, MenuGui.item(Material.LIME_DYE, "交付",
+                        NamedTextColor.GREEN, "交付委托：" + q.title,
+                        "需要 " + label(q.material) + " ×" + q.amount,
+                        "背包已有 " + manager.countInInventory(p, q.material)),
+                        e -> {
+                            Village vv = manager.village(h.villageId);
+                            if (vv == null) return;
+                            if (!manager.quests.deliver(p, vv, q.id)) openQuests(p, h.villageId);
+                        });
+            }
+            set(h, 37 + i, MenuGui.item(Material.BARRIER, "放弃",
+                    NamedTextColor.RED, "放弃委托：" + q.title,
+                    "会扣 " + manager.quests.failRep() + " 声望"),
+                    e -> plugin.menuGui.confirm(p,
+                            "放弃委托会扣 " + manager.quests.failRep() + " 声望，确定？",
+                            () -> {
+                                p.closeInventory();
+                                Village vv = manager.village(h.villageId);
+                                if (vv != null) manager.quests.abandon(p, vv, q.id);
+                                openQuests(p, h.villageId);
+                            },
+                            () -> openQuests(p, h.villageId)));
+        }
+        if (actives.isEmpty()) {
+            set(h, 22, MenuGui.item(Material.GRAY_DYE, "还没有接取委托", NamedTextColor.GRAY,
+                    "点上方今日可接的项目接取"), null);
+        }
+        if (!anyDeliver) {
+            set(h, 28, MenuGui.item(Material.GRAY_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY), null);
         }
         set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openVillage(p, h.villageId));
         bottom(h);
@@ -618,7 +756,9 @@ final class VillageGui implements Listener {
                 {"食物", "特产食物和饮料右键/按住右键食用，有各自效果；建筑装饰类特产没有食用效果"},
                 {"投票", "声望达到「可靠」（120）后可给下一个普通项目投票；当前项目完工时按票数决定，平票按固定顺序"},
                 {"传送", "已发现的村庄可以在村庄页点传送，所有传送共享冷却"},
-                {"保护", "非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫，否则扣 15 声望"}
+                {"保护", "非管理员不能破坏或改动村庄方块，也不能攻击村长和守卫，否则扣 15 声望"},
+                {"委托", "村庄页 → 委托任务：每天可接 1–3 个委托（可靠档多 1 个），完成后得金币、声望、经验和特产；超时或放弃扣 5 声望"},
+                {"守村战", "每隔几天盗匪会来袭击村庄；和守卫一起在限时内清完盗匪，参与者得声望和金币；失败会损失当前阶段少量进度"}
         };
         for (int i = 0; i < rows.length; i++) {
             set(h, i, MenuGui.item(Material.PAPER, rows[i][0], NamedTextColor.WHITE, rows[i][1]), null);
@@ -706,7 +846,39 @@ final class VillageGui implements Listener {
                     JiangHu.msg(p, "&a已删除村庄「" + v.name + "」");
                     openAdmin(p);
                 }, () -> openAdminVillage(p, v.id)));
-        set(h, 15, MenuGui.item(Material.IRON_SWORD, "守村战", NamedTextColor.GRAY, "守村战玩法会在后续版本开放"), null);
+        set(h, 15, MenuGui.item(Material.IRON_SWORD, "开始守村战", NamedTextColor.RED,
+                "状态：" + siegeLine(v),
+                "立刻开始守村战（默认 " + manager.siege.durationSeconds() + " 秒）"),
+                e -> plugin.menuGui.confirm(p, "立刻开始「" + v.name + "」的守村战？", () -> {
+                    p.closeInventory();
+                    Village vv = manager.village(h.villageId);
+                    if (vv == null) return;
+                    if (manager.siege.manualStart(vv, manager.siege.durationSeconds()))
+                        JiangHu.msg(p, "&a已开始守村战");
+                    else JiangHu.msg(p, "&c当前无法开始守村战");
+                    openAdminVillage(p, h.villageId);
+                }, () -> openAdminVillage(p, h.villageId)));
+        set(h, 16, MenuGui.item(Material.BARRIER, "结束守村战", NamedTextColor.WHITE,
+                "立刻结束当前守村战（无奖励无扣进度）"), e -> {
+            Village vv = manager.village(h.villageId);
+            if (vv != null) {
+                manager.siege.abort(vv);
+                JiangHu.msg(p, "&a已结束守村战");
+            }
+            openAdminVillage(p, h.villageId);
+        });
+        set(h, 17, MenuGui.item(Material.CLOCK, "计划明天守村战", NamedTextColor.WHITE,
+                "把下次守村战改到明天", "当前：" + siegeLine(v)), e -> {
+            Village vv = manager.village(h.villageId);
+            if (vv == null) return;
+            if (vv.siege != null && (vv.siege.active || vv.siege.warning)) {
+                JiangHu.msg(p, "&c守村战预警或进行中，先结束后再改计划");
+            } else {
+                manager.siege.schedule(vv, 1);
+                JiangHu.msg(p, "&a下次守村战已改到 " + manager.dayText(vv.siege.nextDay));
+            }
+            openAdminVillage(p, h.villageId);
+        });
         set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdmin(p));
         bottom(h);
         p.openInventory(h.inv);

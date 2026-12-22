@@ -616,6 +616,30 @@ final class VillageTrades {
         submitGrant(pr);
     }
 
+    /** 委托等预生成 rid 的奖励入口：沿用同一个 rid，重复调用不会多发。 */
+    void grantCoinsWithRid(UUID uuid, String name, int amount, String reason, String rid) {
+        if (uuid == null || amount <= 0) return;
+        if (rid == null || rid.isBlank()) {
+            grantCoins(uuid, name, amount, reason);
+            return;
+        }
+        PendingReward existing = manager.pending.get(rid);
+        if (existing != null) {
+            submitGrant(existing);
+            return;
+        }
+        manager.touchPlayer(uuid, name);
+        PendingReward pr = new PendingReward();
+        pr.rid = rid;
+        pr.uuid = uuid;
+        pr.coins = Math.max(1, Math.min(100000, amount));
+        pr.reason = clipReason(reason);
+        pr.attempts = 0;
+        manager.pending.put(pr.rid, pr);
+        manager.save();
+        submitGrant(pr);
+    }
+
     private void refund(UUID uuid, String name, int amount, String reason) {
         if (uuid == null || amount <= 0) return;
         plugin.getLogger().info("文化村庄交易未完成，退回 " + amount + " 金币：" + name + "（" + reason + "）");

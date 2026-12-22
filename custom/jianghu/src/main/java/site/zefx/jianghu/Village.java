@@ -100,6 +100,25 @@ final class QuestState {
     int rewardXp;
     String rewardItem;
 
+    Map<String, Object> toMap() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", id);
+        m.put("type", type);
+        m.put("template", template);
+        m.put("title", title);
+        m.put("material", material == null ? "" : material.name());
+        m.put("amount", amount);
+        if (target != null && target.length >= 3) m.put("target", List.of(target[0], target[1], target[2]));
+        m.put("deadline", deadline);
+        m.put("picked", picked);
+        m.put("reward-rid", rewardRid == null ? "" : rewardRid);
+        m.put("reward-coins", rewardCoins);
+        m.put("reward-rep", rewardRep);
+        m.put("reward-xp", rewardXp);
+        m.put("reward-item", rewardItem == null ? "" : rewardItem);
+        return m;
+    }
+
     void write(YamlConfiguration y, String path) {
         y.set(path + ".id", id);
         y.set(path + ".type", type);
@@ -152,6 +171,8 @@ final class PlayerVillage {
     int donateRepToday;
     int tradeRepToday;
     int offersDay;
+    int questDay;
+    LinkedHashSet<String> questTemplates = new LinkedHashSet<>();
     List<QuestState> active = new ArrayList<>();
     int questsDone;
 
@@ -163,10 +184,12 @@ final class PlayerVillage {
         y.set(path + ".donate-rep-today", donateRepToday);
         y.set(path + ".trade-rep-today", tradeRepToday);
         y.set(path + ".offers-day", offersDay);
+        y.set(path + ".quest-day", questDay);
+        y.set(path + ".quest-templates", new ArrayList<>(questTemplates));
         y.set(path + ".quests-done", questsDone);
-        if (!active.isEmpty()) {
-            for (int i = 0; i < active.size(); i++) active.get(i).write(y, path + ".active." + i);
-        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (QuestState q : active) list.add(q.toMap());
+        y.set(path + ".active", list);
     }
 
     static PlayerVillage read(ConfigurationSection s) {
@@ -178,6 +201,10 @@ final class PlayerVillage {
         pv.donateRepToday = s.getInt("donate-rep-today", 0);
         pv.tradeRepToday = s.getInt("trade-rep-today", 0);
         pv.offersDay = s.getInt("offers-day", 0);
+        pv.questDay = s.getInt("quest-day", 0);
+        for (String t : s.getStringList("quest-templates")) {
+            if (t != null && !t.isBlank()) pv.questTemplates.add(t);
+        }
         pv.questsDone = s.getInt("quests-done", 0);
         for (Map<?, ?> m : s.getMapList("active")) {
             QuestState q = QuestState.fromMap(m);

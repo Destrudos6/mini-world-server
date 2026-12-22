@@ -130,7 +130,14 @@ final class SiegeMobs implements Listener {
                 || r == CreatureSpawnEvent.SpawnReason.VILLAGE_INVASION || r == CreatureSpawnEvent.SpawnReason.JOCKEY;
     }
 
+    private boolean isVillageEntity(Entity e) {
+        if (e == null || plugin.villages == null) return false;
+        String role = plugin.villages.roleOf(e);
+        return "raider".equals(role) || "lost_item".equals(role);
+    }
+
     private boolean toolEligible(Entity e) {
+        if (e == null || isVillageEntity(e)) return false;
         if (!(e instanceof Mob m) || !(e instanceof Enemy) || m instanceof Creeper) return false;
         if (isBoss(m.getType()) || isSpirit(m) || !inSiegeWorld(m.getWorld())) return false;
         if (TOOL_TYPES.contains(m.getType())) return true;
@@ -194,7 +201,7 @@ final class SiegeMobs implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent e) {
         if (!enabled() || !(e.getEntity() instanceof Mob m)) return;
-        if (m instanceof Creeper || !inSiegeWorld(m.getWorld())) return;
+        if (m instanceof Creeper || isVillageEntity(m) || !inSiegeWorld(m.getWorld())) return;
         ItemStack it = e.getItem().getItemStack();
         if (it == null || it.getType().isAir()) return;
         if (toolEligible(m) && toolKind(it) != ToolKind.OTHER) {

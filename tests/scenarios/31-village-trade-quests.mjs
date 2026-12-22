@@ -180,6 +180,65 @@ async function attackNear(p, typeName) {
   p.bot.attack(target);
 }
 
+const QUEST_NAME = { deliver: "交材料", courier: "限时送达", fetch: "寻回失物", visit: "拜访地点" };
+
+function parseOffer(line) {
+  const o = kvAfter(line, "offer ");
+  const reward = String(o.reward || "").split("/").map(Number);
+  return {
+    type: o.type,
+    template: o.template,
+    material: o.material,
+    amount: Number(o.amount),
+    minutes: Number(o.minutes),
+    target: o.target === "none" ? null : String(o.target),
+    reward: o.reward,
+    coins: reward[0],
+    rep: reward[1],
+    xp: reward[2],
+  };
+}
+
+async function questOffers(t, name = "TestPlayer", id = VID) {
+  const m = t.server.mark();
+  await t.server.cmd(`jh village quest offer ${name} ${id}`, /offer 1 type=/, 8000);
+  await sleep(200);
+  return t.server.linesSince(m).filter((l) => /offer \d+ type=/.test(l)).map(parseOffer);
+}
+
+async function questActive(t, name = "TestPlayer", id = VID) {
+  const m = t.server.mark();
+  await t.server.cmd(`jh village quest list ${name} ${id}`, /active (?:id=|none=1)/, 8000);
+  await sleep(200);
+  return t.server.linesSince(m).filter((l) => /active (?:id=|none=1)/.test(l));
+}
+
+async function openQuests(p, id = VID) {
+  await closeWait(p);
+  p.cmd(`jh village panel ${id}`);
+  await p.waitWindow(/^村庄 · /);
+  await p.click(/^委托任务$/);
+  return p.waitWindow(/^委托 · /);
+}
+
+async function ensureOffer(t, type) {
+  let list = await questOffers(t);
+  for (let i = 0; i < 4 && !list.some((o) => o.type === type); i++) {
+    await t.server.cmd("jh village rollover 1", /已前进 1 天/, 8000);
+    list = await questOffers(t);
+  }
+  const o = list.find((x) => x.type === type);
+  if (!o) throw new Error(`连续换日也找不到 ${type} 委托：${JSON.stringify(list)}`);
+  return o;
+}
+
+async function itemNear(t, x, y, z, r = 5) {
+  const line = await t.server.cmd(
+    `minecraft:execute in minecraft:overworld if entity @e[type=item,x=${x},y=${y},z=${z},distance=..${r}]`,
+    /Test passed|Test failed|No entity/, 6000);
+  return /Test passed/.test(line);
+}
+
 export default {
   title: "文化村庄交易：特产、商店、出售回购、行商、食物效果、声望上限与攻击惩罚",
   timeout: 480000,
@@ -210,6 +269,8 @@ export default {
     await waitCoins(t, "Hachimew", 500);
     let v = await vi(t, VID);
     t.eq(v.stock, 18, "初始 3 种特产各 6 件（共 18）");
+    // 本剧本多次 rollover，把守村战排到远处，避免自动触发盗匪打断交易/委托测试（守村战在 32 号专测）
+    await t.server.cmd(`jh village schedule ${VID} 3650`, /下次守村战已改到/, 8000);
     await setRep(t, "TestPlayer", VID, 0);
 
     // ---------- 1. 陌生档：价格、锁定文案、买 G1、PDC ----------
@@ -760,6 +821,9 @@ export default {
     t.step("攻击村长/守卫：非管理员 -15 声望、30 秒冷却内不重复扣、村长和守卫不掉血；管理员不受罚");
     await setRep(t, "Hachimew", VID, 100);
     const golemSel = `@e[type=minecraft:iron_golem,x=${X},y=${Y},z=${Z},distance=..20,limit=1]`;
+    // 前面建完奇观后守卫可能被方块卡住/站在建筑边，先挪到中央广场空地免得环境伤害干扰“打守卫不掉血”断言
+    await t.server.cmd(`minecraft:tp ${golemSel} ${X + 0.5} ${Y + 1} ${Z + 0.5}`, /Teleported|No entity|No entities/, 6000).catch(() => {});
+    await sleep(600);
     const golemHp0 = await entityNumber(t, golemSel, "Health");
     t.check(golemHp0 > 0, `守卫铁傀儡存在且满血（${golemHp0}）`);
     let hm = h.mark();
@@ -803,7 +867,233 @@ export default {
     t.eq((await vplayer(t, "TestPlayer")).rep, 85, "30 秒冷却内再打村长声望仍 85");
     t.check(Math.abs((await entityNumber(t, elderSel, "Health")) - elderHp0) < 0.01, "冷却内再打村长仍不掉血");
 
-    // ---------- 11. 存档字段、status、lint、清理 ----------
+    // ---------- 11. 委托任务（WP4） ----------
+    t.step("委托 offers 确定性：陌生档 2 个、可靠档 3 个、重复一致、rollover 1 换新");
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await sleep(250);
+    await closeWait(p);
+    await waitCoins(t, "TestPlayer", 301);
+    let bal = 301;
+    let qOffers = await questOffers(t);
+    t.eq(qOffers.length, 2, "TestPlayer 声望 85（未到可靠档）每日 2 个委托");
+    for (const o of qOffers) {
+      const needTarget = o.type !== "deliver";
+      const matOk = o.type === "visit" ? o.material === "none" && o.amount === 0 : o.material !== "none" && o.amount > 0;
+      t.check(!!o.type && !!o.template && matOk && o.minutes > 0
+        && (needTarget ? !!o.target : true) && !!o.reward,
+        `offer 行字段齐全（type=${o.type} material=${o.material} amount=${o.amount} target=${o.target} reward=${o.reward}）`);
+    }
+    await setRep(t, "TestPlayer", VID, 120);
+    const qOffers3 = await questOffers(t);
+    t.eq(qOffers3.length, 3, "可靠档每日 3 个委托");
+    t.eq(new Set(qOffers3.map((o) => o.type)).size, 3, "可靠档 3 个委托类型互不重复");
+    t.eq(JSON.stringify(await questOffers(t)), JSON.stringify(qOffers3), "同村同一天 offers 重复查询一致");
+    await t.server.cmd("jh village rollover 1", /已前进 1 天/, 8000);
+    const qOffersRoll = await questOffers(t);
+    t.eq(qOffersRoll.length, 3, "rollover 后可靠档仍是 3 个委托");
+    t.check(JSON.stringify(qOffersRoll) !== JSON.stringify(qOffers3),
+      `rollover 1 后 offers 换一批（${qOffers3.map((o) => o.type)} → ${qOffersRoll.map((o) => o.type)}）`);
+
+    // deliver
+    t.step("委托 deliver：面板接取、给 8 份材料、面板交付，金币/声望/经验增加且扣料");
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await sleep(250);
+    const deliverOffer = await ensureOffer(t, "deliver");
+    await openQuests(p);
+    let qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.deliver + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(300);
+    await p.waitWindow(/^委托 · /);
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 1, "接取 deliver 后 active=1");
+    let ql = await questActive(t);
+    t.check(ql.some((l) => /type=deliver/.test(l) && /left=\d+/.test(l) && /reward=18\/10\/80/.test(l)),
+      `quest list 输出进行中委托（${ql.join(" | ")}）`);
+    const delMat = String(deliverOffer.material).toLowerCase();
+    await give(t, "TestPlayer", delMat, 8);
+    await sleep(250);
+    await openQuests(p);
+    const delBefore = await vplayer(t, "TestPlayer");
+    qm = p.mark();
+    await p.click(/^交付$/);
+    const delMsg = await p.waitMsg(/委托完成：「/, 8000, qm);
+    t.check(/金币 \+18/.test(delMsg.text) && /声望 \+10/.test(delMsg.text) && /经验 \+80/.test(delMsg.text),
+      `交付完成消息写清金币/声望/经验（${delMsg.text}）`);
+    await waitCoins(t, "TestPlayer", bal + 18);
+    bal += 18;
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "交付后 active=0");
+    t.eq(vp.rep, delBefore.rep + 10, "委托交付声望 +10");
+    t.eq(vp.xp, delBefore.xp + 80, "委托交付给 80 原版经验");
+    t.eq(rawCount(p, delMat), 0, "8 份材料已从背包扣除");
+    await sleep(350);
+    await p.waitWindow(/^委托 · /);
+
+    t.step("委托重复接取：完成后再接同一模板被拒，不重复给奖励");
+    const repBeforeDup = (await vplayer(t, "TestPlayer")).rep;
+    const xpBeforeDup = (await vplayer(t, "TestPlayer")).xp;
+    const coinsBeforeDup = (await t.worker.player("TestPlayer")).coins;
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.deliver + "："));
+    const dupMsg = await p.waitMsg(/今天已经接过这个委托了/, 6000, qm);
+    t.check(/明天再来/.test(dupMsg.text), `同日同模板重复接取被拒提示（${dupMsg.text}）`);
+    await sleep(350);
+    await p.waitWindow(/^委托 · /);
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "重复接取被拒 active 仍为 0");
+    t.eq(vp.rep, repBeforeDup, "重复接取被拒不扣声望");
+    t.eq(vp.xp, xpBeforeDup, "重复接取被拒不重复给经验");
+    t.eq((await t.worker.player("TestPlayer")).coins, coinsBeforeDup, "重复接取被拒不重复给金币");
+
+    // courier
+    t.step("委托 courier：接取、带 4 份材料到村南石标，tick 自动完成并扣料");
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await sleep(250);
+    const courierOffer = await ensureOffer(t, "courier");
+    await openQuests(p);
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.courier + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(300);
+    await p.waitWindow(/^委托 · /);
+    t.eq((await vplayer(t, "TestPlayer")).active, 1, "接取 courier 后 active=1");
+    const cMat = String(courierOffer.material).toLowerCase();
+    const cAmount = Number(courierOffer.amount);
+    await give(t, "TestPlayer", cMat, cAmount);
+    await sleep(250);
+    const cBefore = await vplayer(t, "TestPlayer");
+    const [ctx, cty, ctz] = String(courierOffer.target).split(",").map(Number);
+    qm = p.mark();
+    await tp(t, p, ctx, cty, ctz);
+    const cMsg = await p.waitMsg(/委托完成：「/, 8000, qm);
+    t.check(/金币 \+24/.test(cMsg.text) && /声望 \+12/.test(cMsg.text) && /经验 \+100/.test(cMsg.text),
+      `courier 完成消息（${cMsg.text}）`);
+    await waitCoins(t, "TestPlayer", bal + 24);
+    bal += 24;
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "courier 到达并完成，active=0");
+    t.eq(vp.rep, cBefore.rep + 12, "courier 声望 +12");
+    t.eq(rawCount(p, cMat), 0, "courier 自动扣除材料");
+
+    // visit
+    t.step("委托 visit：接取、到村东石灯自动完成");
+    const visitOffer = await ensureOffer(t, "visit");
+    await openQuests(p);
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.visit + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(300);
+    await p.waitWindow(/^委托 · /);
+    t.eq((await vplayer(t, "TestPlayer")).active, 1, "接取 visit 后 active=1");
+    const vBefore = await vplayer(t, "TestPlayer");
+    const [vx, vy, vz] = String(visitOffer.target).split(",").map(Number);
+    qm = p.mark();
+    await tp(t, p, vx, vy, vz);
+    const vMsg = await p.waitMsg(/委托完成：「/, 8000, qm);
+    t.check(/金币 \+10/.test(vMsg.text) && /声望 \+8/.test(vMsg.text) && /经验 \+60/.test(vMsg.text),
+      `visit 完成消息（${vMsg.text}）`);
+    await waitCoins(t, "TestPlayer", bal + 10);
+    bal += 10;
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "visit 到达并完成，active=0");
+    t.eq(vp.rep, vBefore.rep + 8, "visit 声望 +8");
+
+    // fetch
+    t.step("委托 fetch：接取生成失物，到西侧标记拾取即完成，得诺曼 G1 苹果酒 ×1");
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await sleep(250);
+    await t.server.cmd(`minecraft:execute in minecraft:overworld run minecraft:kill @e[type=item,x=${X - 20},y=${Y + 2},z=${Z - 2},distance=..6]`).catch(() => {});
+    await sleep(250);
+    const fetchOffer = await ensureOffer(t, "fetch");
+    await openQuests(p);
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.fetch + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(500);
+    await p.waitWindow(/^委托 · /);
+    t.eq((await vplayer(t, "TestPlayer")).active, 1, "接取 fetch 后 active=1");
+    t.check(await itemNear(t, X - 20, Y + 2, Z - 2, 6), "accept fetch 后西侧标记上方生成失物实体");
+    const fBefore = await vplayer(t, "TestPlayer");
+    const [fx, fy, fz] = String(fetchOffer.target).split(",").map(Number);
+    qm = p.mark();
+    await tp(t, p, fx, fy, fz);
+    const fMsg = await p.waitMsg(/委托完成：「/, 9000, qm);
+    t.check(/金币 \+26/.test(fMsg.text) && /声望 \+14/.test(fMsg.text) && /获得苹果酒 ×1/.test(fMsg.text),
+      `fetch 完成消息含苹果酒奖励（${fMsg.text}）`);
+    await waitCoins(t, "TestPlayer", bal + 26);
+    bal += 26;
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "拾取失物后 active=0");
+    t.eq(vp.rep, fBefore.rep + 14, "fetch 声望 +14");
+    t.eq(nameCount(p, "苹果酒"), 1, "背包获得诺曼 G1 苹果酒 ×1");
+    t.check(!(await itemNear(t, X - 20, Y + 2, Z - 2, 6)), "拾取后失物实体消失");
+
+    // fail + abandon
+    t.step("委托失败/放弃：expire 超时扣 5 声望并清失物；面板放弃需确认扣 5；重复操作不重复扣");
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await sleep(250);
+    // 上一段站在西侧失物点，先离开，免得新失物一生成就被自动拾取；跨日后同一 fetch 模板可再接（每日重置）
+    await tp(t, p, X + 0.5, Y + 1, Z + 6.5);
+    await sleep(400);
+    await t.server.cmd("jh village rollover 1", /已前进 1 天/, 8000);
+    await ensureOffer(t, "fetch");
+    await openQuests(p);
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME.fetch + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(500);
+    t.check(await itemNear(t, X - 20, Y + 2, Z - 2, 6), "再次接取 fetch 又生成失物实体");
+    let failBefore = await vplayer(t, "TestPlayer");
+    qm = p.mark();
+    await t.server.cmd("jh village quest expire TestPlayer norman-1", /已强制到期 1 个委托/, 8000);
+    const failMsg = await p.waitMsg(/委托「.*」超时，声望 -5/, 6000, qm);
+    t.check(/超时/.test(failMsg.text), `超时消息（${failMsg.text}）`);
+    await sleep(300);
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "expire 后 active=0");
+    t.eq(vp.rep, failBefore.rep - 5, "expire 失败扣 5 声望");
+    t.check(!(await itemNear(t, X - 20, Y + 2, Z - 2, 6)), "expire 清掉失物实体");
+    ql = await questActive(t);
+    t.check(ql.some((l) => /active none=1/.test(l)), `quest list 空时输出 active none=1（${ql.join(" | ")}）`);
+    await t.server.cmd("jh village quest expire TestPlayer norman-1", /没有进行中的委托/, 8000);
+    t.eq((await vplayer(t, "TestPlayer")).rep, failBefore.rep - 5, "重复 expire 不再扣声望");
+
+    const abOffers = await questOffers(t);
+    const abOffer = abOffers.find((o) => o.type !== "fetch") || abOffers[0];
+    await openQuests(p);
+    qm = p.mark();
+    await p.click(new RegExp("^" + QUEST_NAME[abOffer.type] + "："));
+    await p.waitMsg(/已接受委托/, 6000, qm);
+    await sleep(300);
+    await p.waitWindow(/^委托 · /);
+    t.eq((await vplayer(t, "TestPlayer")).active, 1, "放弃前已接 1 个委托");
+    const abBefore = await vplayer(t, "TestPlayer");
+    await closeWait(p);
+    await openQuests(p);
+    await p.click(/^放弃$/);
+    await p.waitWindow(/^放弃委托会扣 5 声望，确定？$/);
+    qm = p.mark();
+    await p.click(/^确定$/);
+    const abMsg = await p.waitMsg(/已放弃委托.*声望 -5/, 6000, qm);
+    t.check(/已放弃委托/.test(abMsg.text), `放弃消息（${abMsg.text}）`);
+    await sleep(300);
+    await p.waitWindow(/^委托 · /);
+    vp = await vplayer(t, "TestPlayer");
+    t.eq(vp.active, 0, "确认放弃后 active=0");
+    t.eq(vp.rep, abBefore.rep - 5, "放弃委托扣 5 声望");
+    await t.server.cmd("jh village quest expire TestPlayer norman-1", /没有进行中的委托/, 8000);
+    t.eq((await vplayer(t, "TestPlayer")).rep, abBefore.rep - 5, "放弃后再 expire 不重复扣声望");
+    t.eq((await vplayer(t, "TestPlayer")).active, 0, "放弃后没有残留进行中委托");
+    await closeWait(p);
+
+    // 恢复行商为印度文化并重买 2 个香料奶茶，后续存档字段断言沿用 WP3 状态（委托测试期间 rollover 会轮换行商）
+    await t.server.cmd("jh village hawker rotate indian", /行商已轮换：印度文化/, 8000);
+    await openHawker(p);
+    for (let i = 0; i < 2; i++) await buyInShop(p, /^香料奶茶$/, /从行商买了 香料奶茶，花 10 金币/, /^行商$/);
+    await closeWait(p);
+
+    // ---------- 12. 存档字段、status、lint、清理 ----------
     t.step("存档包含行商/库存/玩家交易与行商限购字段且无 .tmp；status 输出、lint 无新数据错误；清理");
     await sleep(1200);
     const villagesYml = fs.readFileSync(t.server.file("plugins/MiniWorld/villages.yml"), "utf8");
@@ -815,6 +1105,9 @@ export default {
     t.check(/trade-rep-today:/.test(playersYml) && /donate-rep-today:/.test(playersYml), "village-players.yml 有每日交易/捐赠声望字段");
     t.check(/hawker-cycle:/.test(playersYml) && /hawker-bought:/.test(playersYml), "village-players.yml 有行商周期/限购字段");
     t.check(/indian_chai: 2/.test(playersYml), "village-players.yml 记录行商买了 indian_chai 2 件");
+    t.check(/active: \[\]/.test(playersYml), "village-players.yml 进行中委托为空");
+    t.check(/quest-day:/.test(playersYml) && /quest-templates:/.test(playersYml) && /norman_/.test(playersYml),
+      "village-players.yml 持久化当日已接委托模板");
     const dir = t.server.file("plugins/MiniWorld");
     t.check(!fs.readdirSync(dir).some((f) => f.endsWith(".tmp")), "插件数据目录没有 .tmp 残留");
 

@@ -23,3 +23,5 @@ plugins/MiniWorld/config.yml|    anger-seconds: 30 # 被打后记仇多久（秒
 plugins/MiniWorld/config.yml|teleport-cooldown: 10|teleport-cooldown: 5
 # 28-siege-militia：自然刷新的苦力怕固定变成攻城苦力怕，方便测试体型、仇恨和取消引爆
 plugins/MiniWorld/config.yml|  creeper-chance: 0.22 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）|  creeper-chance: 1.0 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）
+# 32-village-siege：守村战预警默认 10 秒等待太慢，测试服覆盖为 2 秒（不改进正式服默认配置）
+plugins/MiniWorld/config.yml|    warning-seconds: 10 # 预警倒计时|    warning-seconds: 2 # 预警倒计时（测试加速）

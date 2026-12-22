@@ -129,7 +129,16 @@ final class VillageBlueprints {
                 && ry >= 0 && ry <= p.maxHeight;
     }
 
+    static boolean inMarkerColumn(int rx, int ry, int rz) {
+        if (ry < 0 || ry > 3) return false;
+        for (int[] m : new int[][]{MARK_SOUTH, MARK_EAST, MARK_WEST}) {
+            if (rx == m[0] && rz == m[2]) return true;
+        }
+        return false;
+    }
+
     static boolean protectsRelative(int rx, int ry, int rz) {
+        if (inMarkerColumn(rx, ry, rz)) return true;
         if (!inEnvelope(rx, ry, rz)) return false;
         if (inPlaza(rx, ry, rz)) return true;
         for (Plot p : Plot.values()) if (inPlot(p, rx, ry, rz)) return true;
@@ -351,7 +360,7 @@ final class VillageBlueprints {
 
     // ---------- 禁用/校验 ----------
     static boolean isForbidden(Material m) {
-        if (m == null || m.isAir()) return false;
+        if (m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR) return false;
         if (m == Material.BARREL) return false;
         String n = m.name();
         if (m == Material.BEDROCK || m == Material.BARRIER || m == Material.STRUCTURE_BLOCK || m == Material.STRUCTURE_VOID
@@ -379,8 +388,9 @@ final class VillageBlueprints {
             if (c.goods().size() != 3) errors.add("数据：" + c.id + " 特产数量不是 3");
             int edible = 0;
             for (VillageCulture.GoodDef g : c.goods()) {
-                if (blank(g.id) || blank(g.name) || blank(g.effect) || g.material == null || !g.material.isItem()
-                        || g.amount < 1 || g.price < 1) errors.add("数据：" + c.id + " 特产定义不完整");
+                if (blank(g.id) || blank(g.name) || blank(g.effect) || g.material == null
+                        || g.material == Material.AIR || g.amount < 1 || g.price < 1)
+                    errors.add("数据：" + c.id + " 特产定义不完整");
                 if (g.edible) edible++;
             }
             if (edible < 1 || edible > 2) errors.add("数据：" + c.id + " 可食用特产数量不在 1..2");
@@ -414,7 +424,7 @@ final class VillageBlueprints {
                     for (Map.Entry<Material, Integer> e : r.entrySet()) {
                         Material m = e.getKey();
                         Integer n = e.getValue();
-                        if (m == null || !m.isBlock() || m.isAir() || isForbidden(m))
+                        if (m == null || m == Material.AIR || m == Material.CAVE_AIR || m == Material.VOID_AIR || isForbidden(m))
                             errors.add("数据：" + c.id + "/" + d.id + " 阶段" + (si + 1) + " 材料不合规：" + m);
                         if (n == null || n < 1) errors.add("数据：" + c.id + "/" + d.id + " 阶段" + (si + 1) + " 数量无效");
                         else total += n;
@@ -489,6 +499,19 @@ final class VillageBlueprints {
                     errors.add("阶段体量未严格递增：" + c.id + "/" + d.id + " -> " + count[1] + "/" + count[2] + "/" + count[3]);
             }
         }
+        for (int[] m : new int[][]{MARK_SOUTH, MARK_EAST, MARK_WEST}) {
+            if (m == null || m.length < 3) {
+                errors.add("数据：村外标记点常量无效");
+                continue;
+            }
+            boolean inPlot = false;
+            for (Plot p : Plot.values()) if (inPlot(p, m[0], 1, m[2])) inPlot = true;
+            if (inPlot) errors.add("数据：村外标记点落在项目地块内 (" + m[0] + "," + m[1] + "," + m[2] + ")");
+            if (!protectsRelative(m[0], m[1], m[2]))
+                errors.add("数据：村外标记点不在保护范围 (" + m[0] + "," + m[1] + "," + m[2] + ")");
+        }
+        errors.addAll(VillageQuests.lintStatic());
+        errors.addAll(VillageSiege.lintStatic());
         return errors;
     }
 

@@ -24,43 +24,43 @@ import java.util.Set;
 
 /** 文化特产物品工厂、食物/饮料效果监听与数据自检。所有来源（商店、行商、委托）都走 stack()。 */
 final class VillageGoods implements Listener {
-    record Effect(PotionEffectType type, int seconds, int amplifier) {
+    record Effect(String key, int seconds, int amplifier) {
     }
 
     private static final Map<String, List<Effect>> EFFECTS = new LinkedHashMap<>();
     private static final Map<String, Integer> SATURATION = new LinkedHashMap<>();
 
     static {
-        EFFECTS.put("norman_cider", List.of(new Effect(PotionEffectType.SPEED, 45, 0)));
+        EFFECTS.put("norman_cider", List.of(new Effect("speed", 45, 0)));
         EFFECTS.put("norman_candy_apple", List.of(
-                new Effect(PotionEffectType.REGENERATION, 8, 0), new Effect(PotionEffectType.ABSORPTION, 60, 0)));
+                new Effect("regeneration", 8, 0), new Effect("absorption", 60, 0)));
 
-        EFFECTS.put("indian_chai", List.of(new Effect(PotionEffectType.REGENERATION, 8, 0)));
+        EFFECTS.put("indian_chai", List.of(new Effect("regeneration", 8, 0)));
         SATURATION.put("indian_chai", 2);
-        EFFECTS.put("indian_mango", List.of(new Effect(PotionEffectType.ABSORPTION, 60, 0)));
+        EFFECTS.put("indian_mango", List.of(new Effect("absorption", 60, 0)));
         SATURATION.put("indian_mango", 4);
 
-        EFFECTS.put("maya_cocoa", List.of(new Effect(PotionEffectType.SPEED, 60, 0)));
-        EFFECTS.put("maya_corn", List.of(new Effect(PotionEffectType.JUMP_BOOST, 45, 0)));
+        EFFECTS.put("maya_cocoa", List.of(new Effect("speed", 60, 0)));
+        EFFECTS.put("maya_corn", List.of(new Effect("jump_boost", 45, 0)));
         SATURATION.put("maya_corn", 3);
 
-        EFFECTS.put("japanese_matcha", List.of(new Effect(PotionEffectType.REGENERATION, 6, 0)));
+        EFFECTS.put("japanese_matcha", List.of(new Effect("regeneration", 6, 0)));
         SATURATION.put("japanese_matcha", 1);
         EFFECTS.put("japanese_sakura", List.of(
-                new Effect(PotionEffectType.SPEED, 45, 0), new Effect(PotionEffectType.JUMP_BOOST, 30, 0)));
+                new Effect("speed", 45, 0), new Effect("jump_boost", 30, 0)));
 
-        EFFECTS.put("byzantine_mead", List.of(new Effect(PotionEffectType.ABSORPTION, 90, 0)));
-        EFFECTS.put("byzantine_bread", List.of(new Effect(PotionEffectType.REGENERATION, 8, 0)));
+        EFFECTS.put("byzantine_mead", List.of(new Effect("absorption", 90, 0)));
+        EFFECTS.put("byzantine_bread", List.of(new Effect("regeneration", 8, 0)));
         SATURATION.put("byzantine_bread", 4);
 
-        EFFECTS.put("seljuk_pomegranate", List.of(new Effect(PotionEffectType.SPEED, 45, 0)));
+        EFFECTS.put("seljuk_pomegranate", List.of(new Effect("speed", 45, 0)));
         SATURATION.put("seljuk_pomegranate", 1);
-        EFFECTS.put("seljuk_baklava", List.of(new Effect(PotionEffectType.ABSORPTION, 60, 0)));
+        EFFECTS.put("seljuk_baklava", List.of(new Effect("absorption", 60, 0)));
         SATURATION.put("seljuk_baklava", 4);
 
-        EFFECTS.put("inuit_soup", List.of(new Effect(PotionEffectType.FIRE_RESISTANCE, 30, 0)));
+        EFFECTS.put("inuit_soup", List.of(new Effect("fire_resistance", 30, 0)));
         SATURATION.put("inuit_soup", 2);
-        EFFECTS.put("inuit_berries", List.of(new Effect(PotionEffectType.NIGHT_VISION, 90, 0)));
+        EFFECTS.put("inuit_berries", List.of(new Effect("night_vision", 90, 0)));
     }
 
     private static final Map<String, String> EFFECT_NAMES = Map.of(
@@ -147,9 +147,11 @@ final class VillageGoods implements Listener {
         if (effs.isEmpty() && saturationOf(id) <= 0) return;
         StringBuilder text = new StringBuilder();
         for (Effect ef : effs) {
-            p.addPotionEffect(new PotionEffect(ef.type, ef.seconds * 20, ef.amplifier, true, true, true));
+            PotionEffectType type = PotionEffectType.getByKey(NamespacedKey.minecraft(ef.key));
+            if (type == null) continue;
+            p.addPotionEffect(new PotionEffect(type, ef.seconds * 20, ef.amplifier, true, true, true));
             if (text.length() > 0) text.append("、");
-            text.append(effectName(ef.type)).append(' ').append(ef.seconds).append(" 秒");
+            text.append(EFFECT_NAMES.getOrDefault(ef.key(), ef.key())).append(' ').append(ef.seconds).append(" 秒");
         }
         int sat = saturationOf(id);
         if (sat > 0) {
@@ -166,11 +168,6 @@ final class VillageGoods implements Listener {
             default -> "吃下";
         };
         JiangHu.msg(p, "&a" + verb + g.name + "：" + text);
-    }
-
-    private static String effectName(PotionEffectType type) {
-        NamespacedKey k = type.getKey();
-        return EFFECT_NAMES.getOrDefault(k.getKey(), k.getKey());
     }
 
     /** 静态数据自检，错误带「特产：」前缀，由 uitest village lint 汇总输出。 */
@@ -201,7 +198,7 @@ final class VillageGoods implements Listener {
                     edible++;
                     if (!hasEffect) errs.add("特产：" + g.id + " 标为可食用但没有效果定义");
                     for (Effect ef : effectsOf(g.id)) {
-                        if (ef.type == null || ef.seconds <= 0 || ef.amplifier < 0)
+                        if (ef.key == null || ef.key.isBlank() || ef.seconds <= 0 || ef.amplifier < 0)
                             errs.add("特产：" + g.id + " 效果数值不对");
                     }
                     if (saturationOf(g.id) < 0) errs.add("特产：" + g.id + " 饱和度不能为负");

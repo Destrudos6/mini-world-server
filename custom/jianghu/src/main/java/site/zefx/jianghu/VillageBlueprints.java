@@ -15,7 +15,7 @@ import java.util.Set;
 
 /**
  * 文化村庄的建筑元数据与布局常量：7 文化 × 4 项目 × 3 阶段的需求表、Builder 注册、
- * generate()/landmarks()/lintAll() 纯函数。WP1 只实现诺曼 Builder，其余 generate() 抛「未实现」。
+ * generate()/landmarks()/lintAll() 纯函数。7 个文化的 Builder 均已接入（诺曼 + 六文化）。
  */
 final class VillageBlueprints {
 
@@ -106,6 +106,12 @@ final class VillageBlueprints {
 
     static final EnumMap<VillageCulture, List<ProjectDef>> PROJECTS = buildProjects();
     private static final VillageBuilder NORMAN_BUILDER = new NormanBuildings();
+    private static final VillageBuilder INDIAN_BUILDER = new IndianBuildings();
+    private static final VillageBuilder MAYA_BUILDER = new MayaBuildings();
+    private static final VillageBuilder JAPANESE_BUILDER = new JapaneseBuildings();
+    private static final VillageBuilder BYZANTINE_BUILDER = new ByzantineBuildings();
+    private static final VillageBuilder SELJUK_BUILDER = new SeljukBuildings();
+    private static final VillageBuilder INUIT_BUILDER = new InuitBuildings();
 
     // ---------- 布局判断 ----------
     static boolean inEnvelope(int rx, int ry, int rz) {
@@ -135,7 +141,12 @@ final class VillageBlueprints {
         if (culture == null) return null;
         return switch (culture) {
             case NORMAN -> NORMAN_BUILDER;
-            default -> null; // WP2 补六文化
+            case INDIAN -> INDIAN_BUILDER;
+            case MAYA -> MAYA_BUILDER;
+            case JAPANESE -> JAPANESE_BUILDER;
+            case BYZANTINE -> BYZANTINE_BUILDER;
+            case SELJUK -> SELJUK_BUILDER;
+            case INUIT -> INUIT_BUILDER;
         };
     }
 

@@ -580,5 +580,71 @@ export default {
     t.eq((await vi(t, "norman-1")).missing, 1, "resetWorld 后 norman-1 不存在");
     t.check(!fs.existsSync(t.server.file("plugins/MiniWorld/villages.yml")), "resetWorld 后 villages.yml 被清掉");
     t.check(!fs.existsSync(t.server.file("plugins/MiniWorld/village-players.yml")), "resetWorld 后 village-players.yml 被清掉");
+
+    // ---------- 13. 七文化外观 ----------
+    t.step("七文化 lint：uitest village lint 校验 7 文化 × 4 项目 × 3 阶段全部通过");
+    m = t.server.mark();
+    t.server.console("uitest village lint");
+    await t.server.waitLog(/VILLAGE-LINT ok=/, 30000, m);
+    await sleep(300);
+    const lintLines = t.server.linesSince(m);
+    const lintHead = lintLines.find((l) => /VILLAGE-LINT ok=/.test(l)) || "";
+    const lintErrs = lintLines.filter((l) => /LINT-ERROR /.test(l));
+    t.check(/VILLAGE-LINT ok=1 errors=0/.test(lintHead),
+      `七文化 lint 通过（${lintHead}${lintErrs.length ? "；" + lintErrs.slice(0, 4).join(" | ") : ""}）`);
+
+    t.step("七文化外观：7 种文化依次放置、推进项目 0 三阶段，方块数严格递增、地标命中、删除清空");
+    const X3 = 700, Z3 = 700;
+    await arena(t, X3, Y, Z3, 26, "stone", 20);
+    await landAt(t, h, X3 + 0.5, Y + 1, Z3 + 0.5);
+    const sevenCultures = [
+      ["norman", "诺曼", "farmhouse"],
+      ["indian", "印度", "painted_house"],
+      ["maya", "玛雅", "stone_house"],
+      ["japanese", "日本", "machiya"],
+      ["byzantine", "拜占庭", "column_house"],
+      ["seljuk", "塞尔柱", "mud_house"],
+      ["inuit", "因纽特", "igloo"],
+    ];
+    for (const [cid, cname, proj] of sevenCultures) {
+      const id = `${cid}-1`;
+      t.eq((await vi(t, id)).missing, 1, `${cname}：放置前 ${id} 不存在`);
+      m = h.mark();
+      h.cmd(`jh village place ${cid} 测试${cname}`);
+      await h.waitWindow(/^在脚下建立.+文化村庄？$/);
+      await h.click(/^确定$/);
+      await h.waitMsg(/已建立文化村庄/, 8000, m);
+      await sleep(400);
+      const v0 = await vi(t, id);
+      t.eq(v0.culture, cid, `${cname}：文化字段 ${cid}`);
+      t.eq(v0.current, proj, `${cname}：当前项目 ${proj}`);
+      t.eq(v0.stage, 0, `${cname}：初始阶段 0`);
+
+      const counts = [];
+      let stage3Landmarks = [];
+      for (let stage = 1; stage <= 3; stage++) {
+        await t.server.cmd(`jh village advance ${id}`, /已推进村庄/, 8000);
+        await sleep(350);
+        const cnt = (await vcount(t, id, proj)).blocks;
+        counts.push(cnt);
+        const lms = await checkLandmarks(t, id, proj, stage, `${cname} ${proj} 阶段 ${stage}`);
+        if (stage === 3) stage3Landmarks = lms;
+        t.check(cnt > (counts[stage - 2] ?? 0), `${cname}：${proj} 阶段 ${stage} 方块数 ${cnt} 比上一阶段多（${counts.join(" → ")}）`);
+      }
+      t.check(counts[0] > 0 && counts[1] > counts[0] && counts[2] > counts[1], `${cname}：${proj} 三阶段方块数严格递增（${counts.join(" → ")}）`);
+      t.eq((await vcount(t, id, proj)).blocks, counts[2], `${cname}：阶段 3 后地块保持 ${proj} 形态（${counts[2]} 块）`);
+
+      m = h.mark();
+      h.cmd(`jh village remove ${id}`);
+      await h.waitWindow(/^删除村庄「.+」？/);
+      await h.click(/^确定$/);
+      await h.waitMsg(/已删除村庄/, 8000, m);
+      await sleep(300);
+      t.eq((await vi(t, id)).missing, 1, `${cname}：remove 后 ${id} 不存在`);
+      const last = stage3Landmarks[0];
+      t.check(!!last && await isBlock(t, last.x, last.y, last.z, "air"),
+        `${cname}：remove 后地标 (${last?.x},${last?.y},${last?.z}) 变空气`);
+    }
+    await resetWorld(t);
   },
 };

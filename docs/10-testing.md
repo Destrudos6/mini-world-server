@@ -88,7 +88,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 26-fast-saddle | 快马鞍（给驯服的马装快马鞍后骑上去）：骑乘时马的速度约 ×1.6、跳跃约 ×1.4；下马后属性修饰符被清除、回到基础值；再次骑乘中拆掉快马鞍加成消失；重新装鞍再骑加成恢复、再下马又清除（`/attribute <马> minecraft:movement_speed|jump_strength get` 读总值） |
 | 27-teleport-cooldown | 传送冷却（测试服 `server-overrides.txt` 缩到 5 秒）：失败的家命令不耗冷却，紧接着 `/home` 成功；连续 `/home` 被拒并提示剩余秒数；`/spawn`、`/espawn`、`/essentials:home`、`/call` 别名共享冷却不能绕过；冷却后 `/spawn` 成功；冷却中菜单点回家被拒、冷却后菜单回家成功；`/tpa` 接受后也进入共享冷却；`/tpaccept` 按实际被传送者检查（发送者冷却中时接受被拒，冷却后同一请求可接受）；管理员管理模式连续 `/spawn` 无冷却且管理 `/tp` 可移动冷却中的玩家 |
 | 28-siege-militia | 常态化攻城怪 + 村民民兵 + 领地奖励缩水：Lv8 奖励为 100、降回 Lv0 后 bonus 归零且已圈好的 11×11 领地保留（GP `gpinfo`）；领地内工具僵尸不拆墙、开放场地石墙被铁镐拆开；攻城苦力怕体型 1.5–2 倍、先见玩家才蓄力、切创造后熄灭引信、墙后按最后目击点贴墙自爆且抗性保护下玩家存活；徽章配方注册、管理员给徽章、两只村民都可转化且锚定附近钟、无敌人时分散巡逻、捡铁剑/铁胸甲/弓切换战士/弓箭手、发现僵尸给动作栏警报并击杀；测试服覆盖 `creeper-chance: 1.0` |
-| 29-web-rid | 网页管理员名单动态同步：直接调 `/api/server/sync` 验证 `admins` 清洗（trim/小写/去重/丢弃非法项）与空数组覆盖（允许清空）；改测试服 `.deploy/src/admins.txt` 加入 `AdminWeb` → 插件同步后 `/api/me.admin=true`、`/api/admin` 可进；清空名单 → 同步后不再有管理员权限、`/api/admin` 403；最后原样还原 `admins.txt` 并等同步回原名册 |
+| 29-web-rid | 网页管理员名单动态同步：直接调 `/api/server/sync` 验证 `admins` 清洗（trim/小写/去重/丢弃非法项）与空数组覆盖（允许清空）；改测试服 `.deploy/src/admins.txt` 加入 `AdminWeb` → 插件同步后 `/api/me.admin=true`、`/api/admin` 可进；清空名单 → 同步后不再有管理员权限、`/api/admin` 403；最后原样还原 `admins.txt` 并等同步回原名册；直接调 `/api/server/grant` 验证带 `rid` 首次发币并返回 `{coins, rid:true}`、同 rid 重放幂等不再加币、同 rid 改 amount 或换玩家 409 且余额不变、非法 rid（空格/超长）400、不带 rid 仍正常加币（`rid:false`） |
 
 ## 4. 写新剧本
 

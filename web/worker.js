@@ -12,7 +12,7 @@ const BASE_DAILY_LIMIT = 20; // 每天可下单次数
 const SESSION_DAYS = 180;
 const SCALE = DATA.test ? 2000 : 1; // 测试环境：专注时长放大，方便测升级
 const EVENT_KEEP_MS = 7 * 86400000; // 已确认的事件留 7 天再清理
-const RID_KEEP_MS = 7 * 86400000; // 幂等请求编号（earned_rid / charged_rid）留 7 天再清理
+const RID_KEEP_MS = 7 * 86400000; // 幂等请求编号（earned_rid / charged_rid / granted_rid）留 7 天再清理
 const MAINTAIN_EVERY_MS = 3600000; // 清理最多每小时跑一次
 const AUTH_WINDOW_MS = 60000;
 const AUTH_MAX_PER_WINDOW = 30; // 每个 IP 每分钟最多登录 + 注册尝试次数
@@ -156,7 +156,8 @@ export class Hub extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS pw_pending(token TEXT PRIMARY KEY, uuid TEXT, pw TEXT, expires INTEGER);
       CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);
       CREATE TABLE IF NOT EXISTS earned_rid(rid TEXT PRIMARY KEY, uuid TEXT, kind TEXT, granted INTEGER, created INTEGER);
-      CREATE TABLE IF NOT EXISTS charged_rid(rid TEXT PRIMARY KEY, uuid TEXT, amount INTEGER, created INTEGER);`);
+      CREATE TABLE IF NOT EXISTS charged_rid(rid TEXT PRIMARY KEY, uuid TEXT, amount INTEGER, created INTEGER);
+      CREATE TABLE IF NOT EXISTS granted_rid(rid TEXT PRIMARY KEY, uuid TEXT NOT NULL, amount INTEGER NOT NULL, created INTEGER NOT NULL);`);
     this.packTables();
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN mob INTEGER DEFAULT 0"); } catch (e) {}
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN boss INTEGER DEFAULT 0"); } catch (e) {}
@@ -172,6 +173,7 @@ export class Hub extends DurableObject {
       CREATE INDEX IF NOT EXISTS idx_daily_day ON daily(day, uuid, focus_sec);
       CREATE INDEX IF NOT EXISTS idx_earned_rid_created ON earned_rid(created);
       CREATE INDEX IF NOT EXISTS idx_charged_rid_created ON charged_rid(created);
+      CREATE INDEX IF NOT EXISTS idx_granted_rid_created ON granted_rid(created);
     `);
     this.maintain();
   }
@@ -193,6 +195,7 @@ export class Hub extends DurableObject {
       this.run("DELETE FROM events WHERE acked = 1 AND created < ?", now - EVENT_KEEP_MS);
       this.run("DELETE FROM earned_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM charged_rid WHERE created < ?", now - RID_KEEP_MS);
+      this.run("DELETE FROM granted_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM login_fail WHERE until > 0 AND until <= ?", now);
       this.run("DELETE FROM sessions WHERE expires < ?", now);
       this.run("DELETE FROM pw_pending WHERE expires < ?", now);
@@ -361,7 +364,7 @@ export class Hub extends DurableObject {
     const old = name ? this.one("SELECT uuid FROM players WHERE lower(name) = lower(?) AND uuid != ?", name, uuid) : null;
     if (old) {
       this.tx(() => {
-        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending", "earned_rid", "charged_rid"])
+        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending", "earned_rid", "charged_rid", "granted_rid"])
           this.run(`UPDATE ${t} SET uuid = ? WHERE uuid = ?`, uuid, old.uuid);
         this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
       });
@@ -742,8 +745,23 @@ export class Hub extends DurableObject {
         }
         if (body.kind === "coins") {
           if (!(n > 0 && n <= 100000)) return json({ error: "数量不对" }, 400);
-          this.tx(() => this.coins(uuid, n, reason));
-          return json({ ok: true });
+          const rid = parseRid(body.rid);
+          if (rid.error) return json({ error: rid.error }, 400);
+          return this.tx(() => {
+            const p = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
+            if (!p) return json({ error: "没有这个玩家" }, 404);
+            if (rid.rid) {
+              const prev = this.one("SELECT uuid, amount FROM granted_rid WHERE rid = ?", rid.rid);
+              if (prev) {
+                if (prev.uuid !== uuid || prev.amount !== n) return json({ error: "请求编号已被占用" }, 409);
+                return json({ ok: true, coins: p.coins, rid: true });
+              }
+            }
+            this.coins(uuid, n, reason);
+            if (rid.rid) this.run("INSERT INTO granted_rid(rid, uuid, amount, created) VALUES(?,?,?,?)", rid.rid, uuid, n, Date.now());
+            const after = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
+            return json({ ok: true, coins: after ? after.coins : p.coins + n, rid: !!rid.rid });
+          });
         }
         if (body.kind === "title") return json(this.setTitle(uuid, body.text, true));
         return json({ error: "未知类型" }, 400);

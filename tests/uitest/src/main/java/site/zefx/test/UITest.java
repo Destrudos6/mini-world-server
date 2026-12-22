@@ -13,6 +13,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.ZombieVillager;
@@ -21,6 +22,7 @@ import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
@@ -243,16 +245,16 @@ public final class UITest extends JavaPlugin {
                 }
             }
             if (owner == null) { sender.sendMessage("uitest militiavisual none"); return true; }
-            List<ArmorStand> mine = new ArrayList<>();
+            List<Mannequin> mine = new ArrayList<>();
             int total = 0;
             if (vk != null) {
                 for (World w : Bukkit.getWorlds()) {
                     for (Entity en : w.getEntities()) {
-                        if (!(en instanceof ArmorStand as)) continue;
-                        String tag = as.getPersistentDataContainer().get(vk, PersistentDataType.STRING);
+                        if (!(en instanceof Mannequin m)) continue;
+                        String tag = m.getPersistentDataContainer().get(vk, PersistentDataType.STRING);
                         if (tag == null) continue;
                         total++;
-                        if (tag.equals(owner.toString())) mine.add(as);
+                        if (tag.equals(owner.toString())) mine.add(m);
                     }
                 }
             }
@@ -261,8 +263,8 @@ public final class UITest extends JavaPlugin {
             Entity ov = Bukkit.getEntity(owner);
             if (ov != null) {
                 Location l = ov.getLocation();
-                sb.append(String.format(Locale.ROOT, " otype=%s ox=%.2f oy=%.2f oz=%.2f oyaw=%.1f",
-                        ov.getType(), l.getX(), l.getY(), l.getZ(), l.getYaw()));
+                sb.append(String.format(Locale.ROOT, " otype=%s ox=%.2f oy=%.2f oz=%.2f oyaw=%.1f oinvisible=%s onameVisible=%s",
+                        ov.getType(), l.getX(), l.getY(), l.getZ(), l.getYaw(), ov.isInvisible(), ov.isCustomNameVisible()));
                 String ohand = "-", ooff = "-";
                 if (ov instanceof LivingEntity le && le.getEquipment() != null) {
                     ohand = le.getEquipment().getItemInMainHand().getType().name();
@@ -270,13 +272,13 @@ public final class UITest extends JavaPlugin {
                 }
                 sb.append(" ohand=").append(ohand).append(" ooff=").append(ooff);
             } else {
-                sb.append(" otype=none");
+                sb.append(" otype=none oinvisible=- onameVisible=- ohand=- ooff=-");
             }
             if (!mine.isEmpty()) {
-                ArmorStand as = mine.get(0);
-                Location l = as.getLocation();
+                Mannequin m = mine.get(0);
+                Location l = m.getLocation();
                 String hand = "-", off = "-", head = "-", chest = "-", legs = "-", feet = "-";
-                var eq = as.getEquipment();
+                var eq = m.getEquipment();
                 if (eq != null) {
                     hand = eq.getItemInMainHand().getType().name();
                     off = eq.getItemInOffHand().getType().name();
@@ -285,12 +287,16 @@ public final class UITest extends JavaPlugin {
                     legs = eq.getLeggings().getType().name();
                     feet = eq.getBoots().getType().name();
                 }
+                String name = m.customName() == null ? "-" : PlainTextComponentSerializer.plainText().serialize(m.customName()).replaceAll("\\s+", "_");
+                String desc = m.getDescription() == null ? "-" : PlainTextComponentSerializer.plainText().serialize(m.getDescription()).replaceAll("\\s+", "_");
+                if (name.isEmpty()) name = "-";
+                if (desc.isEmpty()) desc = "-";
                 sb.append(String.format(Locale.ROOT,
-                        " x=%.2f y=%.2f z=%.2f yaw=%.1f pitch=%.1f hand=%s off=%s head=%s chest=%s legs=%s feet=%s invisible=%s marker=%s arms=%s plate=%s invuln=%s gravity=%s persistent=%s valid=%s",
-                        l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(),
-                        hand, off, head, chest, legs, feet,
-                        as.isInvisible(), as.isMarker(), as.hasArms(), as.hasBasePlate(),
-                        as.isInvulnerable(), as.hasGravity(), as.isPersistent(), as.isValid()));
+                        " vtype=%s x=%.2f y=%.2f z=%.2f yaw=%.1f pitch=%.1f hand=%s off=%s head=%s chest=%s legs=%s feet=%s name=%s desc=%s nameVisible=%s visible=%s collidable=%s silent=%s invuln=%s gravity=%s persistent=%s immovable=%s valid=%s",
+                        m.getType(), l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(),
+                        hand, off, head, chest, legs, feet, name, desc,
+                        m.isCustomNameVisible(), !m.isInvisible(), m.isCollidable(), m.isSilent(),
+                        m.isInvulnerable(), m.hasGravity(), m.isPersistent(), m.isImmovable(), m.isValid()));
                 if (ov != null) {
                     Location o = ov.getLocation();
                     double dyaw = Math.abs(((l.getYaw() - o.getYaw()) % 360 + 540) % 360 - 180);

@@ -155,7 +155,7 @@ export default {
     }
     await S.cmd(`clear ${NAME}`);
 
-    t.step("拍村民民兵外观：铁甲+铁剑、钻石甲+弓（隐形盔甲架只显示盔甲，武器由村民本体显示）");
+    t.step("拍村民民兵外观：铁甲+铁剑、钻石甲+弓（隐形村民+玩家模型 Mannequin 显示六格装备和铭牌）");
     const MX = 340, MY = 140, MZ = 340;
     await arena(t, MX, MY, MZ, 8, "grass_block", 8);
     await S.cmd("minecraft:time set 6000");
@@ -170,12 +170,14 @@ export default {
       let ok = false;
       for (let i = 0; i < 30 && !ok; i++) {
         const line = await S.cmd(`uitest militiavisual @e[tag=${tag},limit=1]`, /uitest militiavisual/, 5000).catch(() => "");
-        ok = /count=1/.test(line) && /otype=VILLAGER/.test(line) && /head=(IRON|DIAMOND)_HELMET/.test(line)
-          && /chest=(IRON|DIAMOND)_CHESTPLATE/.test(line) && /\shand=AIR\b/.test(line) && /\soff=AIR\b/.test(line)
-          && /\sohand=(IRON_SWORD|BOW)\b/.test(line);
+        ok = /count=1/.test(line) && /\svtype=MANNEQUIN\b/.test(line) && /\sotype=VILLAGER\b/.test(line)
+          && /\soinvisible=true\b/.test(line) && /\sonameVisible=false\b/.test(line)
+          && /\sname=民兵_·_(战士|弓箭手)(?=\s|$)/.test(line) && /\sdesc=-/.test(line)
+          && /\shead=(IRON|DIAMOND)_HELMET\b/.test(line) && /\schest=(IRON|DIAMOND)_CHESTPLATE\b/.test(line)
+          && /\shand=(IRON_SWORD|BOW)\b/.test(line) && /\soff=AIR\b/.test(line);
         if (!ok) await t.sleep(300);
       }
-      if (!ok) bad.push(`${tag} 的视觉盔甲架没生成或装备没同步`);
+      if (!ok) bad.push(`${tag} 的视觉 Mannequin 没生成或装备/铭牌没同步`);
     }
     const aimAt = async (x) => {
       // 用 yaw/pitch 明确对准胸口：控制台 tp … facing 以脚底为起点算俯仰，会仰头把民兵压到画面底部
@@ -188,8 +190,8 @@ export default {
     await aimAt(MX + 0.5); // 先传过去等新区域的地形和民兵画出来，否则第一张民兵图只有天空
     await t.sleep(6000);
     for (const m of [
-      { tag: "mwt_shot_militia1", x: MX + 0.5, name: "c046-militia-iron", expect: "村民民兵（村民/渔夫外形，不是僵尸或玩家）：身穿原版铁头盔、铁胸甲、铁护腿、铁靴子，手里只拿着一把铁剑（不是两把）；装备位置和身体对齐自然，头顶有「民兵 · 战士」名字；没有紫黑缺贴图，也没有多出来的盔甲架模型" },
-      { tag: "mwt_shot_militia2", x: MX + 3.5, name: "c047-militia-diamond", expect: "村民民兵（村民/渔夫外形）：身穿原版钻石头盔、钻石胸甲、钻石护腿、钻石靴子，手里只拿着一把弓（不是两把）；装备位置和身体对齐自然，头顶有「民兵 · 弓箭手」名字；没有紫黑缺贴图，也没有多出来的盔甲架模型" },
+      { tag: "mwt_shot_militia1", x: MX + 0.5, name: "c046-militia-iron", expect: "村民民兵（村民本体隐形，显示为原版玩家模型/史蒂夫外观的 Mannequin）：身穿原版铁头盔、铁胸甲、铁护腿、铁靴子，手里只拿着一把铁剑（不是两把）；装备位置和身体对齐自然，头顶只有「民兵 · 战士」名字，没有多出来的人偶默认标签/描述文字；没有紫黑缺贴图，也没有盔甲架或第二个模型" },
+      { tag: "mwt_shot_militia2", x: MX + 3.5, name: "c047-militia-diamond", expect: "村民民兵（村民本体隐形，显示为原版玩家模型/史蒂夫外观的 Mannequin）：身穿原版钻石头盔、钻石胸甲、钻石护腿、钻石靴子，手里只拿着一把弓（不是两把）；装备位置和身体对齐自然，头顶只有「民兵 · 弓箭手」名字，没有多出来的人偶默认标签/描述文字；没有紫黑缺贴图，也没有盔甲架或第二个模型" },
     ]) {
       await aimAt(m.x);
       await t.sleep(3000);

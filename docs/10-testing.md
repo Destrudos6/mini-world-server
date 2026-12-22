@@ -10,6 +10,8 @@ sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截�
 sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
 sh scripts/test/run.sh list       # 列出全部剧本
 sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查用，见第 6 节）
+sh scripts/test/run-with-retry.sh quick  # 失败等一会儿后只重跑失败剧本（最多重试一次）
+MWT_SHARD=1/3 sh scripts/test/run.sh quick  # 只跑 1/3 分片（并行拆任务用，见第 7 节）
 ```
 
 - 退出码：`0` 全部通过，`1` 有剧本失败，`2` 测试环境本身没搭起来。
@@ -26,6 +28,8 @@ sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查�
   | `MWT_DISPLAY` | 自动开一个 Xvfb | 用已有的 X 屏幕（如 `:99`） |
   | `MWT_KEEP=1` | | 测完不删临时目录 |
   | `MWT_ATTACH=1` | | 接到 `serve` 开着的环境上跑剧本（省开服时间） |
+  | `MWT_SHARD=i/n` | | 只跑第 i 个分片（共 n 个）；按文件名排序取模，互不重叠且结果稳定 |
+  | `MWT_RETRY_DELAY` | `60` | `run-with-retry.sh` 首次失败后等待多少秒再重跑（0 为立即） |
   | `BOT_VERSION` | `26.1` | 机器人用的协议版本 |
 
 ## 2. 原理
@@ -148,6 +152,8 @@ export default {
 
 ## 7. GitHub Actions（`.github/workflows/test.yml`）
 
+> 提效脚本（分片 `MWT_SHARD`、只重跑失败剧本 `scripts/test/run-with-retry.sh`）已经可用，但 workflow 尚未接线（当前 GitHub 登录缺少 `workflow` 权限）；改 workflow 时见 PR 描述里的 `test.yml` 参考方案。
+
 工作流分两个 job：先跑「决定测试模式」（`plan`，几秒钟，用 `git diff` 看这次改了哪些文件），再跑 `quick` 或 `full（含真客户端截图）`。
 
 | 触发 | 跑什么 |
@@ -182,6 +188,19 @@ export default {
 - 并发：同一分支的新推送 / PR 新提交会取消还在跑的旧一轮（不管旧的是 quick 还是 full）；定时和手动各自一组，互不取消。被取消的运行显示灰色「cancelled」，不算失败。
 - 只读权限（`contents: read`），不部署任何东西，不需要任何密钥。
 - 摘要页最上面有「测试模式：full/quick」和原因，触发 full 时列出是哪些文件。
+
+### 失败只重跑一次
+
+`sh scripts/test/run-with-retry.sh quick`（或 `full`）第一次跑完整流程；如果非 0 退出，会把首轮报告原样备份到 `test-report-attempt1/`，等待 `MWT_RETRY_DELAY` 秒后读取 `results.json`：
+- 有具体剧本失败 → 只带这些剧本 id 重跑（跳开已通过的剧本，但仍会重新编译/开服）；
+- 只失败在 `00-startup`（开服日志检查）→ 有手动筛选参数就按原参数重跑，否则只跑第一个剧本做冒烟；
+- 没有 `results.json`、编译失败或测试环境没搭起来 → 按原参数重跑一次。
+
+重试结果写回 `test-report/`，退出码以第二次为准（第二次还失败仍然返回非 0）。
+
+### 并行分片
+
+`MWT_SHARD=1/3`、`2/3`、`3/3` 可以让三个任务各起一套独立测试服并行跑 quick（或 full）；分片按剧本文件名排序后取模，合起来正好是不重复的全集。分片内没有匹配剧本时以 0 退出（避免 CI 空分片误报失败）。注意分片只拆分剧本；`00-startup` 和编译仍会在每个分片各做一次。
 
 ## 8. 已知局限
 

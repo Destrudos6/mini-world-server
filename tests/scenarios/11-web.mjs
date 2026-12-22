@@ -347,8 +347,15 @@ export default {
       const crF2 = await chg({ amount: 1000, reason: "回血", rid: ridFail });
       t.check(crF2.ok && crF2.coins === 1000, "业务失败不记 rid：补够金币后同 rid 正常扣款");
       const sha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
-      const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
+      const packUrl = `${t.worker.url}/pack.zip?v=${sha}`;
+      const packRes = await fetch(packUrl);
+      const zip = Buffer.from(await packRes.arrayBuffer());
       t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");
+      t.eq(packRes.headers.get("etag"), `"${sha}"`, "/pack.zip 带哈希 ETag");
+      const notModified = await fetch(packUrl, { headers: { "if-none-match": `"${sha}"` } });
+      t.eq(notModified.status, 304, "带匹配 If-None-Match 时 /pack.zip 返回 304");
+      const zip2 = Buffer.from(await (await fetch(packUrl)).arrayBuffer());
+      t.eq(sha1(zip2), sha, "复用内存缓存后再次下载资源包内容仍一致");
 
       t.step("前端纯函数：连续倍率/下一档、空档顺延、下一级解锁和奖励说明");
       const fe = await page.evaluate(() => {

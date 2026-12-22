@@ -1,6 +1,6 @@
 name: 自动测试
 
-# quick：推送 / PR 时跑（编译 + 机器人剧本 + 网页剧本，约 10~15 分钟）
+# quick：推送 / PR 时跑（编译 + 机器人剧本 + 网页剧本，拆 3 个分片并行）
 # full ：quick 的全部 + 官方客户端截图（约 20~40 分钟）。以下情况跑 full：
 #   · 每天定时、手动选 full
 #   · 推送 / PR 改到了「外观」文件（列表见下面 plan 这一步的 FULL_PATHS，说明见 docs/10-testing.md 第 7 节）
@@ -43,6 +43,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       mode: ${{ steps.plan.outputs.mode }}
+      shards: ${{ steps.plan.outputs.shards }}
+      shard_indexes: ${{ steps.plan.outputs.shard_indexes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +55,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           INPUT_MODE: ${{ github.event.inputs.mode }}
+          INPUT_ONLY: ${{ github.event.inputs.only }}
           PUSH_BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
@@ -106,6 +109,15 @@ jobs:
           fi
           echo "模式：$mode（$why）"
           echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          # quick 且没手动筛选时拆 3 个分片并行跑；full 不拆
+          shards=1
+          if [ "$mode" = "quick" ] && [ -z "$INPUT_ONLY" ]; then shards=3; fi
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          if [ "$shards" -eq 1 ]; then
+            echo 'shard_indexes=[1]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'shard_indexes=[1,2,3]' >> "$GITHUB_OUTPUT"
+          fi
           {
             echo "### 测试模式：$mode"
             echo ""
@@ -121,15 +133,20 @@ jobs:
 
   test:
     needs: plan
-    name: ${{ needs.plan.outputs.mode == 'full' && 'full（含真客户端截图）' || 'quick' }}
+    name: ${{ needs.plan.outputs.mode == 'full' && 'full（含真客户端截图）' || format('quick（分片 {0}/{1}）', matrix.shard, needs.plan.outputs.shards) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shard_indexes) }}
     env:
       MODE: ${{ needs.plan.outputs.mode }}
       ONLY: ${{ github.event.inputs.only }}
       MWT_CACHE: ${{ github.workspace }}/../mwt-cache
       MWT_HEAP: "2048"
       MWT_CLIENT_HEAP: "2048"
+      MWT_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
 
@@ -178,15 +195,9 @@ jobs:
         id: run
         run: |
           set +e
-          sh scripts/test/run.sh "$MODE" $ONLY
+          # 失败时等 60 秒只重跑失败的剧本（见 scripts/test/run-with-retry.sh）
+          sh scripts/test/run-with-retry.sh "$MODE" $ONLY
           code=$?
-          if [ "$code" -ne 0 ]; then
-            # 第一次失败先等 60 秒原样重跑一次：插件/依赖下载抖动、外网超时是常见原因，重跑能省掉一轮手动
-            echo "第一次失败（退出码 $code），60 秒后重试一次"
-            sleep 60
-            sh scripts/test/run.sh "$MODE" $ONLY
-            code=$?
-          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           exit $code
 
@@ -203,8 +214,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-report-${{ env.MODE }}
-          path: test-report/
+          name: test-report-${{ env.MODE }}-${{ matrix.shard }}of${{ needs.plan.outputs.shards }}
+          path: |
+            test-report/
+            test-report-attempt1/
           retention-days: 14
           if-no-files-found: ignore
 

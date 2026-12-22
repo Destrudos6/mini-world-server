@@ -15,8 +15,11 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -51,6 +54,7 @@ class WhitelistFix implements Listener {
     /** 上一轮完整检查时名单/白名单文件的状态；都没变且没有待查项时跳过每分钟的读取 */
     private boolean onlineSettled;
     private String onlineNamesSig = "", onlineWlSig = "";
+    private long lastBadWlWarn;
 
     WhitelistFix(JiangHu plugin) {
         this.plugin = plugin;
@@ -235,10 +239,13 @@ class WhitelistFix implements Listener {
     /** 改了返回 true */
     private boolean fix(File f) {
         if (!f.isFile()) return false;
+        JsonArray in = readArray(f);
+        if (in == null) { // 存在但读不出来/不是 JSON 数组：告警并跳过，不拿空数组覆盖原文件
+            warnBadWl(f);
+            return false;
+        }
         try {
-            JsonElement root = JsonParser.parseString(Files.readString(f.toPath(), StandardCharsets.UTF_8));
-            if (!root.isJsonArray()) return false;
-            JsonArray in = root.getAsJsonArray(), out = new JsonArray();
+            JsonArray out = new JsonArray();
             java.util.Set<String> seen = new java.util.HashSet<>();
             boolean changed = false;
             for (JsonElement el : in) {
@@ -255,7 +262,7 @@ class WhitelistFix implements Listener {
                 else changed = true; // 去掉重复
             }
             if (!changed) return false;
-            Files.writeString(f.toPath(), gson.toJson(out), StandardCharsets.UTF_8);
+            writeAtomic(f, gson.toJson(out));
             return true;
         } catch (Exception ex) {
             plugin.getLogger().warning("检查 " + f.getName() + " 失败：" + ex.getMessage());
@@ -316,14 +323,39 @@ class WhitelistFix implements Listener {
         return null;
     }
 
-    private static JsonArray readArray(File f) {
+    /** 文件不存在返回空数组；存在但读不出来/不是 JSON 数组返回 null，调用方不能拿空数组覆盖原文件 */
+    static JsonArray readArray(File f) {
         if (!f.isFile()) return new JsonArray();
         try {
             JsonElement root = JsonParser.parseString(Files.readString(f.toPath(), StandardCharsets.UTF_8));
             if (root.isJsonArray()) return root.getAsJsonArray();
         } catch (Exception ignored) {
         }
-        return new JsonArray();
+        return null;
+    }
+
+    /** 同目录临时文件写完再原子替换；不支持原子移动时退回普通替换。失败会删掉临时文件 */
+    static void writeAtomic(File f, String content) throws IOException {
+        File abs = f.getAbsoluteFile();
+        File tmp = new File(abs.getParentFile(), abs.getName() + ".tmp");
+        try {
+            Files.writeString(tmp.toPath(), content, StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tmp.toPath(), abs.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ex) {
+            try { Files.deleteIfExists(tmp.toPath()); } catch (IOException ignored) {}
+            throw ex;
+        }
+    }
+
+    private void warnBadWl(File wl) {
+        long now = System.currentTimeMillis();
+        if (now - lastBadWlWarn < 60_000) return;
+        lastBadWlWarn = now;
+        plugin.getLogger().warning("白名单文件 " + wl.getName() + " 格式不对（读不出来或不是 JSON 数组），这轮先不改它，原文件保持不动，请管理员检查");
     }
 
     /** 每分钟（开服 1 秒后第一次）：看名单和 whitelist.json 缺哪些正版 UUID，异步去 Mojang 查（不在主线程做网络请求） */
@@ -337,6 +369,10 @@ class WhitelistFix implements Listener {
         onlineSettled = false;
         List<String> desired = desiredNames();
         JsonArray cur = readArray(wl);
+        if (cur == null) { // whitelist.json 存在但损坏：不覆盖、不初始化，等管理员修好再同步
+            warnBadWl(wl);
+            return;
+        }
         if (!onlineInit) {
             onlineInit = true;
             Set<String> have = new HashSet<>();
@@ -422,7 +458,12 @@ class WhitelistFix implements Listener {
     /** 主线程：把查到的正版 UUID 写进 whitelist.json 并重载；没有变化就不写。成功返回 true */
     private boolean applyOnline(File wl) {
         try {
-            JsonArray in = readArray(wl), out = new JsonArray();
+            JsonArray in = readArray(wl);
+            if (in == null) {
+                warnBadWl(wl);
+                return false;
+            }
+            JsonArray out = new JsonArray();
             List<String> adds = new ArrayList<>(onlinePending.values());
             List<String> changes = mergeOnline(in, out, onlineResolved, adds);
             // 已经在白名单里的名字不再重复补（控制台加过、或者已经补过）
@@ -433,7 +474,7 @@ class WhitelistFix implements Listener {
             }
             onlinePending.keySet().removeIf(have::contains);
             if (changes.isEmpty()) return true;
-            Files.writeString(wl.toPath(), gson.toJson(out), StandardCharsets.UTF_8);
+            writeAtomic(wl, gson.toJson(out));
             Bukkit.reloadWhitelist();
             plugin.getLogger().info("白名单已按正版 UUID 更新：" + String.join("，", changes));
             return true;

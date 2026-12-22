@@ -164,11 +164,12 @@ async function auth(e) {
 
 // ---------- 攻略 ----------
 function unlockLv(perm) {
-  const r = (CFG.ranks || []).find((x) => (x.perms || []).includes(perm));
+  const r = (CFG?.ranks || []).find((x) => (x.perms || []).includes(perm));
   return r ? (r.level === 0 ? "一开始就有" : `Lv.${r.level} 解锁`) : "";
 }
 function guide() {
   const L = unlockLv;
+  const ranks = CFG?.ranks || [];
   const sec = (t, body) => `<details class="gd"><summary>${t}</summary><div>${body}</div></details>`;
   return `<div class="guide">
   <p class="note">点标题展开。几乎所有操作都在游戏菜单里，不用记命令。</p>
@@ -180,7 +181,7 @@ function guide() {
   ${sec("专注、等级和金币", `<ul>
     <li>专注 25 分钟 = 10 金币；每天第一次专注双倍；连续专注 3 / 7 / 30 天分别多给 10% / 20% / 30%。</li>
     <li>番茄按时长算：25 分钟 = 1 个番茄，45 分钟 = 2 个，60 分钟 = 3 个，90 分钟 = 4 个；番茄当天有效，每个番茄当天在游戏里多 1 次复活。</li>
-    <li>累计专注时长决定等级，一共 ${(CFG.ranks || []).length - 1} 级，满级要 ${(CFG.ranks || []).at(-1)?.hours || 985} 小时。每升一级另送 等级×20 金币和奖励，详细看「等级」页。</li>
+    <li>累计专注时长决定等级，一共 ${ranks.length - 1} 级，满级要 ${ranks.at(-1)?.hours || 985} 小时。每升一级另送 等级×20 金币和奖励，详细看「等级」页。</li>
     <li>金币在「商店」买东西，几秒内送进游戏背包；背包满了会先存着，空出位置后自动送到。打怪也能拿一点零花（普通怪平均 5 只 1 个，每天最多 20；Boss 另算）。</li>
     <li>修理手上的东西、吃饱、回血要花金币（修理按损耗算），满级免费。</li></ul>`)}
   ${sec("每日复活", `<ul>
@@ -281,18 +282,29 @@ function guide() {
   </div>`;
 }
 
+// 配置必须结构完整才用；fetch 抛错/非 JSON 时 api() 返回 {error}，这里统一判失败
+function configOk(c) {
+  return !!c && typeof c === "object" && !c.error && Array.isArray(c.ranks) && c.ranks.length > 0
+    && Array.isArray(c.shop) && c.shop.length > 0;
+}
+function meOk(m) {
+  return !!m && typeof m === "object" && !m.error && typeof m.name === "string" && m.today && typeof m.today === "object"
+    && typeof m.today.minutes === "number" && !!m.rank && typeof m.rank === "object";
+}
+
 async function load() {
   // 配置按页面加载缓存（__BUILD__ 变了整页刷新自然重新拉）；排行榜只在排行页才拉
   const wantBoard = view === "game" && page === "board";
   const [cfg, me, b] = await Promise.all([
-    CFG && !CFG.error ? CFG : api("/api/config?v=__BUILD__"),
+    CFG ? CFG : api("/api/config?v=__BUILD__"),
     api("/api/me"),
     wantBoard ? api("/api/board") : null,
   ]);
-  CFG = cfg; ME = me;
+  // 配置失败时置空，render() 会显示「配置加载失败」和重试按钮，不会去读 CFG.ranks / CFG.shop 白屏
+  CFG = configOk(cfg) ? cfg : null;
+  ME = meOk(me) ? me : null;
   if (b && !b.error) { BOARD = b; boardAt = Date.now(); }
-  if (!ME || ME.error) ME = null;
-  cat = cat || CFG.shop[0]?.cat;
+  if (CFG) cat = cat || CFG.shop[0]?.cat;
   render();
 }
 
@@ -301,8 +313,11 @@ function render() {
   if (!ME) {
     clearInterval(quoteT); quoteT = null;
     clearInterval(tick); tick = null;
+    document.body.classList.remove("focusing");
     document.title = "迷你世界";
+    // 没登录时配置失败也照常显示登录表单，只是多一行提示和重试按钮、不显示攻略入口
     $("#app").innerHTML = `<div class="hero"><h1>迷你世界</h1><p>专注学习的时间会变成游戏里的等级和金币</p>
+      ${CFG ? "" : `<p style="color:var(--bad)">配置加载失败，请检查网络后重试</p><button class="btn line" style="margin-bottom:18px" onclick="load()">重试</button>`}
       <form class="auth" onsubmit="return auth(event)">
         <input class="inp" id="au-name" maxlength="16" placeholder="游戏 ID" autocomplete="username" required>
         <input class="inp" id="au-pw" type="password" maxlength="64" placeholder="密码" autocomplete="${authMode === "login" ? "current-password" : "new-password"}" required>
@@ -310,7 +325,15 @@ function render() {
         <button class="btn" type="submit">${authMode === "login" ? "登录" : "注册"}</button>
         <p class="note">${authMode === "login" ? `还没有账号？<a href="#" onclick="return switchAuth()">注册</a>` : `已经有账号？<a href="#" onclick="return switchAuth()">登录</a><br>注册时要在服务器里，游戏聊天栏会弹出确认，点一下就好。忘了密码也是在这里重新注册。`}</p>
       </form>
-      <p style="margin-top:18px"><a href="#" onclick="showGuide();return false">新手攻略 →</a></p></div>`;
+      ${CFG ? `<p style="margin-top:18px"><a href="#" onclick="showGuide();return false">新手攻略 →</a></p>` : ""}</div>`;
+    return;
+  }
+  if (!CFG) { // 已登录但配置没加载出来：只显示失败提示和重试，不碰 CFG.*
+    clearInterval(quoteT); quoteT = null;
+    clearInterval(tick); tick = null;
+    document.body.classList.remove("focusing");
+    document.title = "迷你世界";
+    $("#app").innerHTML = `<div class="hero"><h1>迷你世界</h1><p style="color:var(--bad)">配置加载失败，请检查网络后重试</p><button class="btn" onclick="load()">重试</button></div>`;
     return;
   }
   document.body.classList.toggle("focusing", !!ME.running);
@@ -368,7 +391,7 @@ function setView(v) { if (v !== view) location.hash = v === "game" ? "#game" : "
 window.addEventListener("hashchange", () => { const v = location.hash === "#game" ? "game" : "focus"; if (v !== view) { view = v; closeModal(); if (ME) render(); } });
 
 async function renderPage() {
-  const el = $("#page"); if (!el) return;
+  const el = $("#page"); if (!el || !CFG) return;
   if (page === "guide") { el.innerHTML = guide(); return; }
   if (page === "shop") {
     const cats = [...new Set(CFG.shop.map((s) => s.cat))];
@@ -407,7 +430,7 @@ async function renderPage() {
   } else if (page === "levels") {
     el.innerHTML = `<p class="note" style="margin-bottom:6px">每升一级另送 等级×20 金币</p><div class="list">${CFG.ranks.slice(1).map((r) => `<div class="row ${r.level === ME.level ? "cur" : ""} ${r.level < ME.level ? "got" : ""}"><span class="i">${r.level}</span><span>${esc(r.name)}</span><span class="d">${r.hours} 小时</span><span class="grow" style="text-align:right">${esc(r.reward)}</span></div>`).join("")}</div>`;
   } else if (page === "admin") {
-    const r = await api("/api/admin", { action: "list" }); if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
+    const r = await api("/api/admin", { action: "list" }); if (!CFG) return; if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
     ADM = r.players;
     if (!ADM.find((p) => p.name === admWho)) admWho = ADM.find((p) => p.name === ME.name) ? ME.name : ADM[0]?.name;
     drawAdmin();
@@ -416,7 +439,7 @@ async function renderPage() {
 
 let ADM = [], admWho = null;
 function drawAdmin() {
-  const el = $("#page"); if (!el) return;
+  const el = $("#page"); if (!el || !CFG) return;
   const t = ADM.find((p) => p.name === admWho);
   const line = (label, act, val, extra = "") => `<div class="arow"><span class="al">${label}</span><input id="v_${act}" type="number" value="${val}">
     <button class="btn sm" onclick="adm('${act}','set')">设为</button>${extra}</div>`;
@@ -433,7 +456,7 @@ function drawAdmin() {
     <div class="arow"><span class="al">服务器</span><button class="btn sm line" onclick="resetKey()">重置服务器密钥</button><span class="note">服务器重装、删档后连不上网页时点一下，一分钟内自动重新连上</span></div>
     <p class="note" style="margin-top:14px">往下调等级会按新规则收回未使用的领地奖励格，但不会回收已经圈好的领地；已经发出去的金币和物品不收回。每次调整都会记进对方的记录。</p>`;
 }
-function admLv(lv) { $("#v_level").value = Math.max(0, Math.min(CFG.ranks.length - 1, lv)); adm("level", "set"); }
+function admLv(lv) { if (!CFG || !$("#v_level")) return; $("#v_level").value = Math.max(0, Math.min(CFG.ranks.length - 1, lv)); adm("level", "set"); }
 async function adm(action, mode, ok) {
   const v = $("#v_" + action);
   const names = { level: "等级", hours: "专注小时", coins: "金币", fly_claim: "领地飞行券", fly_global: "全图飞行券", orders: "今日下单次数" };
@@ -456,7 +479,7 @@ function setPreset(m) { preset = m; render(); }
 let shopQ = "";
 function onShopInput(v) { shopQ = v; clearTimeout(shopT); shopT = setTimeout(renderShopList, 150); }
 function renderShopList() {
-  const box = $("#shoplist"); if (!box) return;
+  const box = $("#shoplist"); if (!box || !CFG) return;
   const q = shopQ.trim().toLowerCase();
   const list = q ? CFG.shop.filter((s) => s.name.toLowerCase().includes(q) || s.key.includes(q.replace(/ /g, "_"))) : CFG.shop.filter((s) => s.cat === cat);
   const cs = document.querySelector("#page .cats"); if (cs) cs.style.display = q ? "none" : "";
@@ -510,7 +533,7 @@ async function finishFocus(tries = 0) {
       await load();
       const ups = [];
       for (let lv = beforeLv + 1; lv <= (ME?.level ?? beforeLv); lv++) {
-        const rr = CFG.ranks[lv];
+        const rr = CFG?.ranks?.[lv];
         if (rr) ups.push({ level: lv, name: rr.name, reward: rr.reward, coins: rr.coins || 0 });
       }
       if (ups.length) { beep(); levelupModal(ups); }
@@ -546,7 +569,7 @@ function startTick() {
   f(); tick = setInterval(f, 1000);
 }
 function buyDlg(key) {
-  const s = CFG.shop.find((x) => x.key === key); let n = 1;
+  const s = CFG?.shop?.find((x) => x.key === key); if (!s) return; let n = 1;
   const draw = () => modal(`${icon(s)}<h3>${esc(s.name)}</h3><div class="qty"><button onclick="_q(-1)">−</button><b>${n * s.amount}</b><button onclick="_q(1)">+</button></div>
     <p class="note" style="margin-bottom:16px">${price(s) * n} 金币 · 余额 ${ME.coins}</p><button class="btn" onclick="_buy()">购买</button>`);
   window._q = (d) => { n = Math.max(1, Math.min(64, n + d)); draw(); };

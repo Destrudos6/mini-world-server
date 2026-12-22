@@ -2,8 +2,9 @@
 // 注册（游戏里机器人点确认）→ 登录 → 默认「专注」页 → 开始/结束专注（升级、游戏里收到提示）
 // → 切到「游戏」页商店下单（游戏里到货），刷新/浏览器前进后退都记得当前页，弹窗开着后退自动关
 // → 退出登录清掉网址标记、重新登录回专注页和商店标签 → 管理员登录看管理页、滚动、改数值
-// → 手机尺寸（专注页和游戏页）→ 资源包下载接口。每步截图。
-// 最后直接调 Worker 接口：board 只显示未到期会话（过期 running 仍能结算）、sync 事件按在线过滤且在线优先。
+// → 手机尺寸（专注页和游戏页）→ 配置加载失败页和重试 → 资源包下载接口。每步截图。
+// 最后直接调 Worker 接口：board 只显示未到期会话（过期 running 仍能结算）、sync 事件按在线过滤且在线优先；
+// earn/charge 带 rid 幂等与无 rid 兼容、Boss cap=100。
 import { chromium } from "playwright";
 import { offlineUuid, sha1, sleep } from "../harness/util.mjs";
 import { resetPlayer, setLevel, waitWebPlayer } from "./_lib.mjs";
@@ -253,16 +254,54 @@ export default {
       const b1 = await earn("boss", 40);
       const expBoss = Math.min(100 - bossBase, 40);
       t.check(b1.granted === expBoss && b1.today === bossBase + expBoss, `打 Boss 掉金币：本次 +${b1.granted}，今日 Boss 累计 ${b1.today}（today 是当日 Boss 所得，不是打怪数）`);
+      t.eq(b1.cap, 100, "Boss 掉金币返回 cap=100");
       const toCap = 100 - b1.today;
       const b2 = toCap > 0 ? await earn("boss", Math.min(5000, toCap)) : b1;
       t.eq(b2.today, 100, "Boss 每日上限 100");
+      t.eq(b2.cap, 100, "Boss 到上限时返回 cap=100");
       const b3 = await earn("boss", 50);
       t.check(b3.granted === 0 && b3.today === 100 && b3.coins === b2.coins, "Boss 到上限后不再给金币，today 保持 100");
+      t.eq(b3.cap, 100, "Boss 到上限后 cap 仍是 100");
       const m0 = await earn("mob", 5);
       const mobBase = m0.today;
       const m1 = await earn("mob", 100);
       const expMob = Math.min(20 - mobBase, 100);
       t.check(m1.granted === expMob && m1.today === mobBase + expMob && m1.cap === 20, `打怪掉金币：本次 +${m1.granted}，今日打怪累计 ${m1.today}，上限 20`);
+
+      t.step("接口：/api/server/earn 带 rid 幂等、无 rid 兼容；/api/server/charge 带 rid 幂等");
+      const RIDN = "Rid" + Math.random().toString(36).slice(2, 8);
+      const RIDW = { uuid: offlineUuid(RIDN), name: RIDN };
+      t.check((await t.worker.server("/api/server/revive", RIDW)).ok, `${RIDN} 已建玩家`);
+      const earnR = (body) => t.worker.server("/api/server/earn", { ...RIDW, ...body });
+      const ridE = "earn-" + Date.now();
+      const er1 = await earnR({ kind: "mob", amount: 7, rid: ridE });
+      t.check(er1.ok && er1.granted === 7 && er1.today === 7 && er1.coins === 7 && er1.cap === 20, "带新 rid 的 earn 正常加币");
+      const er2 = await earnR({ kind: "mob", amount: 7, rid: ridE });
+      t.check(er2.ok && er2.granted === 7 && er2.today === 7 && er2.coins === 7 && er2.cap === 20, "同 rid 重放返回原 granted、当前 today/coins/cap，不再加币");
+      const er3 = await earnR({ kind: "mob", amount: 5 });
+      t.check(er3.ok && er3.granted === 5 && er3.today === 12 && er3.coins === 12 && er3.cap === 20, "不带 rid 的 earn 保持旧行为（每次都加）");
+      const er4 = await earnR({ kind: "mob", amount: 7, rid: ridE });
+      t.check(er4.ok && er4.granted === 7 && er4.today === 12 && er4.coins === 12 && er4.cap === 20, "之后重放旧 rid 仍返回原 granted，today/coins 是当前值");
+      const er5 = await t.worker.server("/api/server/earn", { uuid: offlineUuid(RIDN + "b"), name: RIDN + "b", kind: "mob", amount: 7, rid: ridE });
+      t.check(er5.status === 409 && !!er5.error, "同 rid 换玩家被拒（409）");
+      const erBad = await earnR({ kind: "mob", amount: 7, rid: "bad rid!" });
+      t.check(erBad.status === 400 && !!erBad.error, "rid 格式不对返回 400");
+      await t.worker.admin("coins", RIDN, 100, "set");
+      const chg = (body) => t.worker.server("/api/server/charge", { ...RIDW, ...body });
+      const ridC = "charge-" + Date.now();
+      const cr1 = await chg({ amount: 10, reason: "回血", rid: ridC });
+      t.check(cr1.ok && cr1.coins === 90, "带新 rid 的 charge 扣一次金币");
+      const cr2 = await chg({ amount: 10, reason: "回血", rid: ridC });
+      t.check(cr2.ok && cr2.coins === 90, "同 rid 重放返回当前 coins，不再重复扣");
+      t.eq((await t.worker.player(RIDN)).coins, 90, "同 rid 重放后金币仍是 90");
+      const cr3 = await chg({ amount: 5, reason: "回血" });
+      t.check(cr3.ok && cr3.coins === 85, "不带 rid 的 charge 保持旧行为（再扣 5）");
+      const ridFail = "charge-fail-" + Date.now();
+      const crF = await chg({ amount: 1000, reason: "回血", rid: ridFail });
+      t.check(!!crF.error && !crF.ok, "金币不够时 charge 业务失败");
+      await t.worker.admin("coins", RIDN, 2000, "set");
+      const crF2 = await chg({ amount: 1000, reason: "回血", rid: ridFail });
+      t.check(crF2.ok && crF2.coins === 1000, "业务失败不记 rid：补够金币后同 rid 正常扣款");
       const sha = (await (await fetch(t.worker.url + "/pack.sha1")).text()).trim();
       const zip = Buffer.from(await (await fetch(`${t.worker.url}/pack.zip?v=${sha}`)).arrayBuffer());
       t.eq(sha1(zip), sha, "/pack.zip 的内容和 /pack.sha1 一致");
@@ -329,6 +368,42 @@ export default {
       await mp.click(".nav button:has-text('游戏')");
       await mp.waitForSelector(".tabs");
       await mp.screenshot({ path: t.screen("web-13-mobile-game", "手机竖屏游戏页：顶部标签（商店/排行/记录/等级/攻略/管理）和商店内容、底部「专注 / 游戏」切换；内容不溢出、字不截断") });
+
+      t.step("配置加载失败：显示提示和重试按钮，登录页也能用，无脚本错误");
+      const failAnon = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+      const anonErrs = [];
+      failAnon.on("pageerror", (e) => anonErrs.push(e.message));
+      await failAnon.route("**/api/config*", (r) => r.abort());
+      await failAnon.goto(t.worker.url + "/");
+      await failAnon.waitForSelector("text=配置加载失败");
+      t.check(await failAnon.locator("button:has-text('重试')").isVisible(), "未登录时配置加载失败也显示提示和重试按钮");
+      t.check(await failAnon.locator("#au-name").isVisible(), "配置失败时登录表单仍可用");
+      t.eq(anonErrs.length, 0, "配置失败（fetch 抛错）页面没有脚本错误");
+      await failAnon.screenshot({ path: t.screen("web-14-config-fail", "配置加载失败：登录页上有红色「配置加载失败，请检查网络后重试」提示和「重试」按钮，登录表单仍显示，没有白屏") });
+      await failAnon.unroute("**/api/config*");
+      await failAnon.click("button:has-text('重试')");
+      await failAnon.waitForSelector("text=新手攻略", { timeout: 10000 });
+      t.check(!(await failAnon.locator("text=配置加载失败").count()), "点重试后配置恢复，攻略链接出现");
+      await failAnon.close();
+
+      const failIn = await admin.ctx.newPage();
+      const inErrs = [];
+      failIn.on("pageerror", (e) => inErrs.push(e.message));
+      await failIn.route("**/api/config*", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<html>gateway error</html>" }));
+      await failIn.goto(t.worker.url + "/");
+      await failIn.waitForSelector("text=配置加载失败");
+      t.check(await failIn.locator("button:has-text('重试')").isVisible(), "已登录时配置失败显示重试按钮");
+      t.eq(await failIn.locator("#au-name").count(), 0, "已登录时配置失败显示独立失败页（不是登录表单）");
+      await failIn.unroute("**/api/config*");
+      await failIn.route("**/api/config*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ error: "配置坏了" }) }));
+      await failIn.reload();
+      await failIn.waitForSelector("text=配置加载失败");
+      t.eq(inErrs.length, 0, "非 JSON / {error} 配置都不报脚本错误");
+      await failIn.unroute("**/api/config*");
+      await failIn.click("button:has-text('重试')");
+      await failIn.waitForSelector(".clock", { timeout: 10000 });
+      t.check(!(await failIn.locator("text=配置加载失败").count()), "重试后已登录页面恢复正常");
+      await failIn.close();
 
       t.step("接口：/api/board 的「正在专注」只显示未到期的会话，过期会话仍能正常结算");
       // 用不在游戏里的玩家：在线玩家倒计时归零时插件（tickBars）会先一步调 /api/server/focus finish，测不到这里的 focusFinish
@@ -444,6 +519,28 @@ export default {
       await sync([], { acks: ids });
       const s3 = await sync([]);
       t.check(!s3.events.some((e) => ids.includes(e.id)), "确认后这些测试事件不再下发");
+
+      t.step("接口：/api/server/ack 立即确认事件、幂等、校验密钥和参数");
+      const rawAck = (headers, body) => fetch(t.worker.url + "/api/server/ack", {
+        method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
+      });
+      t.eq((await rawAck({}, { acks: [1] })).status, 403, "不带服务器密钥确认被拒绝");
+      t.eq((await rawAck({ "x-server-key": "0".repeat(64) }, { acks: [1] })).status, 403, "错误服务器密钥确认被拒绝");
+      op = await t.worker.server("/api/server/buy", { ...on, item: "cobblestone", count: 1 });
+      t.check(op.ok, "OnlineWeb 再下一单（造一条在线 give 事件）");
+      const s4 = await sync([on]);
+      const giveEv = s4.events.filter((e) => e.uuid === ON && e.type === "give").pop();
+      t.check(giveEv && giveEv.id > 0, "sync 里有这条待确认的 give 事件");
+      const ack1 = await t.worker.server("/api/server/ack", { acks: [giveEv.id] });
+      t.check(ack1.ok && ack1.acked === 1, "ack 立即确认成功（acked=1）");
+      const s5 = await sync([on]);
+      t.check(!s5.events.some((e) => e.id === giveEv.id), "立即确认后不用等下一轮 sync 就不再下发该事件");
+      const ack2 = await t.worker.server("/api/server/ack", { acks: [giveEv.id, giveEv.id] });
+      t.check(ack2.ok && ack2.acked === 1, "重复确认同一个 id 幂等且去重（acked=1）");
+      const ack3 = await t.worker.server("/api/server/ack", { acks: [0, -3, "5", 1.5, null] });
+      t.check(ack3.ok && ack3.acked === 0, "无效 id 被忽略（acked=0）");
+      const ack4 = await t.worker.server("/api/server/ack", { acks: "不是数组" });
+      t.check(ack4.ok && ack4.acked === 0, "acks 不是数组时不报错（acked=0）");
     } finally {
       await browser.close().catch(() => {});
     }

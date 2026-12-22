@@ -12,6 +12,7 @@ const BASE_DAILY_LIMIT = 20; // 每天可下单次数
 const SESSION_DAYS = 180;
 const SCALE = DATA.test ? 2000 : 1; // 测试环境：专注时长放大，方便测升级
 const EVENT_KEEP_MS = 7 * 86400000; // 已确认的事件留 7 天再清理
+const RID_KEEP_MS = 7 * 86400000; // 幂等请求编号（earned_rid / charged_rid）留 7 天再清理
 const MAINTAIN_EVERY_MS = 3600000; // 清理最多每小时跑一次
 const AUTH_WINDOW_MS = 60000;
 const AUTH_MAX_PER_WINDOW = 30; // 每个 IP 每分钟最多登录 + 注册尝试次数
@@ -45,6 +46,12 @@ function pwProblem(pw) {
   if (typeof pw !== "string" || pw.length < 6) return "密码至少 6 位";
   if (pw.length > 64) return "密码太长";
   return null;
+}
+// 幂等请求编号：插件重试时带同一个 rid；没传（旧插件）不启用去重
+function parseRid(v) {
+  if (v === undefined || v === null || v === "") return { rid: null };
+  if (typeof v !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(v)) return { error: "请求编号不对" };
+  return { rid: v };
 }
 
 async function sha256(s) {
@@ -93,7 +100,9 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
     `);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS pw_pending(token TEXT PRIMARY KEY, uuid TEXT, pw TEXT, expires INTEGER);
-      CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);`);
+      CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);
+      CREATE TABLE IF NOT EXISTS earned_rid(rid TEXT PRIMARY KEY, uuid TEXT, kind TEXT, granted INTEGER, created INTEGER);
+      CREATE TABLE IF NOT EXISTS charged_rid(rid TEXT PRIMARY KEY, uuid TEXT, amount INTEGER, created INTEGER);`);
     this.packTables();
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN mob INTEGER DEFAULT 0"); } catch (e) {}
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN boss INTEGER DEFAULT 0"); } catch (e) {}
@@ -106,6 +115,8 @@ export class Hub extends DurableObject {
       CREATE INDEX IF NOT EXISTS idx_focus_running ON focus(uuid) WHERE status = 'running';
       CREATE INDEX IF NOT EXISTS idx_ledger_uuid ON ledger(uuid, id);
       CREATE INDEX IF NOT EXISTS idx_daily_day ON daily(day, uuid, focus_sec);
+      CREATE INDEX IF NOT EXISTS idx_earned_rid_created ON earned_rid(created);
+      CREATE INDEX IF NOT EXISTS idx_charged_rid_created ON charged_rid(created);
     `);
     this.maintain();
   }
@@ -118,13 +129,15 @@ export class Hub extends DurableObject {
     finally { this._inTx = false; }
   }
 
-  // 清理过期数据（最多每小时一次）：已确认事件、过期的登录失败/会话/注册确认
+  // 清理过期数据（最多每小时一次）：已确认事件、过期幂等编号、过期的登录失败/会话/注册确认
   maintain() {
     const now = Date.now();
     const m = this.one("SELECT v FROM meta WHERE k = 'maintained'");
     if (m && now - Number(m.v) < MAINTAIN_EVERY_MS) return;
     this.tx(() => {
       this.run("DELETE FROM events WHERE acked = 1 AND created < ?", now - EVENT_KEEP_MS);
+      this.run("DELETE FROM earned_rid WHERE created < ?", now - RID_KEEP_MS);
+      this.run("DELETE FROM charged_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM login_fail WHERE until > 0 AND until <= ?", now);
       this.run("DELETE FROM sessions WHERE expires < ?", now);
       this.run("DELETE FROM pw_pending WHERE expires < ?", now);
@@ -175,6 +188,17 @@ export class Hub extends DurableObject {
   }
 
   // ---------- 管理员（服务器 OP 和 admins.txt 里的人） ----------
+  // admins.txt 名单由插件同步到 meta 'admins'；还没同步过（旧插件）才退回构建时打包的 DATA.admins
+  admins() {
+    const row = this.one("SELECT v FROM meta WHERE k = 'admins'");
+    if (row) {
+      try { const a = JSON.parse(row.v); if (Array.isArray(a)) return a; } catch (e) {}
+    }
+    return DATA.admins || [];
+  }
+  isWebAdmin(name) {
+    return this.admins().includes((name || "").toLowerCase());
+  }
   findPlayer(who) {
     return this.one("SELECT * FROM players WHERE uuid = ? OR lower(name) = lower(?)", who || "", who || "");
   }
@@ -282,7 +306,7 @@ export class Hub extends DurableObject {
     const old = name ? this.one("SELECT uuid FROM players WHERE lower(name) = lower(?) AND uuid != ?", name, uuid) : null;
     if (old) {
       this.tx(() => {
-        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending"])
+        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending", "earned_rid", "charged_rid"])
           this.run(`UPDATE ${t} SET uuid = ? WHERE uuid = ?`, uuid, old.uuid);
         this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
       });
@@ -304,7 +328,7 @@ export class Hub extends DurableObject {
       uuid: p.uuid, name: p.name, coins: p.coins, hours: +hours.toFixed(2), level: p.level,
       rank: cur, next, streak: p.streak, fly_claim: p.fly_claim, fly_global: p.fly_global, title: p.title,
       today: { minutes: Math.floor(today.focus_sec / 60), orders: today.orders, sessions: today.sessions },
-      discount: pk.discount, limit: pk.limit, running, admin: !!p.admin || (DATA.admins || []).includes((p.name || "").toLowerCase()),
+      discount: pk.discount, limit: pk.limit, running, admin: !!p.admin || this.isWebAdmin(p.name),
     };
     if (withClaim) out.claim_given = p.claim_given || 0;
     return out;
@@ -478,6 +502,14 @@ export class Hub extends DurableObject {
       }
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
 
+      if (path === "/api/server/ack") { // 插件处理完事件后立即确认，不用等下一轮 sync；同 id 重复确认幂等
+        const ids = [...new Set(Array.isArray(body.acks) ? body.acks.filter((id) => Number.isSafeInteger(id) && id > 0) : [])];
+        this.tx(() => {
+          for (const id of ids) this.run("UPDATE events SET acked = 1 WHERE id = ? AND acked != 1", id);
+        });
+        return json({ ok: true, acked: ids.length });
+      }
+
       if (path === "/api/server/pack") {
         const data = new Uint8Array(await req.arrayBuffer());
         if (data.length < 100 || data.length > PACK_MAX) return json({ error: `资源包大小不对（${data.length} 字节，最多 ${PACK_MAX}）` }, 400);
@@ -510,6 +542,19 @@ export class Hub extends DurableObject {
               const want = o.op ? 1 : 0;
               this.run("UPDATE players SET admin = ? WHERE uuid = ? AND COALESCE(admin, 0) != ?", want, o.uuid, want);
             }
+          }
+          // admins.txt 名单：插件每轮同步都带（改名单重启服务器后几秒生效）；空数组也覆盖（名单可以清空）；没变不写
+          if (Array.isArray(body.admins)) {
+            const clean = [];
+            for (const raw of body.admins) {
+              if (typeof raw !== "string") continue;
+              const n = raw.trim().toLowerCase();
+              if (/^[a-z0-9_]{2,16}$/.test(n) && !clean.includes(n)) clean.push(n);
+              if (clean.length >= 200) break;
+            }
+            const v = JSON.stringify(clean);
+            const cur = this.one("SELECT v FROM meta WHERE k = 'admins'");
+            if (!cur || cur.v !== v) this.run("INSERT OR REPLACE INTO meta VALUES('admins', ?)", v);
           }
           for (const id of body.acks || []) this.run("UPDATE events SET acked = 1 WHERE id = ? AND acked != 1", id);
           const online = new Set(onlineList.map((o) => o.uuid));
@@ -567,35 +612,58 @@ export class Hub extends DurableObject {
         });
       }
       if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
-      if (path === "/api/server/earn") { // 打怪掉金币，每天有上限
+      if (path === "/api/server/earn") { // 打怪掉金币，每天有上限；带 rid 时同一请求重试不重复加币
         const amount = Math.floor(Number(body.amount));
         if (!(amount > 0 && amount <= 5000)) return json({ error: "金额不对" }, 400);
+        const rid = parseRid(body.rid);
+        if (rid.error) return json({ error: rid.error }, 400);
         const boss = body.kind === "boss";
+        const kind = boss ? "boss" : "mob";
+        const cap = boss ? BOSS_DAILY_CAP : MOB_DAILY_CAP;
         return this.tx(() => {
           const p = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
           if (!p) return json({ error: "没有这个玩家" }, 404);
           const d = day();
+          if (rid.rid) {
+            const prev = this.one("SELECT uuid, kind, granted FROM earned_rid WHERE rid = ?", rid.rid);
+            if (prev) {
+              if (prev.uuid !== uuid || prev.kind !== kind) return json({ error: "请求编号已被占用" }, 409);
+              const row = this.one("SELECT mob, boss FROM daily WHERE uuid = ? AND day = ?", uuid, d);
+              return json({ ok: true, granted: prev.granted, today: (row && row[kind]) || 0, cap, coins: p.coins });
+            }
+          }
           this.run("INSERT OR IGNORE INTO daily(uuid, day) VALUES(?, ?)", uuid, d);
           const row = this.one("SELECT mob, boss FROM daily WHERE uuid = ? AND day = ?", uuid, d) || {};
-          const got = (boss ? row.boss : row.mob) || 0;
-          const granted = boss ? Math.max(0, Math.min(amount, 100 - got)) : Math.max(0, Math.min(amount, MOB_DAILY_CAP - got));
+          const got = row[kind] || 0;
+          const granted = Math.max(0, Math.min(amount, cap - got));
           if (granted > 0) {
-            this.run(`UPDATE daily SET ${boss ? "boss" : "mob"} = ${boss ? "boss" : "mob"} + ? WHERE uuid = ? AND day = ?`, granted, uuid, d);
+            this.run(`UPDATE daily SET ${kind} = ${kind} + ? WHERE uuid = ? AND day = ?`, granted, uuid, d);
             this.coins(uuid, granted, boss ? "击败 Boss" : "打怪");
           }
-          return json({ ok: true, granted, today: got + granted, cap: MOB_DAILY_CAP, coins: p.coins + granted });
+          if (rid.rid) this.run("INSERT INTO earned_rid(rid, uuid, kind, granted, created) VALUES(?,?,?,?,?)", rid.rid, uuid, kind, granted, Date.now());
+          return json({ ok: true, granted, today: got + granted, cap, coins: p.coins + granted });
         });
       }
       if (path === "/api/server/charge") {
-        // 游戏里用修理、吃饱、回血等功能扣金币
+        // 游戏里用修理、吃饱、回血等功能扣金币；带 rid 时同一请求重试不重复扣
         const amount = Math.floor(Number(body.amount));
         const reason = String(body.reason || "使用功能").replace(/[^\p{L}\p{N} ×·（）()]/gu, "").slice(0, 30);
         if (!(amount > 0 && amount <= 100000)) return json({ error: "金额不对" }, 400);
+        const rid = parseRid(body.rid);
+        if (rid.error) return json({ error: rid.error }, 400);
         return this.tx(() => {
           const p = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
           if (!p) return json({ error: "没有这个玩家" }, 404);
+          if (rid.rid) {
+            const prev = this.one("SELECT uuid, amount FROM charged_rid WHERE rid = ?", rid.rid);
+            if (prev) {
+              if (prev.uuid !== uuid || prev.amount !== amount) return json({ error: "请求编号已被占用" }, 409);
+              return json({ ok: true, coins: p.coins });
+            }
+          }
           if (p.coins < amount) return json({ error: `金币不够，需要 ${amount}，你有 ${p.coins}` });
           this.coins(uuid, -amount, reason);
+          if (rid.rid) this.run("INSERT INTO charged_rid(rid, uuid, amount, created) VALUES(?,?,?,?)", rid.rid, uuid, amount, Date.now());
           return json({ ok: true, coins: p.coins - amount });
         });
       }
@@ -703,7 +771,7 @@ export class Hub extends DurableObject {
     if (path === "/api/title") return json(this.setTitle(uuid, body.text));
     if (path.startsWith("/api/admin")) {
       const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
-      if (!me || !(me.admin || (DATA.admins || []).includes((me.name || "").toLowerCase()))) return json({ error: "不是管理员（要在 admins.txt 名单里，或开着管理模式/是 OP）" }, 403);
+      if (!me || !(me.admin || this.isWebAdmin(me.name))) return json({ error: "不是管理员（要在 admins.txt 名单里，或开着管理模式/是 OP）" }, 403);
       if (body.action === "resetkey") { // 服务器重装后密钥变了：清掉旧的，插件会自动重新注册
         this.run("DELETE FROM meta WHERE k = 'server_key'");
         return json({ ok: true });
@@ -723,6 +791,7 @@ export class Hub extends DurableObject {
 const PACK_CHUNK = 1000000; // 资源包每块大小（Durable Object 单个值上限 2 MB）
 const PACK_MAX = 20000000;
 const MOB_DAILY_CAP = 20; // 每天打怪最多拿多少金币（专注 1 小时 = 24，打怪只是零花；Boss 不算在内）
+const BOSS_DAILY_CAP = 100; // 每天击败 Boss 最多拿多少金币（和打怪分开算）
 
 export default {
   async fetch(req, env, ctx) {

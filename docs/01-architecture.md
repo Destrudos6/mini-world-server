@@ -31,12 +31,12 @@
 
 ### start.sh（面板里的启动脚本）
 
-1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`，依次尝试直连、`https://ghfast.top/`、`https://gh-proxy.com/` 前缀。
+1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`，依次尝试直连、`https://ghfast.top/`、`https://gh-proxy.com/` 前缀。curl 带 `--max-time 300 --retry-max-time 600` 总超时（wget 分支只有 `-T` 读写不活动超时，没有总超时）。
 2. 解压到 `.deploy/src`（先解到 `.deploy/src.new` 再替换）。
 3. 都失败时用上次的 `.deploy/src`；也没有就退出。
 4. `exec sh .deploy/src/deploy.sh .deploy/src`。
 
-> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴。所以尽量只改 `deploy.sh`。
+> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴（2026-12-21 加下载总超时改过 `start.sh`，需要用户重新粘贴一次才生效）。所以尽量只改 `deploy.sh`。
 
 ### deploy.sh（每次开服都跑）
 
@@ -46,10 +46,10 @@
 |---|---|---|
 | 0 | 读 `server.conf`（`MC_VERSION`、`RESERVE`、`AUTO_UPDATE`） | `server.conf` |
 | 1 | `cp -R server/. 服务器根目录/`（**覆盖**）；`server-init/` 里的文件只在服务器上不存在时才复制 | `server/`、`server-init/` |
-| 2 | 写之前先读 `server.properties` 里原来的 `online-mode`（记为 `prev_mode`，没有则 `unknown`）；然后把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加），并得出写后的 `new_mode`。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
-| 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换） | `patches.txt` |
-| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留 | `whitelist.txt`、`admins.txt` |
-| 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
+| 2 | 写之前先读 `server.properties` 里原来的 `online-mode`（记为 `prev_mode`，没有则 `unknown`）；然后把 `properties.txt` 的每行 `key=value` 写进 `server.properties`（已有就替换，没有就追加；值用 `ENVIRON` 传给 awk，字面反斜杠如 `motd` 的 `\u00a7` 原样保留），并得出写后的 `new_mode`。`server.properties` 不存在时跳过（第一次开服由 Paper 生成，所以**第一次开服不生效，第二次才生效**）。线上 `properties.txt` 设 `online-mode=true`（正版验证） | `properties.txt` |
+| 3 | 按 `patches.txt` 整行替换插件配置（文件存在、且整行完全相同才换；原文按字面比较，换成的内容里只有 `\n` 展开为换行，CRLF 文件保留行尾 `\r`） | `patches.txt` |
+| 3b | 白名单：看步骤 2 后 `server.properties` 的 `online-mode`。正版模式（`true`，线上）：跳过合并，由插件 `WhitelistFix` 按 Mojang 正版 UUID 同步 `whitelist.json`；离线模式（`false`，测试服）：把 `whitelist.txt` + `admins.txt` 的名字按离线 UUID（`md5("OfflinePlayer:名字")` 第 3 版 UUID）合并进 `whitelist.json`，控制台加的人保留。临时文件都放 `.deploy/`，先写临时文件再 `mv -f` 原子替换；旧 `whitelist.json` 去空白后首 `[` 末 `]` 且拆出的每条通过 awk 校验为合法的扁平 JSON 对象（键为带引号字符串，值为字符串/数字/布尔/null）才沿用，截断/损坏的按空名单重建合法 JSON | `whitelist.txt`、`admins.txt` |
+| 4 | 按 `plugins.lock` 安装 Paper 和插件：`.deploy/installed` 记录每个文件装的是哪个「地址#sha256」，变了才重下；下载后校验 sha256；curl 带 `--max-time 900 --retry-max-time 1200` 总超时（wget 只有 `-T` 读写不活动超时）；github.com 地址自动走加速前缀；原站失败时改用 Release `plugins-mirror` 里的备份 | `plugins.lock` |
 | 4b | lock 里删掉的插件：删除之前由脚本装的 jar | |
 | 4c | 清理已停用的 BlueMap（jar、`plugins/BlueMap/`、`bluemap/` 缓存） | |
 | 4d | 正版/离线 UUID 玩家数据同步：`plugins/jianghu.jar` 存在时调用 `java -cp plugins/jianghu.jar:可选 JDBC jar site.zefx.jianghu.UuidSync --root . --src .deploy/src --prev <prev_mode> --mode <new_mode>`；同时看 `prev` 与 `.deploy/uuid-sync.state` 的 `last_mode`。**状态按玩家名前向记录**：state 新增 `pending_records=`（每个名字记录来源侧、pending/已决定补救/首次补救待映射/started 检查点标志、pending_since、目标侧时间戳与目标内容指纹（整文件/本人/共享三段）），同时按这些记录派生旧格式字段（`pending_*`/`pending_alt_*`/`rescue_names`）写回；旧 state 无 `pending_records` 时兼容读取并合成按名字记录。完整切换在身份收集/Mojang 查询前先写旧侧 `last_mode` 未完成标记（写失败中止）；有要同步的 pair 时先写检查点（`last_mode=当前模式`）再复制；`SyncProgress` 在每个目标文件原子替换前先把“写完成后的预期指纹”作为 `pending_write=` 落盘（多个检查点用 `;` 拼在一行，读取逐条解析校验）、写入后再更新该玩家目标侧内容指纹/时间检查点并写状态（每个模块尝试后也会再更新一次，写到一半被强杀时下次能认出自己的部分写入）；pending/已决定补救/完整切换同源名单都按内容指纹判断目标在检查点后是否又被修改（逐玩家文件 + `revives.yml`/`spirits.yml` 的玩家块归入本人指纹；`world-events.yml`/`twilight-portals.yml`/`AxGraves/data.json`/`teams.yml`/`ClaimData` 含该 UUID 的掩码内容归入共享指纹；其他玩家 36 位带连字符或 32 位无连字符 UUID 统一掩码后哈希）；本人指纹变化说明目标侧玩家数据又变了，保留目标并日志后移出名单；只有共享指纹变化（可能是别人改动/日常保存）或旧记录分不出改动来源时，保留目标并**保留 pending 冲突记录**，不落回普通全量切换，需人工核对或 `--force-rescue`，不再有 `pending_continue_names`/桶级 `pending_rescue` 无条件绕过保护；旧状态无指纹时按兼容规则处理：旧 `pending_continue_names` 仍按旧语义续完一次并记录新指纹，`pending_target_stamps=-1` 表示目标当时不存在（仍不存在时继续，`0` 在普通重试与完整切换都退回时间兜底），`rescue_names` 合成记录保留 `pending_since`/目标戳并按它检查；其余无基线时退回 `pending_since`/源目标时间比较。首次正版无 state 只按逐玩家可靠时间（世界玩家文件、Essentials 真实 `timestamps.login/logout`（兼容旧 `lastLogoff`）、LuckPerms、GP PlayerData、SimpleBackpack `.yml`/`.overflow.yml`、AuraSkills）比较，共享文件只判断有无数据、不算 mtime，但共享文件内容纳入上述检查点指纹；首次补救/普通 pending/已决定补救各自按名字持久化，互不污染；反向切换时来源侧正是目标侧的名单跳过并保留，来源侧是本次源侧的名单（含 `rescue_names`）同样在完整切换前按指纹/基线检查目标侧，较新则保留；同模式只重试另一方向名单并保留同侧名单。缺映射记 pending 下次重试（每次最多成功解析 3 个；HTTP 404 明确无账号并缓存 24 小时不占额度，超时/5xx 暂时失败最多容忍 6 次并缓存 5 分钟，已解析正版映射/404 持久缓存到 `.deploy/uuid-sync-mojang-cache`，成功缓存同样 24 小时过期、缓存最多 500 条，每次总 HTTP 请求上限 12；3 秒连接/4 秒请求超时）。完整切换/`--force-rescue` 把 state 中名字补进身份簿；切换与 `--force-rescue` 同开打印忽略提示；同内容文件不计 `migratedAny`（AuraSkills 同内容也不清 Essentials 缓存）；备份成功复制后才登记已备份；覆盖前备份到 `.deploy/uuid-sync-backup/`（含回滚状态快照 `uuid-sync.state.bak`，数据库伴随 WAL/SHM/`-journal` 文件一并备份）；SQLite/DuckDB 的 `changes` 仅在 commit 成功后计数；`deploy.sh` 用 `sort -V` 选最新 JDBC jar；程序异常打印醒目警告和堆栈，不阻断开服 | `UuidSync.java`、`.deploy/src/{whitelist,admins}.txt` |
@@ -69,25 +69,25 @@
 
 触发：每天 UTC 20:00（北京时间 04:00）；手动 Run workflow；推送到 main 且改了 `plugins.txt`、`ranks.txt`、`shop.txt`、`web/**`、`server.conf`、`custom/**`、`scripts/**`、工作流本身。
 
-> 注意：`admins.txt`、`whitelist.txt`、`patches.txt`、`properties.txt`、`server/**` 不在触发路径里。它们由 deploy.sh 开服时直接读，不需要 Actions；但**网页管理员名单是构建网页时从 admins.txt 写进 Worker 的**，改了 admins.txt 要手动部署网页（见 docs/04）。
+> 注意：`admins.txt`、`whitelist.txt`、`patches.txt`、`properties.txt`、`server/**` 不在触发路径里。它们由 deploy.sh 开服时直接读，不需要 Actions。网页管理员名单也由插件每轮同步上报 `admins.txt`（Worker 存进 meta，改了名单重启服务器后几秒生效，不用重新部署网页；只有首次同步前的旧插件/新库才回退构建时写进 Worker 的 `DATA.admins` 名单）。
 
 步骤：
 
 1. **编译 `custom/*/`**：Temurin JDK 25 + Gradle 9.2.1，`gradle --no-daemon build -x test`，jar 复制到 `build-out/<模块名>.jar`。
 2. **发布到 Release `custom-latest`**（`gh release upload --clobber`）。服务器从 `https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar` 下载。
 3. **`scripts/resolve.py`**：查 Paper 最新 STABLE 构建（fill.papermc.io v3）、每个插件支持 `MC_VERSION` 的最新 release（Modrinth/Hangar；Jenkins 取 lastSuccessfulBuild），算 sha256，写 `plugins.lock`。查询失败的沿用旧 `plugins.lock` 里的那一行（只有 `plugins.txt` 里删掉的插件才移除），并写进 `build-out/problems.txt` 在日志里警告。
-4. **备份插件到 Release `plugins-mirror`**（非 GitHub 地址的 jar 全部下载一份上传）。
+4. **备份插件到 Release `plugins-mirror`**（非 GitHub 地址的 jar 全部下载一份上传；先下到 `.tmp` 并用 `unzip -tq` 校验通过才替换，失败保留旧备份并打 warning，本次全失败时跳过上传；2026-12-21 `f423e7e3`）。
 5. **`scripts/gen_ranks.py`**：`ranks.txt` → `ranks.json` + LuckPerms 分组。
-6. **有变化就提交**：`plugins.lock`、`ranks.json`、`server/plugins/LuckPerms`，同时更新 `.version`（时间戳），提交人 `github-actions[bot]`，信息「自动更新插件版本 YYYY-MM-DD」。
+6. **有变化就提交**：`plugins.lock`、`ranks.json`、`server/plugins/LuckPerms`，同时更新 `.version`（时间戳），提交人 `github-actions[bot]`，信息「自动更新插件版本 YYYY-MM-DD」。推送被人工提交抢先时自动 `git pull --rebase --autostash` 后重试一次，仍失败报明确错误（`f423e7e3`）。
 7. **生成网页图标**：`scripts/build_assets.py` 从 Mojang 下载对应版本客户端，渲染商店用到的物品图标（64×64）和中文名 `names.json`，强推到 `icons` 分支（Mojang 贴图不进 main）。
-8. **部署网页**：只有仓库 Secrets 里有 `CF_API_TOKEN` 时才跑 `build_worker.py` + `deploy_worker.py`。**目前没有设置这个 Secret，这一步一直被跳过**，网页都是 Agent 手动部署的。解决办法：在仓库 Settings → Secrets and variables → Actions 加 `CF_API_TOKEN`（需要「Workers Scripts 编辑」权限的 Cloudflare API 令牌），之后推送 `web/**` 就会自动部署。是否要这样做由用户决定（涉及令牌，Agent 不要自己去建）。
+8. **部署网页**：只有仓库 Secrets 里有 `CF_API_TOKEN` 时才跑 `build_worker.py` + `deploy_worker.py`。**目前没有设置这个 Secret，这一步一直被跳过**，网页都是 Agent 手动部署的；`f423e7e3` 起没配 Token 时会打 `::warning::` 并在运行摘要写明「网页部署：跳过」，不再静默。解决办法：在仓库 Settings → Secrets and variables → Actions 加 `CF_API_TOKEN`（需要「Workers Scripts 编辑」权限的 Cloudflare API 令牌），之后推送 `web/**` 就会自动部署。是否要这样做由用户决定（涉及令牌，Agent 不要自己去建）。
 
 > 因为 Actions 会自动往 main 推提交，Agent 推送前**一定先 `git pull --rebase`**。
 
 ## 5. Cloudflare Worker「mc-jianghu」（https://mc.zefx.site）
 
 - 代码：`web/worker.js`（Worker + Durable Object 类 `Hub`，SQLite 存储），前端单页 `web/app.html`（登录后底部切换「专注」「游戏」两页，专注页只放番茄钟和等级进度，游戏页放商店等分类）。
-- 构建：`scripts/build_worker.py` 把 `ranks.json`、`shop.txt`（解析成数组）、`admins.txt`（小写名单）、物品中文名、`app.html` 塞进 `worker.js` 的 `/*__DATA__*/` 和 `/*__HTML__*/` 占位，输出 `build-out/worker.js`。
+- 构建：`scripts/build_worker.py` 把 `ranks.json`、`shop.txt`（解析成数组）、`admins.txt`（小写名单，仅作插件首次同步前的回退）、物品中文名、`app.html` 塞进 `worker.js` 的 `/*__DATA__*/` 和 `/*__HTML__*/` 占位，输出 `build-out/worker.js`。
 - 部署：`scripts/deploy_worker.py` 直接调 Cloudflare API `PUT /accounts/<id>/workers/scripts/mc-jianghu`（不用 wrangler），绑定 Durable Object `HUB` → 类 `Hub`。首次创建时要 `CF_NEW=1`（带 migrations）。
 - 自定义域名 `mc.zefx.site` 已绑定；workers.dev 地址也能用（未核实具体子域名）。
 - 只有一个 Durable Object 实例：`env.HUB.idFromName("main")`，所有数据都在里面，强一致，不会重复扣钱。
@@ -101,7 +101,7 @@
 | 金币 | 账本表 `ledger`；专注 0.4 金币/分钟、每日首个番茄双倍、连续天数加成；打怪 `earn`；扣费 `charge`；道具发放 `grant` |
 | 商店 | `buy`：等级门槛、每日限购次数、折扣；物品通过 `give` 事件发到游戏；飞行券直接加到账户 |
 | 网页账号 | 游戏 ID + 密码（PBKDF2-SHA256 10 万次）；注册要玩家在线并在游戏聊天点确认；连错 5 次锁 10 分钟；会话 cookie `jh` 180 天 |
-| 网页管理 | admins.txt 名单里的人 + 当前是 OP 的人：看玩家列表、改金币/小时/等级/飞行券、清零下单次数、重置玩家、重置服务器密钥 |
+| 网页管理 | admins.txt 名单里的人（插件同步，见下）+ 当前是 OP 的人：看玩家列表、改金币/小时/等级/飞行券、清零下单次数、重置玩家、重置服务器密钥 |
 | 资源包托管 | `/pack.zip`（`?v=<sha1>` 时长缓存）、`/pack.sha1`；分块存（每块 1 MB，整包上限 20 MB） |
 | 图标代理 | `/icons/<id>.png` → GitHub `icons` 分支（raw.githubusercontent.com，失败再试 jsDelivr），边缘缓存 7 天 |
 | 攻略页 | `app.html` 里的「攻略」（未登录也能看），解锁等级从 ranks 自动读 |
@@ -109,7 +109,7 @@
 
 ### 数据表（Durable Object SQLite）
 
-`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）。
+`players`（uuid、name、focus_sec、coins、level、streak、last_day、fly_claim、fly_global、title、admin、claim_given、pw）、`sessions`、`codes`（旧，已不用）、`focus`、`daily`（含 mob、boss 当日打怪金币）、`events`（发给插件的事件队列）、`ledger`、`meta`（`server_key` 的 sha256、`last_sync`、`admins` 同步来的管理员名单）、`pw_pending`、`login_fail`、`pack_chunk`、`pack_meta`（以及旧表 `pack`）；幂等请求编号去重表 `earned_rid`、`charged_rid`（`maintain()` 清理 7 天前记录）。
 
 ### 接口一览
 
@@ -118,13 +118,13 @@
 | 路径 | 用途 |
 |---|---|
 | `POST /api/server/register` | 首次注册密钥（已有登记时 403；网页管理页「重置服务器密钥」后可重新注册） |
-| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
+| `POST /api/server/sync` | 每 5 秒：上报在线玩家（uuid/name/是否管理模式）、OP 列表、`admins.txt` 名单（`admins`，Worker 清洗后存 meta，空数组也覆盖）、已处理事件 id；返回在线玩家数据和未确认事件（在线玩家的事件全发并优先，离线玩家只发 `focus`/`setlevel`/`claim`/`title`，最多 100 条） |
 | `POST /api/server/revive` | 每日复活：被锁定的玩家登录时立刻核对今日番茄数（返回 `{ok, day, today_tomatoes}`） |
 | `POST /api/server/pack` | 上传资源包（`content-type: application/zip`） |
 | `POST /api/server/buy` | 游戏内下单 |
-| `POST /api/server/earn` | 打怪金币（普通怪每日上限 20，Boss 每日上限 100） |
-| `POST /api/server/charge` | 修理/吃饱/回血扣金币 |
-| `POST /api/server/grant` | 道具发东西：`fly_global`/`fly_claim`（≤20 张）、`coins`（≤100000）、`title` |
+| `POST /api/server/earn` | 打怪金币（普通怪每日上限 20，Boss 每日上限 100，返回对应 `cap`）；可选 `rid`：同 rid 重放不重复加币，返回原 `granted` 和当前 `today`/`coins`/`cap`；不带 rid 保持旧行为 |
+| `POST /api/server/charge` | 修理/吃饱/回血扣金币；可选 `rid`：同 rid 重放不重复扣，返回 `{ok:true, coins: 当前}`；业务失败不记 rid |
+| `POST /api/server/grant` | 道具发东西：`fly_global`/`fly_claim`（≤20 张）、`coins`（≤100000，也用于收费未执行的退款）、`title` |
 | `POST /api/server/fly`、`/title`、`/focus`、`/setpw`、`/pwconfirm`、`/admin` | 用飞行券、设称号、番茄完成/放弃、游戏内设网页密码、确认网页注册、管理操作 |
 
 网页接口：`/api/config`（公开，ranks + shop）、`/api/board`、`/api/status`（公开：是否注册、上次同步几秒前、在线人数、OP 数）、`/api/register`、`/api/login`、`/api/me`、`/api/logout`、`/api/focus/start|finish|cancel`、`/api/shop/buy`、`/api/fly`、`/api/title`、`/api/history`、`/api/admin`。改数据的接口只接受本站 `POST` + `application/json`（防跨站）。
@@ -132,9 +132,9 @@
 ## 6. 数据流（插件 ↔ 网页）
 
 1. **开服**：插件读 `plugins/MiniWorld/config.yml` 的 `key`；为空就生成 32 字节随机密钥并 `register`。网页只认第一个注册的密钥（TOFU）。
-2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
+2. **同步（每 5 秒，`JiangHu.sync()`）**：插件 POST 在线玩家 + OP 列表 + `admins.txt` 名单 + acks → 网页 `ensurePlayer`（同名旧 UUID 自动迁到新 UUID）、给在线玩家补算等级、更新网页管理员名单（有同步记录时以同步名单为准，允许清空；无记录回退 `DATA.admins`）、返回 `players`（等级、金币、小时、今日分钟、连续天数、飞行券、正在进行的番茄、折扣、限购……）和 `events`。
 3. **事件处理（`JiangHu.handleEvent`）**：`levelup`（`lp user <uuid> parent set lvXX`、GP 加领地格、发礼包、广播+标题+烟花）、`give`（背包放不下就先不确认，空出位置后自动补发）、`setlevel`、`claim`（降级收回领地格）、`fly`（`lp ... permission settemp essentials.fly|jianghu.fly.claim true 1h accumulate`）、`title`（LuckPerms 后缀）、`focus`（番茄完成提示；在线与否都更新每日复活番茄数）、`pwconfirm`（聊天里可点的确认）。玩家不在线的 `give/levelup/fly/pwconfirm` 留在库里等上线再发（插件离线只处理 `focus/setlevel/claim/title`）。处理完的事件 id 在下次同步时确认。
-4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量）、道具发放、设称号、用飞行券。
+4. **游戏 → 网页的主动请求**：下单、扣费、打怪金币（每 5 秒批量，带 `rid` 幂等编号）、道具发放（含收费未执行退款）、设称号、用飞行券。**Worker 需先于插件上线**：新插件会对不确定的扣费/加币用同一 `rid` 重试，旧 Worker 不认 `rid` 会重复扣/加；新 Worker 兼容旧插件（不带 `rid` 按旧行为）。
 5. **网页配置**：插件每 30 分钟 `GET /api/config` 拿 ranks 和商店表（商店/菜单都用它）。
 6. **密钥被拒（403）**：插件每分钟最多自动重新注册一次。如果网页已登记别的密钥（比如删档重装后生成了新密钥），需要网页管理员点「重置服务器密钥」，插件会自动重新注册。
 

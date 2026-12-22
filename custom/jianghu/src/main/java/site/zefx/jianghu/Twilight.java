@@ -519,7 +519,7 @@ final class Twilight implements Listener {
             }
             pending.add(p.getUniqueId());
             MoonItems.bar(p, "正在打开通往暮色世界的路…", NamedTextColor.DARK_GREEN);
-            makeOtherSide(po).whenComplete((loc, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
+            makeOtherSide(po).whenComplete((loc, err) -> plugin.runMain(() -> {
                 pending.remove(p.getUniqueId());
                 lastUse.put(p.getUniqueId(), System.currentTimeMillis());
                 if (err != null || loc == null) {
@@ -580,24 +580,27 @@ final class Twilight implements Listener {
         for (int x = (cx - 24) >> 4; x <= (cx + 26) >> 4; x++)
             for (int z = (cz - 24) >> 4; z <= (cz + 26) >> 4; z++) loads.add(world.getChunkAtAsync(x, z));
         CompletableFuture<Location> out = new CompletableFuture<>();
-        CompletableFuture.allOf(loads.toArray(new CompletableFuture[0])).whenComplete((v, err) -> Bukkit.getScheduler().runTask(plugin, () -> {
-            if (err != null) {
-                out.completeExceptionally(err);
-                return;
-            }
-            try {
-                if (po.b == null) { // 可能两个人同时进
-                    Location c = findSpot(cx, cz);
-                    build(c);
-                    po.b = c;
-                    reindex();
-                    save();
+        CompletableFuture.allOf(loads.toArray(new CompletableFuture[0])).whenComplete((v, err) -> {
+            boolean scheduled = plugin.runMain(() -> {
+                if (err != null) {
+                    out.completeExceptionally(err);
+                    return;
                 }
-                out.complete(po.b);
-            } catch (Throwable t) {
-                out.completeExceptionally(t);
-            }
-        }));
+                try {
+                    if (po.b == null) { // 可能两个人同时进
+                        Location c = findSpot(cx, cz);
+                        build(c);
+                        po.b = c;
+                        reindex();
+                        save();
+                    }
+                    out.complete(po.b);
+                } catch (Throwable t) {
+                    out.completeExceptionally(t);
+                }
+            });
+            if (!scheduled) out.completeExceptionally(new IllegalStateException("插件已停用"));
+        });
         return out;
     }
 

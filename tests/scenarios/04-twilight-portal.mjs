@@ -124,22 +124,31 @@ export default {
     await p.hold(/diamond|钻石/);
     m = p.mark();
     const pool2 = new Vec3(X2 + 0.5, Y + 1, Z + 0.5);
-    const itemNear = () => Object.values(p.bot.entities).some((e) => e.name === "item" && e.position.distanceTo(pool2) < 3);
-    await p.bot.toss(p.bot.heldItem.type, null, 1);
-    for (let i = 0; i < 40 && !itemNear(); i++) await t.sleep(50); // 等钻石实体出现
-    t.check(itemNear(), "钻石掉进了第二个水坑");
-    for (let i = 0; i < 60 && itemNear(); i++) await t.sleep(50); // 等插件收走钻石（实体消失）再动手
-    t.check(!itemNear(), "插件收走了钻石，开始建门");
-    await t.server.cmd(`minecraft:setblock ${X2} ${Y} ${Z} minecraft:stone`); // 趁 10 tick 还没建好把水坑换掉
-    const refund = await p.waitMsg(/水坑被改动了.*钻石已退回/, 8000, m);
-    t.check(true, `门没建成并提示退回钻石：${refund.text}`);
-    await t.sleep(500);
-    for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      const b = p.bot.blockAt(new Vec3(X2 + dx, Y, Z + dz));
-      t.check(b && b.name !== "end_portal", `(${X2 + dx},${Y},${Z + dz}) 没有变成门（实际 ${b && b.name}）`);
+    // 上一个水坑被拒绝的钻石可能还掉在附近（距第二个坑不到 3 格），只认这次新扔出的实体
+    let oldItems = new Set();
+    const itemNear = () => Object.values(p.bot.entities).some((e) => e.name === "item" && !oldItems.has(e.id) && e.position.distanceTo(pool2) < 3);
+    // 服务端 10 tick 才复查水坑；慢 CI 上 0.5 秒可能短于一次脚本往返，临时降到 5 TPS 把窗口拉到 2 秒
+    await t.server.cmd("tick rate 5");
+    try {
+      oldItems = new Set(Object.values(p.bot.entities).filter((e) => e.name === "item").map((e) => e.id));
+      await p.bot.toss(p.bot.heldItem.type, null, 1);
+      for (let i = 0; i < 120 && !itemNear(); i++) await t.sleep(50); // 等钻石实体出现
+      t.check(itemNear(), "钻石掉进了第二个水坑");
+      for (let i = 0; i < 160 && itemNear(); i++) await t.sleep(50); // 等插件收走钻石（实体消失）再动手
+      t.check(!itemNear(), "插件收走了钻石，开始建门");
+      await t.server.cmd(`minecraft:setblock ${X2} ${Y} ${Z} minecraft:stone`); // 趁 10 tick 还没建好把水坑换掉
+      const refund = await p.waitMsg(/水坑被改动了.*钻石已退回/, 12000, m);
+      t.check(true, `门没建成并提示退回钻石：${refund.text}`);
+      await t.sleep(500);
+      for (const [dx, dz] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const b = p.bot.blockAt(new Vec3(X2 + dx, Y, Z + dz));
+        t.check(b && b.name !== "end_portal", `(${X2 + dx},${Y},${Z + dz}) 没有变成门（实际 ${b && b.name}）`);
+      }
+      t.eq(diamondCount(p), 1, "建门失败后钻石退回了背包");
+      t.eq(portalCount(t), 1, "中途失败的坑没有多出传送门记录");
+    } finally {
+      await t.server.cmd("tick rate 20");
     }
-    t.eq(diamondCount(p), 1, "建门失败后钻石退回了背包");
-    t.eq(portalCount(t), 1, "中途失败的坑没有多出传送门记录");
 
     if (fresh) {
       t.step("没人到 Lv.20：走进门被弹开");

@@ -48,6 +48,7 @@ export default {
       const e = wl.find((x) => x.name === n);
       t.check(e && e.uuid === offlineUuid(n), `whitelist.json 里 ${n} 的 UUID 是离线 UUID`);
     }
+    t.check(!fs.existsSync(t.server.file("whitelist.json.tmp")), "whitelist.json 原子写入后没有残留 .tmp 临时文件");
 
     t.step("仓库是正版验证，测试服强制离线模式");
     t.check(/^online-mode=true$/m.test(readText(path.join(t.ctx.root, "properties.txt"))), "仓库 properties.txt 是 online-mode=true");
@@ -68,6 +69,108 @@ export default {
       const e = offWl.find((x) => x.name === n);
       t.check(e && e.uuid === offlineUuid(n), `离线模式 whitelist.json 里 ${n} 是离线 UUID`);
     }
+
+    t.step("deploy.sh 加固：properties/patches 保留字面反斜杠，\\n 仍展开成多行（轻量验证）");
+    const hard = await deployOnce(t, "deploy-hardening-check", {
+      online: false,
+      before: (dep) => {
+        const src = path.join(dep, ".deploy", "src");
+        fs.appendFileSync(path.join(src, "properties.txt"), "literal.prop=a\\tb\\c\n");
+        fs.writeFileSync(path.join(dep, "target.yml"), "head\nold\\tline\\u00a7\ntail\n");
+        fs.writeFileSync(path.join(dep, "crlf.yml"), "a\r\ncrlf\\told\r\nb\r\n");
+        fs.writeFileSync(path.join(src, "patches.txt"), [
+          "# 原文含字面反斜杠 / \\t；替换内容里的 \\n 展开成换行",
+          "target.yml|old\\tline\\u00a7|newA\\nnewB\\t\\u00a7",
+          "crlf.yml|crlf\\told|crlf-new",
+        ].join("\n") + "\n");
+      },
+    });
+    const hardSp = readText(path.join(hard.dep, "server.properties"));
+    t.check(hardSp.split(/\r?\n/).includes("motd=\\u00a7b迷你世界 \\u00a77| \\u00a7f和朋友一起的生存服"), "server.properties 的 motd 保留字面 \\u00a7");
+    t.check(hardSp.split(/\r?\n/).includes("literal.prop=a\\tb\\c"), "server.properties 的值保留字面 \\t 和 \\c");
+    t.check(!hardSp.includes("§"), "server.properties 没有写成字面 §");
+    t.eq(readText(path.join(hard.dep, "target.yml")), "head\nnewA\nnewB\\t\\u00a7\ntail\n", "patches 的 from 按字面匹配、to 的 \\n 展开为两行且其余反斜杠原样保留");
+    t.eq(readText(path.join(hard.dep, "crlf.yml")), "a\r\ncrlf-new\r\nb\r\n", "patches 对 CRLF 文件仍能匹配并保留 \\r");
+    t.check(!fs.existsSync(path.join(hard.dep, "server.properties.tmp")) && !fs.existsSync(path.join(hard.dep, "target.yml.tmp")) && !fs.existsSync(path.join(hard.dep, "crlf.yml.tmp")), "部署后没有 .tmp 临时文件残留");
+
+    const junk = (dir) => fs.readdirSync(dir).filter((n) => /\.(?:lines|tmp|tmpout)$/.test(n));
+    t.step("deploy.sh 合并白名单：合法旧文件保留控制台条目，并清掉旧临时文件（轻量验证）");
+    const consoleUuid = "11111111-2222-3333-4444-555555555555";
+    const oldPretty = `[\n  {\n    "uuid": "${consoleUuid}",\n    "name": "ConsoleFriend",\n    "level": 4,\n    "bypassesPlayerLimit": false\n  },\n  { "uuid": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "name": "Hachimew" }\n]\n`;
+    const keep = await deployOnce(t, "deploy-whitelist-keep", {
+      online: false,
+      before: (dep) => {
+        fs.writeFileSync(path.join(dep, "whitelist.json"), oldPretty);
+        fs.writeFileSync(path.join(dep, "whitelist.json.lines"), "{旧残留}\n");
+        fs.writeFileSync(path.join(dep, "whitelist.json.tmp"), "旧残留\n");
+        fs.writeFileSync(path.join(dep, ".deploy", "whitelist.json.lines"), "旧残留\n");
+        fs.writeFileSync(path.join(dep, ".deploy", "whitelist.json.tmpout"), "旧残留\n");
+      },
+    });
+    const keepWl = JSON.parse(readText(path.join(keep.dep, "whitelist.json")));
+    const cf = keepWl.find((x) => x.name === "ConsoleFriend");
+    t.check(cf && cf.uuid === consoleUuid && cf.level === 4 && cf.bypassesPlayerLimit === false, "旧文件里的控制台条目原样保留");
+    t.check(!keepWl.some((x) => x.uuid === "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"), "同名旧（非离线）UUID 条目被换掉");
+    for (const n of ["Hachimew", "aleusive"]) {
+      const e = keepWl.find((x) => x.name === n);
+      t.check(e && e.uuid === offlineUuid(n), `合法旧文件合并后 ${n} 是离线 UUID`);
+    }
+    t.eq(junk(keep.dep).join(","), "", "服务器根目录没有 .lines/.tmp 残留");
+    t.eq(junk(path.join(keep.dep, ".deploy")).join(","), "", ".deploy 里没有 .lines/.tmp 残留");
+
+    t.step("deploy.sh 合并白名单：截断的旧文件视为空并重建合法 JSON（轻量验证）");
+    const trunc = await deployOnce(t, "deploy-whitelist-truncated", {
+      online: false,
+      before: (dep) => fs.writeFileSync(path.join(dep, "whitelist.json"), `[{"uuid":"${consoleUuid}","name":"ConsoleFriend"},{"uuid":"dead`),
+    });
+    const truncWl = JSON.parse(readText(path.join(trunc.dep, "whitelist.json")));
+    t.check(!truncWl.some((x) => x.name === "ConsoleFriend"), "截断文件里的残缺条目不再沿用");
+    for (const n of ["Hachimew", "aleusive"]) {
+      const e = truncWl.find((x) => x.name === n);
+      t.check(e && e.uuid === offlineUuid(n), `截断文件重建后 ${n} 仍在名单里`);
+    }
+    t.eq(junk(trunc.dep).join(",") + junk(path.join(trunc.dep, ".deploy")).join(","), "", "截断重建后没有临时文件残留");
+
+    t.step("deploy.sh 合并白名单：首 [ 末 ] 但内部损坏的旧文件重建合法 JSON（轻量验证）");
+    const bad = await deployOnce(t, "deploy-whitelist-bad", {
+      online: false,
+      before: (dep) => fs.writeFileSync(path.join(dep, "whitelist.json"), `[{"uuid":"${consoleUuid}","name":"ConsoleFriend"},{"uuid":"2222","name":"Broken"]`),
+    });
+    const badWl = JSON.parse(readText(path.join(bad.dep, "whitelist.json")));
+    t.check(!badWl.some((x) => x.name === "ConsoleFriend" || x.name === "Broken"), "损坏条目整份丢弃，不写进新文件");
+    for (const n of ["Hachimew", "aleusive"]) {
+      const e = badWl.find((x) => x.name === n);
+      t.check(e && e.uuid === offlineUuid(n), `损坏文件重建后 ${n} 仍在名单里`);
+    }
+    t.eq(junk(bad.dep).join(",") + junk(path.join(bad.dep, ".deploy")).join(","), "", "损坏重建后没有临时文件残留");
+
+    t.step("deploy.sh 合并白名单：首 [ 末 ] 但条目语法坏的旧文件重建合法 JSON（轻量验证）");
+    for (const [tag, content] of [
+      ["trailing-comma", `[{"uuid":"${consoleUuid}","name":"ConsoleFriend",},{"uuid":"2222","name":"Broken"}]`],
+      ["no-separator", `[{"uuid":"${consoleUuid}","name":"ConsoleFriend"}{"uuid":"2222","name":"Broken"}]`],
+    ]) {
+      const mal = await deployOnce(t, `deploy-whitelist-malformed-${tag}`, {
+        online: false,
+        before: (dep) => fs.writeFileSync(path.join(dep, "whitelist.json"), content),
+      });
+      const malWl = JSON.parse(readText(path.join(mal.dep, "whitelist.json")));
+      t.check(!malWl.some((x) => x.name === "ConsoleFriend" || x.name === "Broken"), `${tag}：语法坏的条目整份丢弃`);
+      for (const n of ["Hachimew", "aleusive"]) {
+        const e = malWl.find((x) => x.name === n);
+        t.check(e && e.uuid === offlineUuid(n), `${tag}：重建后 ${n} 仍在名单里`);
+      }
+      t.eq(junk(mal.dep).join(",") + junk(path.join(mal.dep, ".deploy")).join(","), "", `${tag}：无临时文件残留`);
+    }
+
+    t.step("部署脚本：curl 带总超时（轻量静态检查）");
+    const startSh = readText(path.join(t.ctx.root, "start.sh"));
+    const deploySh = readText(path.join(t.ctx.root, "deploy.sh"));
+    t.check(/^\s*curl\b[^\n]*--max-time\s+300\b[^\n]*--retry-max-time\s+600\b/m.test(startSh), "start.sh 的 curl 带 --max-time 300 --retry-max-time 600");
+    t.check(/^\s*curl\b[^\n]*--max-time\s+900\b[^\n]*--retry-max-time\s+1200\b/m.test(deploySh), "deploy.sh 的 curl 带 --max-time 900 --retry-max-time 1200");
+    t.check(!deploySh.split("\n").some((l) => !/^\s*#/.test(l) && /\bawk\s+-v\b/.test(l)), "deploy.sh 不再用 awk -v 传值（只用 ENVIRON）");
+    const syn1 = await run("sh", ["-n", path.join(t.ctx.root, "start.sh")]);
+    const syn2 = await run("sh", ["-n", path.join(t.ctx.root, "deploy.sh")]);
+    t.check(syn1.code === 0 && syn2.code === 0, "start.sh / deploy.sh 通过 sh -n 语法检查");
 
     t.step("插件把在线玩家同步到网页（本地）");
     let found = null;

@@ -44,6 +44,8 @@ export default {
     fs.mkdirSync(path.dirname(src), { recursive: true });
     fs.writeFileSync(src, `package site.zefx.jianghu;
 import com.google.gson.*;
+import java.io.*;
+import java.nio.file.*;
 import java.util.*;
 public class WhitelistMergeCheck {
   static int bad = 0;
@@ -66,7 +68,7 @@ public class WhitelistMergeCheck {
     }
     return n;
   }
-  public static void main(String[] args) {
+  public static void main(String[] args) throws Exception {
     UUID offH = WhitelistFix.offline("Hachimew");
     UUID offBob = WhitelistFix.offline("Bob");
     UUID offGhost = WhitelistFix.offline("Ghost");
@@ -91,6 +93,33 @@ public class WhitelistMergeCheck {
     check(goodAlice.toString().equals(find(out, "Alice")), "有效正版 UUID 结果可以新增");
     check(count(out, "Hachimew") == 1, "同名条目不会重复");
     check(changes.stream().noneMatch(s -> s.contains("Bob") || s.contains("Notch")), "改动列表没有坏结果");
+
+    // 读写文件：坏 whitelist.json 不能当成空数组覆盖，正常写用临时文件原子替换
+    Path tmpDir = Files.createTempDirectory("wlcheck");
+    try {
+      File missing = tmpDir.resolve("missing.json").toFile();
+      JsonArray empty = WhitelistFix.readArray(missing);
+      check(empty != null && empty.size() == 0, "不存在的 whitelist.json 读成空数组");
+      File good = tmpDir.resolve("good.json").toFile();
+      WhitelistFix.writeAtomic(good, "[{\\"uuid\\":\\"" + offH + "\\",\\"name\\":\\"Hachimew\\"}]\\n");
+      JsonArray goodArr = WhitelistFix.readArray(good);
+      check(goodArr != null && goodArr.size() == 1, "writeAtomic 写入后可读回 1 条");
+      check(!new File(good.getParentFile(), good.getName() + ".tmp").exists(), "writeAtomic 不残留 .tmp 临时文件");
+      File badJson = tmpDir.resolve("bad.json").toFile();
+      Files.writeString(badJson.toPath(), "{坏掉的 json");
+      check(WhitelistFix.readArray(badJson) == null, "损坏的 whitelist.json 返回 null（调用方不会覆盖）");
+      check(Files.readString(badJson.toPath()).equals("{坏掉的 json"), "损坏的 whitelist.json 原样保留");
+      File notArr = tmpDir.resolve("notarr.json").toFile();
+      Files.writeString(notArr.toPath(), "{\\"a\\":1}");
+      check(WhitelistFix.readArray(notArr) == null, "不是 JSON 数组的 whitelist.json 返回 null");
+      Files.writeString(good.toPath(), "[]\\n");
+      WhitelistFix.writeAtomic(good, "[{\\"uuid\\":\\"" + offH + "\\",\\"name\\":\\"Hachimew\\"}]");
+      check(WhitelistFix.readArray(good).size() == 1, "writeAtomic 原子替换已有文件后是新内容");
+      check(new File(good.getParentFile(), good.getName() + ".tmp").exists() == false, "替换后仍不残留 .tmp");
+    } finally {
+      for (File f : tmpDir.toFile().listFiles()) f.delete();
+      tmpDir.toFile().delete();
+    }
     System.exit(bad == 0 ? 0 : 1);
   }
 }
@@ -102,5 +131,6 @@ public class WhitelistMergeCheck {
     const r = await run(fs.existsSync(java) ? java : "java", ["-cp", classes + path.delimiter + runCp, "site.zefx.jianghu.WhitelistMergeCheck"], { timeout: 60000 });
     t.eq(r.code, 0, `离线 UUID 拒绝断言全部通过${r.code ? "：" + r.out.slice(-1000) : ""}`);
     t.check(r.out.includes("OK 有效正版 UUID 会替换旧离线条目"), "走完了所有合并断言");
+    t.check(r.out.includes("OK 损坏的 whitelist.json 返回 null（调用方不会覆盖）"), "走完了白名单文件读写断言");
   },
 };

@@ -39,7 +39,6 @@ final class AdminMode implements Listener {
     /** 开着管理模式的人 → 开启那一刻身上的药水效果（关闭时只清掉新增或变强的） */
     private final Map<UUID, Map<PotionEffectType, Integer>> on = new ConcurrentHashMap<>();
     private static volatile Set<String> listed = Set.of();
-    private int ticks;
 
     AdminMode(JiangHu plugin) {
         this.plugin = plugin;
@@ -99,7 +98,7 @@ final class AdminMode implements Listener {
 
     /** 每秒：控制台 op/deop 过的人，管理模式状态跟着 OP 走 */
     private void tick() {
-        if (++ticks % 30 == 0) reloadList();
+        reloadList(); // 每秒重读 admins.txt（按 mtime/大小缓存，没变几乎零开销）
         for (Player p : Bukkit.getOnlinePlayers()) {
             if (!listed(p.getName())) {
                 if (on.remove(p.getUniqueId()) != null) cleanup(p, false); // 被移出 admins.txt

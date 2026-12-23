@@ -601,7 +601,8 @@ final class MoonPowers implements Listener {
     // =====================================================================
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent e) {
-        if (e.isCancelled()) return; // 被更低优先级取消的交互（如跑酷世界）不触发道具
+        // 跑酷世界里 ParkourManager 在 LOWEST 取消交互，道具不触发；别的原因被取消的交互照旧处理
+        if (e.isCancelled() && plugin.parkour != null && plugin.parkour.isParkour(e.getPlayer().getWorld())) return;
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         EquipmentSlot hand = e.getHand();
         if (hand == null) return;

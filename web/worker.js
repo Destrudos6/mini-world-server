@@ -5,6 +5,7 @@ import { DurableObject } from "cloudflare:workers";
 
 const DATA = /*__DATA__*/ { ranks: [], shop: [], names: {}, repo: "" };
 const HTML = /*__HTML__*/ "";
+const SHOP_BY_KEY = new Map(DATA.shop.map((s) => [s.key, s]));
 
 const TZ = 8 * 3600 * 1000; // 北京时间
 const COIN_PER_MIN = 0.4; // 25 分钟 = 10 金币
@@ -351,11 +352,15 @@ export class Hub extends DurableObject {
     this.run("UPDATE players SET coins = coins + ? WHERE uuid = ?", delta, uuid);
     this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", uuid, delta, reason, Date.now());
   }
+  /** 确保玩家行存在；返回完整玩家行，供同一轮 sync 复用，省掉后面再查一次 */
   ensurePlayer(uuid, name) {
-    const p = this.one("SELECT uuid, name FROM players WHERE uuid = ?", uuid);
+    let p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     if (p) {
-      if (name && p.name !== name) this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
-      return;
+      if (name && p.name !== name) {
+        this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
+        p.name = name;
+      }
+      return p;
     }
     // 换了正版/离线模式后同一个名字的 UUID 会变：把旧记录（等级、金币、专注、待发货）搬到新 UUID
     const old = name ? this.one("SELECT uuid FROM players WHERE lower(name) = lower(?) AND uuid != ?", name, uuid) : null;
@@ -365,9 +370,10 @@ export class Hub extends DurableObject {
           this.run(`UPDATE ${t} SET uuid = ? WHERE uuid = ?`, uuid, old.uuid);
         this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
       });
-      return;
+      return this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     }
     this.run("INSERT INTO players(uuid,name,created) VALUES(?,?,?)", uuid, name, Date.now());
+    return this.one("SELECT * FROM players WHERE uuid = ?", uuid);
   }
 
   profile(uuid, withClaim, p) {
@@ -462,7 +468,7 @@ export class Hub extends DurableObject {
   // ---------- 商店 ----------
   buy(uuid, itemKey, count) {
     count = Math.max(1, Math.min(64, Math.floor(+count || 1)));
-    const it = DATA.shop.find((s) => s.key === itemKey);
+    const it = SHOP_BY_KEY.get(itemKey);
     if (!it) return { error: "没有这件商品" };
     return this.tx(() => {
       const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
@@ -547,7 +553,11 @@ export class Hub extends DurableObject {
       }
       // 地址带 ?v=哈希 时内容永远不变，可以长缓存
       const cc = url.searchParams.get("v") === meta.sha ? "public, max-age=31536000, immutable" : "public, max-age=60";
-      return new Response(out, { headers: { "content-type": "application/zip", "content-length": String(meta.size), "cache-control": cc, "etag": `"${meta.sha}"` } });
+      const etag = `"${meta.sha}"`;
+      const inm = req.headers.get("if-none-match") || "";
+      if (inm.split(",").some((v) => v.trim() === etag || v.trim() === `W/${etag}`))
+        return new Response(null, { status: 304, headers: { "cache-control": cc, etag } });
+      return new Response(out, { headers: { "content-type": "application/zip", "content-length": String(meta.size), "cache-control": cc, etag } });
     }
 
     // 服务器接口
@@ -588,7 +598,8 @@ export class Hub extends DurableObject {
       if (path === "/api/server/sync") {
         return this.tx(() => {
           const onlineList = body.online || [];
-          for (const o of onlineList) this.ensurePlayer(o.uuid, o.name);
+          const onlineRows = new Map();
+          for (const o of onlineList) onlineRows.set(o.uuid, this.ensurePlayer(o.uuid, o.name));
           this.run("INSERT OR REPLACE INTO meta VALUES('last_sync', ?)", JSON.stringify({ t: Date.now(), online: onlineList.map((o) => o.name + (o.op ? "*" : "")), ops: (body.ops || []).length, v: body.ops ? 2 : 1 }));
           // OP 列表（不在线也算）和管理模式（o.op）取并集：是其中之一的网页管理员
           if (Array.isArray(body.ops)) {
@@ -620,8 +631,8 @@ export class Hub extends DurableObject {
           const online = new Set(onlineList.map((o) => o.uuid));
           const players = {};
           for (const u of online) {
-            // 给每个在线玩家补齐等级（比如改了门槛）；顺带复用读到的玩家行，不再多查一遍
-            let row = this.one("SELECT * FROM players WHERE uuid = ?", u);
+            // 给每个在线玩家补齐等级（比如改了门槛）；复用 sync 开头 ensurePlayer 查到的玩家行，不再多查一遍
+            let row = onlineRows.get(u) || this.one("SELECT * FROM players WHERE uuid = ?", u);
             if (!row) continue;
             if (this.checkLevel(u, row).length) row = null; // 升级改过数据，profile 重新读
             const pr = this.profile(u, true, row);

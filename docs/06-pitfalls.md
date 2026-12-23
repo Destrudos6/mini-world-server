@@ -217,6 +217,10 @@
 112. **`/api/history` 明细、标签和隐私**：接口仍只在登录 cookie 校验后处理，只查当前 `uuid`，不接受他人 uuid/查询参数，不进入 `/api/board`、`/api/status` 等公开接口。`focus` 只查 `status='done'`，最近 30 条，按 `COALESCE(finished,start) DESC, id DESC`，旧 done 行缺 `finished` 时回退 `start`，`minutes` 保留最多 2 位小数（测试版 0.1 分钟不被四舍五入成 0）；`tags` 用滚动近 7 天（`day(Date.now() - 6*86400000)` 的北京时间 0 点起算），SQL 读原始行、JS Map 里 trim 和聚合，避免 SQLite 默认 `trim` 不认全角空格。`label` 为空/NULL/纯空白统一「未填」（用户真输入「未填」会合并，可接受），前端所有标签用 `esc()` 防 XSS；旧 Worker 响应只有 `{ledger,days}` 时 `Array.isArray` 回退空数组并显示空态。加索引 `idx_focus_uuid_done ON focus(uuid,status,finished)`。
 113. **旧事件/旧 Worker 兼容与测试边界**：队列里的旧 `focus` 事件没有 `first_today/streak/streak_bonus` 时，`focusEventText` 必须输出和原来逐字一致的 `&a完成一个 X 分钟的番茄，获得 &eT 个番茄、C 金币`（有复活则 `（今日复活还剩 L 次）`）；有新字段时备注顺序「今日首个双倍、连续 N 天金币 +P%、今日复活还剩 L 次」，复活备注务必最后放，兼容 19 号剧本的 `.*今日复活还剩 N 次` 正则。字段类型异常（字符串/JsonNull）按缺失处理，`tomatoes` 缺省仍是 1；`focusFinish` 响应和 sync 事件保留所有旧字段。测试侧不新增日期覆盖接口：跨日 3/7/30 天倍率用 11 号前端/Worker 纯函数自检和 18 号 Java 自检（streak 0/1/2/3/6/7/29/30/31 倍率/need、空档、旧事件/旧缓存回退）覆盖，真实跨天 E2E 未做，见下面未实测清单。
 
+## 全项目性能优化（2026-12-22）
+
+114. **空服扫描、重复实体查询与高频热路径**：`SiegeMobs.tick`/`MilitiaManager.tick` 在无人在线时直接返回，不再空转 2 秒一次的全量扫描；跟踪实体从「先遍历清理、再复制集合查一遍」合并成单次 `Bukkit.getEntity` 遍历；`scan()` 分别改用 `World#getEntitiesByClass(Enemy.class)` / `Villager.class`，只检查敌对怪/村民（攻城苦力怕无仇恨被原版点燃的熄火检查直接并入扫描那一轮）；民兵失效实体按跟踪 id 清 `states`，修复区块卸载/死亡时 `getEntity` 返回 null 导致状态残留在 Map 里的问题。`SiegeMobs.tickTool` 先判断拆块间隔 `nextBreak` 再找方块/查 GriefPrevention 领地，不再每 0.25 秒白做一次 raycast 和领地查询。`JiangHu.trails` 先查尾迹权限和开关，没开尾迹的玩家不再每 5 tick 复制坐标/算距离，关闭/无权限时顺手清掉 `lastLoc`；`LookPack` 复用一个 `HttpClient` 而不是每次上传新建。Worker：`/pack.zip` 支持 `If-None-Match`/`ETag` 返回 304（仍带哈希缓存头），商品购买用 `SHOP_BY_KEY` Map 代替每次线性 `find`，`/api/server/sync` 的 `ensurePlayer` 返回完整玩家行供同轮等级/资料计算复用，少查一次 `players`；`tests/scenarios/11-web.mjs` 补 `/pack.zip` ETag、304 和复用内存缓存再次下载一致性断言。验证：`node --check web/worker.js`、`node --check tests/scenarios/11-web.mjs`、本地 `sh scripts/test/run.sh quick 11 28` 通过（4 通过 / 0 失败，5.2 分钟，含插件/测试服编译与资源包/民兵/攻城回归）；未跑 full 真客户端。
+
 ## 已知但没修的小问题（代码层面）
 
 目前没有单独列出的代码层小问题（2026-12-21 原先列在这里的 `jh_ghost_cd` 与 `hpBoost` 缺省值两条已修，见 #99）。

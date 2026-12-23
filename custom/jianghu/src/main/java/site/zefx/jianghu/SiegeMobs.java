@@ -393,25 +393,19 @@ final class SiegeMobs implements Listener {
 
     // ---------- 主循环 ----------
     private void tick() {
-        if (!enabled()) return;
+        if (!enabled() || Bukkit.getOnlinePlayers().isEmpty()) return; // 空服不用扫描/追仇恨
         long now = System.currentTimeMillis();
         tickCount++;
         if (now - lastScan >= 2000) {
             lastScan = now;
             scan();
         }
-        // 清理已经不存在的跟踪实体
-        Iterator<UUID> ti = tracked.iterator();
-        while (ti.hasNext()) {
-            Entity e = Bukkit.getEntity(ti.next());
-            if (e == null || !e.isValid() || e.isDead()) ti.remove();
-        }
-        // 复制一份避免修改 map 时迭代异常
+        // 单次遍历：清理失效实体并更新活着的；不再先 fetch 一遍清理、再 fetch 一遍执行
         for (UUID id : new HashSet<>(tracked)) {
             Entity e = Bukkit.getEntity(id);
             if (!(e instanceof LivingEntity mob) || !mob.isValid() || mob.isDead()) {
-                memories.remove(id);
                 tracked.remove(id);
+                memories.remove(id);
                 continue;
             }
             if (!inSiegeWorld(mob.getWorld()) || isSpirit(mob)) continue;
@@ -426,9 +420,13 @@ final class SiegeMobs implements Listener {
     private void scan() {
         for (World w : Bukkit.getWorlds()) {
             if (!inSiegeWorld(w)) continue;
-            for (LivingEntity le : w.getLivingEntities()) {
+            // 只扫敌对生物：Passive 动物、玩家和展示实体不用参与 2 秒一次的全量判断
+            for (Enemy le : w.getEntitiesByClass(Enemy.class)) {
                 if (le instanceof Creeper c && c.getPersistentDataContainer().has(creeperKey, PersistentDataType.BYTE)) {
-                    tracked.add(c.getUniqueId());
+                    UUID id = c.getUniqueId();
+                    tracked.add(id);
+                    // 没仇的攻城苦力怕如果被原版点燃了（比如玩家靠太近），立刻熄火；必须先取得玩家仇恨
+                    if (!memories.containsKey(id) && c.getFuseTicks() > 0) cancelFuse(c);
                 } else if (toolEligible(le)) {
                     if (!le.getPersistentDataContainer().has(toolKey, PersistentDataType.BYTE)) markToolMob((Mob) le);
                     else {
@@ -436,14 +434,6 @@ final class SiegeMobs implements Listener {
                         tracked.add(le.getUniqueId());
                     }
                 }
-            }
-        }
-        // 没仇的攻城苦力怕如果被原版点燃了（比如玩家靠太近），立刻熄火；必须先取得玩家仇恨
-        for (UUID id : new HashSet<>(tracked)) {
-            Entity e = Bukkit.getEntity(id);
-            if (e instanceof Creeper c && c.getPersistentDataContainer().has(creeperKey, PersistentDataType.BYTE)
-                    && !memories.containsKey(id) && c.getFuseTicks() > 0) {
-                cancelFuse(c);
             }
         }
     }
@@ -495,6 +485,8 @@ final class SiegeMobs implements Listener {
             }
         }
 
+        // 拆块间隔还没到就跳过着方块/领地查询；之前每 0.25 秒都会白跑一次 raycast 和 GP 查询
+        if (now < mem.nextBreak) return;
         // 找挡在眼前的方块
         Block blocker = findBlocker(m, target, see, p);
         if (blocker == null) return;
@@ -508,7 +500,6 @@ final class SiegeMobs implements Listener {
         }
         double hardness = blocker.getType().getHardness();
         if (!canBreakWith(kind, blocker, hardness)) return;
-        if (now < mem.nextBreak) return;
 
         boolean preferred = isPreferred(kind, blocker.getType());
         double factor = preferred ? 1.0 : 2.0;

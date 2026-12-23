@@ -49,6 +49,7 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -83,6 +84,7 @@ final class MilitiaManager implements Listener {
         long lastAlarm;
         boolean hadTarget;
         Role role = Role.IDLE;
+        ItemStack weapon;
     }
 
     private final JiangHu plugin;
@@ -96,6 +98,8 @@ final class MilitiaManager implements Listener {
     private final NamespacedKey creeperKey;
     private final NamespacedKey toolKey;
     private final NamespacedKey visualKey;
+    private final NamespacedKey roleKey;
+    private final NamespacedKey weaponKey;
     private final Map<UUID, State> states = new HashMap<>();
     private final Map<UUID, UUID> visualIds = new HashMap<>();
     private BukkitTask aiTask;
@@ -104,6 +108,7 @@ final class MilitiaManager implements Listener {
     private long lastScan;
     private long tickCount;
     private boolean descWarned;
+    private boolean tradesWarned;
     private static final EquipmentSlot[] VISUAL_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
 
     MilitiaManager(JiangHu plugin) {
@@ -118,6 +123,8 @@ final class MilitiaManager implements Listener {
         this.toolKey = new NamespacedKey(plugin, "siege_tool");
         this.spiritKey = new NamespacedKey(plugin, "spirit_owner");
         this.visualKey = new NamespacedKey(plugin, "militia_visual");
+        this.roleKey = new NamespacedKey(plugin, "militia_role");
+        this.weaponKey = new NamespacedKey(plugin, "militia_weapon");
         registerRecipe();
         aiTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
         visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 1L);
@@ -205,10 +212,20 @@ final class MilitiaManager implements Listener {
         if (eq != null) for (EquipmentSlot s : EquipmentSlot.values()) {
             try { eq.setDropChance(s, 1f); } catch (Throwable ignored) {}
         }
+        stripShowTrades(v);
         State st = new State();
         st.id = v.getUniqueId();
         st.home = home;
         st.slot = slot;
+        ItemStack hand = eq == null ? null : eq.getItemInMainHand();
+        Role handRole = hand == null || hand.getType().isAir() ? null : weaponRole(hand.getType());
+        st.role = handRole == null ? Role.IDLE : handRole;
+        if (handRole != null) {
+            st.weapon = hand.clone();
+            st.weapon.setAmount(1);
+        }
+        saveRole(v, st);
+        saveWeapon(v, st.weapon);
         states.put(st.id, st);
         tracked.add(st.id);
         refreshName(v, st);
@@ -290,6 +307,102 @@ final class MilitiaManager implements Listener {
         v.setRemoveWhenFarAway(false);
         v.setAware(true);
         try { if (v.getProfession() != Villager.Profession.NONE) v.setProfession(Villager.Profession.NONE); } catch (Throwable ignored) {}
+    }
+
+    // ---------- 角色/武器持久化 ----------
+    private void saveRole(Villager v, State st) {
+        v.getPersistentDataContainer().set(roleKey, PersistentDataType.STRING, st.role.name());
+    }
+
+    private void saveWeapon(Villager v, ItemStack it) {
+        if (emptyItem(it)) {
+            v.getPersistentDataContainer().remove(weaponKey);
+            return;
+        }
+        ItemStack one = it.clone();
+        one.setAmount(1);
+        try {
+            v.getPersistentDataContainer().set(weaponKey, PersistentDataType.BYTE_ARRAY, one.serializeAsBytes());
+        } catch (Throwable t) {
+            plugin.getLogger().warning("无法保存民兵武器：" + t);
+        }
+    }
+
+    private Role savedRole(Villager v) {
+        String s = v.getPersistentDataContainer().get(roleKey, PersistentDataType.STRING);
+        if (s == null) return null;
+        try { return Role.valueOf(s); } catch (IllegalArgumentException e) { return null; }
+    }
+
+    private static ItemStack deserializeWeapon(byte[] bytes) {
+        try {
+            ItemStack it = ItemStack.deserializeBytes(bytes);
+            return it == null || it.getType().isAir() ? null : it;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void mainHandDropChanceOne(EntityEquipment eq) {
+        try { eq.setItemInMainHandDropChance(1f); } catch (Throwable ignored) {}
+    }
+
+    /** 读档/区块重载时从主手和 PDC 恢复角色与武器；主手有武器时以主手为准并升级持久化 */
+    private void restoreEquipment(Villager v, State st) {
+        EntityEquipment eq = v.getEquipment();
+        ItemStack hand = eq == null ? null : eq.getItemInMainHand();
+        Role handRole = hand == null || hand.getType().isAir() ? null : weaponRole(hand.getType());
+        if (handRole != null) {
+            st.role = handRole;
+            st.weapon = hand.clone();
+            st.weapon.setAmount(1);
+            saveRole(v, st);
+            saveWeapon(v, st.weapon);
+            mainHandDropChanceOne(eq);
+            return;
+        }
+        Role saved = savedRole(v);
+        byte[] bytes = v.getPersistentDataContainer().get(weaponKey, PersistentDataType.BYTE_ARRAY);
+        if (saved != null && saved != Role.IDLE && bytes != null && eq != null) {
+            ItemStack backup = deserializeWeapon(bytes);
+            if (backup != null && weaponRole(backup.getType()) == saved) {
+                backup.setAmount(1);
+                eq.setItemInMainHand(backup.clone(), true);
+                mainHandDropChanceOne(eq);
+                st.role = saved;
+                st.weapon = backup;
+                return;
+            }
+        }
+        // 主手没武器且没有可用备份（老民兵或坏数据）：回退待命并清掉坏 key
+        st.role = Role.IDLE;
+        st.weapon = null;
+        saveRole(v, st);
+        v.getPersistentDataContainer().remove(weaponKey);
+    }
+
+    /** 运行期保护：原版逻辑清空/替换主手后按备份恢复武器与掉落率 */
+    private void guardWeapon(Villager v, State st) {
+        if (st.role == Role.IDLE || st.weapon == null) return;
+        EntityEquipment eq = v.getEquipment();
+        if (eq == null) return;
+        ItemStack cur = eq.getItemInMainHand();
+        // 只比材质：武器掉耐久后 isSimilar 会变成 false，不能每 0.5 秒把耐久重置回备份值
+        boolean same = cur != null && !emptyItem(cur) && cur.getType() == st.weapon.getType();
+        if (!same) {
+            eq.setItemInMainHand(st.weapon.clone(), true);
+            mainHandDropChanceOne(eq);
+        } else {
+            try {
+                if (eq.getItemInMainHandDropChance() != 1f) eq.setItemInMainHandDropChance(1f);
+            } catch (Throwable ignored) {}
+        }
+        Role wr = weaponRole(st.weapon.getType());
+        if (wr != null && wr != st.role) {
+            st.role = wr;
+            saveRole(v, st);
+            refreshName(v, st);
+        }
     }
 
     // ---------- 只捡玩家丢出的装备 ----------
@@ -374,9 +487,13 @@ final class MilitiaManager implements Listener {
             if (curRole != null && curRole == wr && curScore >= newScore) return false;
             // 同角色时只换更好的；不同角色允许玩家主动切换兵种
             eq.setItemInMainHand(it, true);
-            try { eq.setItemInMainHandDropChance(1f); } catch (Throwable ignored) {}
+            mainHandDropChanceOne(eq);
             if (cur != null && !cur.getType().isAir()) dropOld(v, cur);
             st.role = wr;
+            st.weapon = it.clone();
+            st.weapon.setAmount(1);
+            saveRole(v, st);
+            saveWeapon(v, st.weapon);
             refreshName(v, st);
             return true;
         }
@@ -498,11 +615,10 @@ final class MilitiaManager implements Listener {
         Integer s = v.getPersistentDataContainer().get(slotKey, PersistentDataType.INTEGER);
         st.slot = s == null ? vHash(v) : s;
         applyTraits(v);
+        stripShowTrades(v);
+        restoreEquipment(v, st);
         states.put(st.id, st);
         tracked.add(st.id);
-        ItemStack hand = v.getEquipment() == null ? null : v.getEquipment().getItemInMainHand();
-        Role r = hand == null || hand.getType().isAir() ? Role.IDLE : weaponRole(hand.getType());
-        st.role = r == null ? Role.IDLE : r;
         refreshName(v, st);
         ensureVisual(v);
     }
@@ -515,6 +631,8 @@ final class MilitiaManager implements Listener {
                 if (!states.containsKey(v.getUniqueId())) registerLoaded(v);
                 else {
                     tracked.add(v.getUniqueId());
+                    // brain 重建后原版展示交易行为可能回来，定期再清掉
+                    stripShowTrades(v);
                     ensureVisual(v);
                 }
             }
@@ -559,6 +677,7 @@ final class MilitiaManager implements Listener {
             if (st.home == null || !st.home.getWorld().equals(v.getWorld())) {
                 st.home = v.getLocation().clone();
             }
+            guardWeapon(v, st);
             tryPickup(v, st);
             updateCombat(v, st, now);
         }
@@ -861,6 +980,31 @@ final class MilitiaManager implements Listener {
     private void discardVisual(Entity e) {
         if (e == null) return;
         e.remove();
+    }
+
+    /** 禁用原版 ShowTradesToPlayer：玩家靠近并看向村民时它会清空主手并把主手掉落率改成 0.085 */
+    private void stripShowTrades(Villager v) {
+        try {
+            Object handle = v.getClass().getMethod("getHandle").invoke(v);
+            Object brain = handle.getClass().getMethod("getBrain").invoke(handle);
+            Field field = brain.getClass().getDeclaredField("availableBehaviorsByPriority");
+            field.setAccessible(true);
+            Object byPriority = field.get(brain);
+            if (!(byPriority instanceof Map<?, ?> priorities)) return;
+            for (Object byActivity : priorities.values()) {
+                if (!(byActivity instanceof Map<?, ?> activities)) continue;
+                for (Object behaviors : activities.values()) {
+                    if (behaviors instanceof Set<?> set) {
+                        set.removeIf(b -> b != null && b.getClass().getName().contains("ShowTradesToPlayer"));
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            if (!tradesWarned) {
+                tradesWarned = true;
+                plugin.getLogger().warning("无法移除村民展示交易行为：" + t);
+            }
+        }
     }
 
     private void hideDescription(Mannequin m) {

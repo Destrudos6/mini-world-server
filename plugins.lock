@@ -1,7 +1,7 @@
 # 自动生成，别手改。改 plugins.txt 或 server.conf，Actions 会重新生成
 # MC_VERSION=26.3
 # 目标路径|下载地址|sha256|版本|类型
-paper.jar|https://fill-data.papermc.io/v1/objects/7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425/paper-26.3-277.jar|7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425|26.3-277|stable
+paper.jar|https://fill-data.papermc.io/v1/objects/4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80/paper-26.3-278.jar|4f241ca112ac83c862ef6ccb06fa9b6f89a2e65a3ca20d0d3e0ab90815683a80|26.3-278|stable
 plugins/luckperms.jar|https://cdn.modrinth.com/data/Vebnzrzj/versions/kDV5uNjT/LuckPerms-Bukkit-5.5.95.jar|f559bad1effa0eaa00f44191d13512dcce962f271186043ed7ee1c10f39f36cf|v5.5.95-bukkit|release
 plugins/vaultunlocked.jar|https://cdn.modrinth.com/data/ayRaM8J7/versions/PekMzpZA/VaultUnlocked-2.21.1.jar|df0c0199554bdc93d76aa957ae037f62c0f57584db205f81f0050b6f7b15961d|2.21.1|release
 plugins/EssentialsX.jar|https://ci.ender.zone/job/EssentialsX/1850/artifact/jars/EssentialsX-2.22.2-dev+1-02b59f7.jar|db6782c994ee3866e1d4b99ff4326dc240a91338b8b936b8b951aacae2fb49b1|2.22.2-dev+1-02b59f7|dev

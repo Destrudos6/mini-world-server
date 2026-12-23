@@ -474,10 +474,10 @@ final class ParkourFormats {
             data = ParkourNbt.bytes(sch.get("BlockData"));
         }
         if (paletteMap == null || data == null) throw new ImportError(label + "缺少 Palette 或方块数据");
-        long volume = (long) w * h * l;
-        if (volume > 8_000_000L)
+        if (w > 8_000_000 || h > 8_000_000 || l > 8_000_000 || (long) w * h > 8_000_000L / l)
             throw new ImportError("地图太大：原始范围 " + w + "×" + h + "×" + l + "，请裁剪后再导入（最大 "
                     + ParkourMap.MAX_SX + "×" + ParkourMap.MAX_SY + "×" + ParkourMap.MAX_SZ + "）");
+        long volume = (long) w * h * l;
         if (volume > data.length) throw new ImportError("方块数据不完整（长度不对）");
         Norm[] pals = new Norm[0];
         int maxId = -1;

@@ -46,7 +46,7 @@ import java.util.Set;
 
 /** 月相道具：定义、发放、掉落，以及领地/伤害检查这些公用的小工具 */
 final class MoonItems implements Listener {
-    /** 池子：1 血月，2 黑月，3 死月，4 死月武器（只从死月凋零掉） */
+    /** 池子：1 血月，2 黑月，3 死月，4 死月武器（只从死月凋零掉），7 商店道具（不掉落） */
     record Def(String id, int pool, Material mat, String model, int amount, int stack, String name, String... lore) {}
 
     static final Map<String, Def> DEFS = new LinkedHashMap<>();
@@ -128,6 +128,8 @@ final class MoonItems implements Listener {
         def("hydra_fang", 6, Material.NETHERITE_SWORD, null, 1, 1, "九头蛇之牙", "攻击 11、火焰附加 II", "九头蛇的遗物");
         // ---- 合成道具（不掉落） ----
         def("militia_badge", 0, Material.PAPER, "emerald", 1, 16, "民兵徽章", "右键成年村民，把他训练成能巡逻和战斗的民兵", "绿宝石 ×1 + 铁锭 ×2 + 纸 ×1 合成");
+        // ---- 商店道具（金币商店买，不掉落） ----
+        def("build_wand", 7, Material.BLAZE_ROD, null, 1, 1, "建筑魔杖", "右键点两个斜对角方块面，用先点的那种方块铺满中间的面（一次最多 64 块）");
         EnumSet<Material> mats = EnumSet.noneOf(Material.class);
         for (Def d : DEFS.values()) mats.add(d.mat());
         ITEM_MATS = mats;
@@ -152,11 +154,11 @@ final class MoonItems implements Listener {
     }
 
     static NamedTextColor color(int pool) {
-        return pool == 1 ? NamedTextColor.RED : pool == 2 ? NamedTextColor.DARK_PURPLE : pool >= 5 ? NamedTextColor.DARK_GREEN : NamedTextColor.GOLD;
+        return pool == 1 ? NamedTextColor.RED : pool == 2 ? NamedTextColor.DARK_PURPLE : pool == 7 ? NamedTextColor.AQUA : pool >= 5 ? NamedTextColor.DARK_GREEN : NamedTextColor.GOLD;
     }
 
     static String poolName(int pool) {
-        return pool == 0 ? "合成" : pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : pool == 5 ? "暮色世界" : pool == 6 ? "暮色首领" : "死月凋零";
+        return pool == 0 ? "合成" : pool == 1 ? "血月" : pool == 2 ? "黑月" : pool == 3 ? "死月" : pool == 5 ? "暮色世界" : pool == 6 ? "暮色首领" : pool == 7 ? "商店" : "死月凋零";
     }
 
     // ---------- 物品 ----------
@@ -168,12 +170,13 @@ final class MoonItems implements Listener {
         m.customName(Component.text(d.name(), color(d.pool())).decoration(TextDecoration.ITALIC, false));
         List<Component> lore = new ArrayList<>();
         for (String l : d.lore()) lore.add(Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-        lore.add(Component.text(d.pool() == 0 ? "合成道具" : poolName(d.pool()) + (d.pool() == 4 ? "" : "掉落"), color(d.pool())).decoration(TextDecoration.ITALIC, false));
+        if (d.pool() != 7) // 商店道具不加来源行
+            lore.add(Component.text(d.pool() == 0 ? "合成道具" : poolName(d.pool()) + (d.pool() == 4 ? "" : "掉落"), color(d.pool())).decoration(TextDecoration.ITALIC, false));
         m.lore(lore);
         if (d.model() != null) m.setItemModel(NamespacedKey.minecraft(d.model()));
         look(id, m);
         if (d.stack() != it.getMaxStackSize()) m.setMaxStackSize(d.stack());
-        if (d.pool() >= 3) m.setEnchantmentGlintOverride(true);
+        if (d.pool() >= 3 && d.pool() <= 6) m.setEnchantmentGlintOverride(true);
         if (m instanceof PotionMeta pm) pm.setColor(id.equals("blood_potion") ? Color.fromRGB(0xB0102A) : Color.fromRGB(0x8A3FD1));
         m.getPersistentDataContainer().set(itemKey, PersistentDataType.STRING, id);
         if (plugin.twilightBoss != null) plugin.twilightBoss.decorate(id, m);

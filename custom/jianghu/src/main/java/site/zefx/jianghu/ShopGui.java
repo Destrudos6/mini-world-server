@@ -70,6 +70,8 @@ final class ShopGui implements Listener {
 
     static Material iconOf(JsonObject it) {
         String id = it.get("id").getAsString();
+        MoonItems.Def def = MoonItems.DEFS.get(id);
+        if (def != null) return def.mat();
         Material m = id.startsWith("book:") ? Material.ENCHANTED_BOOK
                 : id.equals("ticket:fly_claim") ? Material.FEATHER
                 : id.equals("ticket:fly_global") ? Material.PHANTOM_MEMBRANE : Material.matchMaterial(id);

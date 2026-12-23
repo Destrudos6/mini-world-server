@@ -155,6 +155,17 @@ export default {
     }
     await S.cmd(`clear ${NAME}`);
 
+    t.step("单独拍建筑魔杖图标");
+    await S.cmd(`clear ${NAME}`);
+    await c.chat(`jh give ${NAME} build_wand 1`, 1200);
+    await t.sleep(1200);
+    await c.key("e", 1500);
+    await c.xdo("mousemove", "1270", "710"); // 鼠标移到角落，免得挡住格子、弹出说明
+    await t.sleep(600);
+    await shot("c048-build-wand", "背包里有建筑魔杖图标：自绘的魔杖（斜向手柄 + 金色/青蓝色杖头像素图），不是原版火焰棒，也不是紫黑缺贴图", { region: [0.3, 0.15, 0.7, 0.85], regionName: "背包界面" });
+    await c.key("Escape", 500);
+    await S.cmd(`clear ${NAME}`);
+
     t.step("拍村民民兵外观：铁甲+铁剑、钻石甲+弓（隐形村民+玩家模型 Mannequin 显示六格装备和铭牌）");
     const MX = 340, MY = 140, MZ = 340;
     await arena(t, MX, MY, MZ, 8, "grass_block", 8);

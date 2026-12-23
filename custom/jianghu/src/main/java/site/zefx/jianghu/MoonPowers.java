@@ -654,6 +654,11 @@ final class MoonPowers implements Listener {
                 e.setCancelled(true);
                 if (b != null) grow(p, b, hand);
             }
+            case "build_wand" -> {
+                if (b == null) break;
+                e.setCancelled(true);
+                BuildWand.use(plugin, p, b, face);
+            }
             case "horn" -> {
                 e.setCancelled(true);
                 openHorn(p);

@@ -194,8 +194,12 @@ def run(root=ROOT, lookup_fn=lookup, hasher=sha256_of_url):
 
     rows, problems = [], []
     for entry in ["paper"] + names:
+        old = old_rows.get(lock_path_of(entry))
         try:
             path, url, sha, ver, kind = lookup_fn(entry, mc, root)
+            # 地址没变且旧 lock 里有 sha：直接沿用，不必重新下载整个文件
+            if not sha and old is not None and old[1] == url and old[2]:
+                sha = old[2]
             if not sha:
                 sha = hasher(url)
             if not path or not url or not sha:
@@ -205,7 +209,6 @@ def run(root=ROOT, lookup_fn=lookup, hasher=sha256_of_url):
         except Exception as e:  # noqa
             err = str(e) or e.__class__.__name__
 
-        old = old_rows.get(lock_path_of(entry))
         if old is not None:
             rows.append(old)
             msg = f"{entry}: 暂时查询失败，沿用旧 lock 里的 {old[0]} {old[3]}（{err}）"
@@ -305,7 +308,7 @@ def self_test():
         assert "luckperms" in problems and "newplugin" in problems, problems
         assert no_temp_files(root)
 
-        # 2. 正常更新替换；远端缺 sha 时下载计算；旧行已有的 sha 不重新下载
+        # 2. 正常更新替换；地址变了且远端缺 sha 时下载计算
         root = make_root(tmp, "update", "luckperms\n", [PAPER, LP_OLD])
 
         def update(entry, mc, r):
@@ -337,6 +340,22 @@ def self_test():
         assert rc == 0, rc
         assert lock_lines(root) == ["|".join(PAPER), "|".join(LP_OLD)], lock_lines(root)
         assert "沿用旧 lock" in err, err
+
+        # 2c. 地址没变且旧行有 sha：直接沿用旧 sha，不再下载
+        root = make_root(tmp, "reuse-sha", "luckperms\n", [PAPER, LP_OLD])
+
+        def same_url(entry, mc, r):
+            if entry == "paper":
+                return PAPER
+            return ("plugins/luckperms.jar", LP_OLD[1], None, LP_OLD[3], LP_OLD[4])
+
+        def hasher_unexpected(url):
+            raise AssertionError("地址没变不该重新下载：" + url)
+
+        rc, out, err = call(root, same_url, hasher_unexpected)
+        assert rc == 0, rc
+        assert lock_lines(root) == ["|".join(PAPER), "|".join(LP_OLD)], lock_lines(root)
+        assert no_temp_files(root)
 
         # 3. 没有旧 lock 且 Paper 都查不到：不写空/坏文件，返回非 0
         root = make_root(tmp, "no-lock", "luckperms\n", None)

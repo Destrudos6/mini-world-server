@@ -66,7 +66,7 @@ import java.util.UUID;
  *   <li>空闲时围绕据点（附近钟/床，没有就原位置）按不同方位分散巡逻；发现怪物时优先工具怪和攻城苦力怕，
  *       同一目标最多同时由配置数量的民兵围攻，其余继续守外围。</li>
  *   <li>民兵本体仍是原版村民，负责 AI/战斗/拾取/掉落，但客户端看不到它（取消实体跟踪 + hideEntity）；
- *       每只民兵跟一个玩家外观的 Mannequin（标记 militia_visual）显示铭牌、六格装备和武器，位置/朝向每 tick 同步。</li>
+ *       每只民兵跟一个玩家外观的 Mannequin（标记 militia_visual）显示铭牌、六格装备和武器，位置/朝向定时同步。</li>
  * </ul>
  */
 final class MilitiaManager implements Listener {
@@ -107,6 +107,7 @@ final class MilitiaManager implements Listener {
     private final Set<UUID> tracked = new HashSet<>();
     private long lastScan;
     private long tickCount;
+    private long visualTick;
     private boolean descWarned;
     private boolean tradesWarned;
     private static final EquipmentSlot[] VISUAL_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
@@ -127,7 +128,7 @@ final class MilitiaManager implements Listener {
         this.weaponKey = new NamespacedKey(plugin, "militia_weapon");
         registerRecipe();
         aiTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
-        visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 1L);
+        visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 5L);
     }
 
     private boolean enabled() {
@@ -1076,15 +1077,10 @@ final class MilitiaManager implements Listener {
 
     private void removeVisual(UUID villagerId) {
         UUID sid = visualIds.remove(villagerId);
-        if (sid != null) {
-            Entity e = Bukkit.getEntity(sid);
-            if (e instanceof Mannequin m && villagerId.equals(visualOwner(m))) discardVisual(m);
-        }
-        for (World w : Bukkit.getWorlds()) {
-            for (Entity en : new ArrayList<>(w.getEntities())) {
-                if (en instanceof Mannequin m && villagerId.equals(visualOwner(m))) discardVisual(m);
-            }
-        }
+        if (sid == null) return;
+        Entity e = Bukkit.getEntity(sid);
+        if (e instanceof Mannequin m && villagerId.equals(visualOwner(m))) discardVisual(m);
+        // 映射丢失的遗留 Mannequin 由 scan() 每 2 秒按 PDC 兜底清理，不在每次卸载/死亡时全服遍历实体
     }
 
     private void tickVisuals() {
@@ -1094,13 +1090,17 @@ final class MilitiaManager implements Listener {
             }
             return;
         }
+        if (Bukkit.getOnlinePlayers().isEmpty()) return;
+        visualTick++;
+        boolean rehide = (visualTick & 3) == 0; // 每 4 次（20 tick）重新隐藏一次本体
         for (UUID id : new ArrayList<>(visualIds.keySet())) {
             Entity e = Bukkit.getEntity(id);
             if (!(e instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
                 removeVisual(id);
                 continue;
             }
-            hideVillager(v);
+            if (v.getWorld().getPlayers().isEmpty()) continue;
+            if (rehide) hideVillager(v);
             Mannequin m = resolveVisual(id);
             if (m == null) {
                 ensureVisual(v);
@@ -1114,10 +1114,11 @@ final class MilitiaManager implements Listener {
     private void syncVisual(Villager v, Mannequin m) {
         Location to = v.getLocation();
         Location cur = m.getLocation();
+        // 移动超过 0.2 格或朝向变化明显才传送，装备/铭牌每次仍同步
         if (!cur.getWorld().equals(to.getWorld())
-                || cur.distanceSquared(to) > 1e-6
-                || Math.abs(yawDelta(cur.getYaw(), to.getYaw())) > 0.5
-                || Math.abs(cur.getPitch() - to.getPitch()) > 0.5) {
+                || cur.distanceSquared(to) > 0.04
+                || Math.abs(yawDelta(cur.getYaw(), to.getYaw())) > 5.0
+                || Math.abs(cur.getPitch() - to.getPitch()) > 5.0) {
             m.teleport(to);
         }
         Component name = v.customName();

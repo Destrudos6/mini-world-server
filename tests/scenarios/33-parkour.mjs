@@ -1,5 +1,6 @@
 // 跑酷世界：
-//   1) /parkour list、/parkour info 输出地图清单与详情；
+//   1) /parkour list 列出仓库里全部地图（读 parkour/maps/*.json，含新增 8 张）、
+//      /parkour info 输出 map 详情（classic_steps 与新图 sakura_steps）、/parkour coords 新图；
 //   2) 单人通关 classic_steps：传送到 parkour 世界起点并切冒险模式、冒险模式挖不动方块、
 //      按顺序过检查点、终点完成并记录 PB、更慢的第二次不覆盖 PB、/parkour leave 回到原位置；
 //   3) 练习模式 practice 不记 PB（ladder_climb），随后单人跑才记 PB；
@@ -26,10 +27,15 @@ const { Vec3 } = vec3;
 
 const PARKOUR = "minecraft:parkour";
 const OVERWORLD = "minecraft:overworld";
-const ALL_MAPS = [
-  "classic_steps", "ice_slide", "slime_bounce", "honey_scaffold", "ladder_climb", "precision_hops",
-  "spiral_tower", "sky_islands", "maze_branch", "speed_run_30s", "long_challenge", "two_lane_race",
-];
+const MAPS_DIR = path.join("custom", "jianghu", "src", "main", "resources", "parkour", "maps");
+
+/** 仓库里全部地图 id（按文件名排序），和生成脚本写出的 JSON 保持一致 */
+function repoMapIds(t) {
+  return fs.readdirSync(path.join(t.ctx.root, MAPS_DIR))
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => f.slice(0, -5))
+    .sort();
+}
 
 async function waitFor(t, timeout, stepMs, fn, label) {
   const t0 = Date.now();
@@ -268,9 +274,14 @@ export default {
     t.check(await inWorld(t, "TestPlayer", OVERWORLD) && await inWorld(t, "Hachimew", OVERWORLD), "开场两人都在主世界");
 
     // ---------- 1. list / info ----------
-    t.step("/parkour list 列出 12 张地图（id、名称、难度、个人最佳）；/parkour info classic_steps 含名称、难度和简介");
+    const ALL_MAPS = repoMapIds(t);
+    t.check(ALL_MAPS.length >= 20, `仓库跑酷地图至少 20 张（实际 ${ALL_MAPS.length} 张）`);
+    t.check(["sakura_steps", "deepslate_hall", "amethyst_corners", "frost_bridge", "sakura_spire",
+      "blackstone_gauntlet", "sky_bridge_sprint", "night_fortress"].every((id) => ALL_MAPS.includes(id)),
+      "仓库跑酷地图包含新增的 8 张图");
+    t.step(`/parkour list 列出全部 ${ALL_MAPS.length} 张地图（id、名称、难度、个人最佳）；/parkour info classic_steps 与新图 sakura_steps 含名称、难度和简介`);
     const listTexts = await collect(p, "parkour list", {
-      timeout: 6000, settle: 400, until: (xs) => ALL_MAPS.every((id) => xs.some((x) => x.includes(id))),
+      timeout: 8000, settle: 400, until: (xs) => ALL_MAPS.every((id) => xs.some((x) => x.includes(id))),
     });
     const listJoined = listTexts.join("\n");
     for (const id of ALL_MAPS) t.check(listJoined.includes(id), `/parkour list 输出含地图 ${id}`);
@@ -288,6 +299,17 @@ export default {
     t.check(infoJoined.includes("入门"), "/parkour info classic_steps 含难度「入门」");
     t.check(/石台|木板|热身/.test(infoJoined), "/parkour info classic_steps 含地图简介（石台/木板/热身）");
     t.note(`/parkour info classic_steps：${infoJoined.replace(/\n/g, " | ").slice(0, 200)}`);
+
+    const newInfoTexts = await collect(p, "parkour info sakura_steps", {
+      timeout: 4000, settle: 400, until: (xs) => xs.some((x) => x.includes("樱花梯田")),
+    });
+    const newInfoJoined = newInfoTexts.join("\n");
+    t.check(newInfoJoined.includes("樱花梯田"), "/parkour info sakura_steps 含名称「樱花梯田」");
+    t.check(newInfoJoined.includes("入门"), "/parkour info sakura_steps 含难度「入门」");
+    t.check(/樱花|走廊|梯子/.test(newInfoJoined), "/parkour info sakura_steps 含地图简介（樱花/走廊/梯子）");
+    t.note(`/parkour info sakura_steps：${newInfoJoined.replace(/\n/g, " | ").slice(0, 200)}`);
+    const sakura = await getCoords(t, "sakura_steps", { via: "console" });
+    t.note(`sakura_steps coords：${sakura.raw}`);
 
     // ---------- 2. 单人通关 classic_steps ----------
     t.step("单人通关 classic_steps：传送到起点并切冒险模式、尝试挖方块无效、按顺序过检查点、终点完成并记录 PB");
@@ -413,6 +435,6 @@ export default {
     t.check(/Test passed/.test(alive), "错误命令后服务器仍正常响应命令");
     t.check(await inWorld(t, "TestPlayer", OVERWORLD), "错误命令后 TestPlayer 仍在主世界");
 
-    t.note("未覆盖：speed_run_30s 的 30 秒超时失败、原生 Dialog 菜单点击、放置方块拦截、多人真实延迟与断线");
+    t.note("未覆盖：speed_run_30s 的 30 秒超时失败、原生 Dialog 菜单点击、放置方块拦截、多人真实延迟与断线、跑酷世界交互/飞行/珍珠拦截、新增 8 张图逐张试跳");
   },
 };

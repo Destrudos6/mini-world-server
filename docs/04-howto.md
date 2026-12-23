@@ -312,13 +312,13 @@ custom:jianghu            本仓库 custom/<模块名>/
 
 - **怎么进**：主菜单「跑酷世界」（原生 Dialog 主菜单按钮 / 旧客户端箱子主菜单槽 44），或 `/parkour`（别名 `/pk`）。现代客户端是原生 Dialog（列表页每页 6 张图，点进去是单图页）；旧客户端/测试机器人回退聊天栏可点菜单。规则、地图表、命令见 docs/02 第 23 节。
 - **改地图 / 重新生成**：改 `scripts/gen_parkour_maps.py` 里对应的 `map_*` 函数，运行 `python3 scripts/gen_parkour_maps.py` 重写全部地图并重新校验（**不要手改** `custom/jianghu/src/main/resources/parkour/maps/*.json`）。推送后 Actions 编译 `jianghu.jar` 并更新 `plugins.lock`，重启 1 次。
-- **改完要重摆**：插件启动时把 `plugins/MiniWorld/parkour-placed.yml` 里已有的记录当成「这张图已经摆好了」，不会按新 JSON 重摆；摆放也只写非空气方块，不会清掉旧图多出来的方块。让改过的某张图生效：**停服** → 删掉 `parkour-placed.yml` 里那一行（`地图id: "x,y,z"`）→ 重启；下次用到这张图（`/parkour play` / `race` / `coords`）会重新摆放并写回记录（地图排序没变时按同一公式算出的原点和原来一样）。旧位置残留的方块需要的话手动清掉（比如在 `parkour` 世界用 `/fill`）。
-- **重置某张图 / 全部图**：停服删 `parkour-placed.yml` 里对应行，或删掉服务器根目录的 `parkour/` 世界目录。删掉 `parkour/` 后重启会重建虚空世界和大厅（y=64 的 7×7 石头平台、出生点 (0,65,0)）；`parkour-placed.yml` 里的旧原点记录还在，只是内存里的「已摆放」集合清空，每张图下次被用到时按记录的原点重放。如果连 `parkour-placed.yml` 也删了，重启后第一次用到时按地图 id 排序重新分配原点。不要运行中改 `parkour-placed.yml`（内存里的旧原点会在下次写盘时写回去）。
+- **改完要重摆**：插件启动时把 `plugins/MiniWorld/parkour-placed.yml` 里已有的记录当成「这张图已经摆好了」，不会按新 JSON 重摆；摆放也只写非空气方块，不会清掉旧图多出来的方块。让改过的某张图生效：**停服** → 删掉 `parkour-placed.yml` 里那一行（`地图id: "x,y,z"`）→ 重启；下次用到这张图（`/parkour play` / `race` / `coords`）会重新摆放并写回记录（已有图的原有原点不会挪动；新分配的原点会跳过所有已被占用的网格位置）。旧位置残留的方块需要的话手动清掉（比如在 `parkour` 世界用 `/fill`）。
+- **重置某张图 / 全部图**：停服删 `parkour-placed.yml` 里对应行，或删掉服务器根目录的 `parkour/` 世界目录。删掉 `parkour/` 后重启会重建虚空世界和大厅（y=64 的 7×7 石头平台、出生点 (0,65,0)）；`parkour-placed.yml` 里的旧原点记录还在，只是内存里的「已摆放」集合清空，每张图下次被用到时按记录的原点重放。如果连 `parkour-placed.yml` 也删了，重启后第一次用到时按地图 id 排序找空网格位置重新分配原点（跳过已被占用的，已删地图留下的原点记录也算占用）。不要运行中改 `parkour-placed.yml`（内存里的旧原点会在下次写盘时写回去）。
 - **加新图**：
   1. 在 `scripts/gen_parkour_maps.py` 里仿照现有地图写一个 `map_<id>()` 函数（创建 `Course`：id、名称、难度、标签、简介，再用 `pad`/`start`/`checkpoints`/`finish`/`spawn_yaw`/`time_limit` 摆方块），并加进 `MAP_BUILDERS`。
   2. 运行 `python3 scripts/gen_parkour_maps.py`，看到「全部 N 张地图校验通过」；脚本写出 `parkour/maps/<id>.json` 并删掉目录里不在 `MAP_BUILDERS` 的旧 JSON。格式约束和校验规则见 [docs/parkour-maps.md](parkour-maps.md)。
   3. 推送 → Actions 编译插件并更新 `plugins.lock` → 重启 1 次。
-  4. 不用手动摆：新图第一次被用到时按 128 格网格自动分配原点并摆放（序号按地图 id 排序从 0 开始，列号 `1 + 序号 % 5`、行号 `序号 / 5`，原点 `(128 + 列号×128, 64, 行号×128)`）；已有图仍按 `parkour-placed.yml` 里的原点。
+  4. 不用手动摆：新图第一次被用到时按 128 格网格自动分配原点并摆放（从地图 id 排序序号开始，列号 `1 + 序号 % 5`、行号 `序号 / 5`、原点 `(128 + 列号×128, 64, 行号×128)`，找第一个没被已有原点占用的位置）；已有图仍按 `parkour-placed.yml` 里的原点，永不挪动（已删地图留下的原点也算占用，新图会跳过）。
 - **清个人成绩**：PB 和通关次数在 `plugins/MiniWorld/parkour.yml`（`players.<uuid>.maps.<地图id>.best`/`finishes`）；停服删掉对应记录或整个文件即可（文件不存在按空数据）。`parkour-placed.yml` 只记摆放原点，跟成绩无关。`players.<uuid>.return.loc/mode` 是在跑酷里下线时记的原位置，成功离开或被重新送回后会自动清掉。
 
 ---

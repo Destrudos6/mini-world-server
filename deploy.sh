@@ -75,7 +75,9 @@ case "$old_online" in
   *) prev_mode=unknown ;;
 esac
 # properties.txt 每行 key=value；端口等面板自动写的项别放进去
-if [ -f "$SRC/properties.txt" ] && [ -f server.properties ]; then
+# 第一次开服时 server.properties 还不存在：先建空文件写进 properties.txt 的项，其余由 Paper 开服时生成
+if [ -f "$SRC/properties.txt" ]; then
+  [ -f server.properties ] || : > server.properties
   grep -v '^[[:space:]]*#' "$SRC/properties.txt" | sed 's/\r//' | while IFS= read -r line; do
     [ -z "$line" ] && continue
     key=${line%%=*}

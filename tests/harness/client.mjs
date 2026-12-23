@@ -109,7 +109,7 @@ export class GameClient {
       if (fs.existsSync(`/tmp/.X11-unix/X${n}`) || fs.existsSync(`/tmp/.X${n}-lock`)) continue;
       this.xvfb = spawn("Xvfb", [`:${n}`, "-screen", "0", `${W}x${H}x24`, "-nolisten", "tcp", "+extension", "GLX"], { stdio: "ignore" });
       await sleep(1500);
-      if (this.xvfb.exitCode === null) { this.display = `:${n}`; return; }
+      if (this.xvfb.exitCode === null && this.xvfb.signalCode === null) { this.display = `:${n}`; return; }
     }
     throw new Error("Xvfb 起不来（没装？Actions 上 apt-get install xvfb）");
   }
@@ -170,7 +170,7 @@ export class GameClient {
     this.exited = new Promise((r) => this.proc.on("close", r));
   }
 
-  get running() { return this.proc && this.proc.exitCode === null; }
+  get running() { return !!(this.proc && this.proc.exitCode === null && this.proc.signalCode === null); }
 
   async waitLog(re, timeout) {
     const t0 = Date.now();
@@ -189,7 +189,7 @@ export class GameClient {
       await Promise.race([this.exited, sleep(8000)]);
       if (this.running) this.proc.kill("SIGKILL");
     }
-    if (this.xvfb && this.xvfb.exitCode === null) this.xvfb.kill("SIGTERM");
+    if (this.xvfb && this.xvfb.exitCode === null && this.xvfb.signalCode === null) this.xvfb.kill("SIGTERM");
   }
 
   // ---------- 操作 ----------

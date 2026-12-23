@@ -56,7 +56,7 @@ import java.util.UUID;
  *       玩家躲到方块后面时仍会朝那个方向寻路，并用手里对应的工具拆挡路的方块；拆够上限或长时间没再看到玩家就清空仇恨。</li>
  *   <li>攻城苦力怕：约普通苦力怕 1.7 倍，仅在先看到在线玩家、获得仇恨后才靠近并引爆炸墙；玩家下线/走远/仇恨过期会取消。</li>
  * </ul>
- * 不记录也不判断方块是谁放的；领地内（GriefPrevention）不拆也不炸，作为绝对安全据点。
+ * 不记录也不判断方块是谁放的；领地内（GriefPrevention）和文化村庄保护范围内不拆也不炸，作为绝对安全据点。
  */
 final class SiegeMobs implements Listener {
     private static final Set<EntityType> TOOL_TYPES = EnumSet.of(
@@ -494,19 +494,28 @@ final class SiegeMobs implements Listener {
 
         // 拆块间隔还没到就跳过着方块/领地查询；之前每 0.25 秒都会白跑一次 raycast 和 GP 查询
         if (now < mem.nextBreak) return;
+        // 先记下一次检查时间：后面任何提前返回（被挡、没工具、不可破坏）都不会每 5 tick 重跑 raycast
+        long interval = Math.max(20, (long) (cfg("break-interval-ticks", 20) * 50));
+        mem.nextBreak = now + interval;
         // 找挡在眼前的方块
         Block blocker = findBlocker(m, target, see, p);
         if (blocker == null) return;
         ItemStack tool = m.getEquipment() == null ? null : m.getEquipment().getItemInMainHand();
         ToolKind kind = toolKind(tool);
-        if (kind == ToolKind.OTHER) return; // 没工具只会追，不会拆方块
-        if (plugin.moonItems.inAnyClaim(blocker.getLocation())) {
-            // 领地是绝对安全据点：不拆领地里的方块，并放弃这次仇恨
+        if (kind == ToolKind.OTHER) {
+            mem.nextBreak = now + interval * 2; // 没工具只会追，不会拆方块
+            return;
+        }
+        if (isProtected(blocker)) {
+            // 领地和文化村庄是绝对安全据点：不拆保护区里的方块，并放弃这次仇恨
             clearAggro(m, mem.player);
             return;
         }
         double hardness = blocker.getType().getHardness();
-        if (!canBreakWith(kind, blocker, hardness)) return;
+        if (!canBreakWith(kind, blocker, hardness)) {
+            mem.nextBreak = now + interval * 2;
+            return;
+        }
 
         boolean preferred = isPreferred(kind, blocker.getType());
         double factor = preferred ? 1.0 : 2.0;
@@ -519,6 +528,19 @@ final class SiegeMobs implements Listener {
         if (mem.broken >= Math.max(1, (int) Math.round(cfg("break-limit", 12))) && !canSee(m, p, cfg("sight-range", 20))) {
             clearAggro(m, mem.player);
         }
+    }
+
+    /** 领地或文化村庄保护范围内的方块（门的两半一起判断） */
+    private boolean isProtected(Block b) {
+        Location loc = b.getLocation();
+        if (plugin.moonItems.inAnyClaim(loc)) return true;
+        if (plugin.villages == null) return false;
+        if (plugin.villages.protects(loc)) return true;
+        if (b.getBlockData() instanceof Door door) {
+            Block other = b.getRelative(door.getHalf() == Bisected.Half.BOTTOM ? BlockFace.UP : BlockFace.DOWN);
+            return plugin.villages.protects(other.getLocation());
+        }
+        return false;
     }
 
     private static boolean isPreferred(ToolKind kind, Material mat) {
@@ -638,7 +660,7 @@ final class SiegeMobs implements Listener {
         var oldData = b.getBlockData();
         if (oldData instanceof Door door) {
             Block other = b.getRelative(door.getHalf() == Bisected.Half.BOTTOM ? BlockFace.UP : BlockFace.DOWN);
-            if (other.getType() == mat) other.setType(Material.AIR, false);
+            if (other.getType() == mat && !isProtected(other)) other.setType(Material.AIR, false);
         }
         b.setType(Material.AIR, false);
         try {

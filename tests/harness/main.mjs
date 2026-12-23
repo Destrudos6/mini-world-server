@@ -44,6 +44,8 @@ const ctx = {
 if (mode === "serve") ctx.reportDir = path.join(ROOT, "test-report-serve"); // 别和接上来跑剧本的报告混在一起
 ctx.logDir = path.join(ctx.reportDir, "logs");
 const ATTACH = process.env.MWT_ATTACH === "1" && mode !== "serve";
+// 顶层异常时清理已启动的服务（正常结束由 finish() 清理）
+const cleanupHooks = { worker: null, server: null };
 
 // ---------- 剧本 ----------
 async function loadScenarios() {
@@ -193,6 +195,8 @@ async function main() {
     worker.key = (readText(path.join(ctx.work, "server", "plugins/MiniWorld/config.yml")).match(/^key:\s*'?([0-9a-f]{64})'?/m) || [])[1];
     worker.stop = async () => {};
     server = new AttachedServer(ctx, path.join(ROOT, "test-report-serve", "logs", "server.log"));
+    cleanupHooks.worker = worker;
+    cleanupHooks.server = server;
     if (!worker.key || !server.running) { ctx.say("没找到开着的测试环境（先另开一个终端跑 sh scripts/test/run.sh serve）"); return 2; }
     ctx.say("已接到开着的测试环境（MWT_ATTACH=1）");
     return runScenarios(scenarios, { ctx, worker, server }, results, finish);
@@ -225,6 +229,7 @@ async function main() {
   // 2. 本地网页
   try {
     worker = new LocalWorker({ root: ROOT, work: ctx.work, cache: ctx.cache, port: Number(process.env.MWT_WEB_PORT || 8787), logDir: ctx.logDir });
+    cleanupHooks.worker = worker;
     ctx.say("构建并启动本地网页（wrangler dev，JH_TEST=1）");
     await worker.build();
     await worker.start();
@@ -237,6 +242,7 @@ async function main() {
   if (needServer) {
     try {
       server = new TestServer(ctx);
+      cleanupHooks.server = server;
       await server.prepareRun(worker.url);
       ctx.say("开测试服");
       await server.start({ heap: ctx.heap });
@@ -324,7 +330,10 @@ async function runScenarios(scenarios, env, results, finish) {
   return finish();
 }
 
-main().then((code) => process.exit(code)).catch((e) => {
+main().then((code) => process.exit(code)).catch(async (e) => {
   console.error("[测试] 测试框架自己出错了：", e);
+  try { if (cleanupHooks.server) await cleanupHooks.server.stop(); } catch {}
+  try { if (cleanupHooks.worker) await cleanupHooks.worker.stop(); } catch {}
+  try { if (process.env.MWT_KEEP !== "1" && !ATTACH) rmrf(ctx.work); } catch {}
   process.exit(2);
 });

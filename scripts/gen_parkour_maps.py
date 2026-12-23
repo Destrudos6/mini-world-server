@@ -37,7 +37,8 @@
   - 中途有墙挡路、落点上方有方块、向上跳头顶没空间都会判为不可跳
   - 所有梯子必须贴着一个实体方块
   - 起点 / 终点 / 检查点：脚和头是空气、下面是实体方块；起点能到终点，
-    每个检查点从起点能到、且从检查点能到终点
+    每个检查点从起点能到、且从检查点能到终点，并且检查点必须按地图里的顺序
+    能依次走到（起点 → 检查点 1 → … → 终点）
   - 尺寸 sx, sz <= 48，sy <= 40
 """
 import heapq
@@ -85,6 +86,12 @@ BLOCK_CHARS = {
     "minecraft:obsidian": "K",
     "minecraft:nether_bricks": "n",
     "minecraft:white_wool": "W",
+    "minecraft:cherry_planks": "j",
+    "minecraft:cherry_log": "y",
+    "minecraft:deepslate_bricks": "E",
+    "minecraft:blackstone_bricks": "B",
+    "minecraft:amethyst_block": "A",
+    "minecraft:sea_lantern": "l",
 }
 assert len(set(BLOCK_CHARS.values())) == len(BLOCK_CHARS)
 assert "." not in BLOCK_CHARS.values() and " " not in BLOCK_CHARS.values()
@@ -108,6 +115,13 @@ PRISMARINE = "minecraft:prismarine"
 PACKED_ICE = "minecraft:packed_ice"
 LADDER_BLOCK = "minecraft:ladder"
 SCAFFOLDING_BLOCK = "minecraft:scaffolding"
+CHERRY_PLANKS = "minecraft:cherry_planks"
+CHERRY_LOG = "minecraft:cherry_log"
+DEEPSLATE_BRICKS = "minecraft:deepslate_bricks"
+BLACKSTONE_BRICKS = "minecraft:blackstone_bricks"
+AMETHYST_BLOCK = "minecraft:amethyst_block"
+SEA_LANTERN = "minecraft:sea_lantern"
+OBSIDIAN = "minecraft:obsidian"
 
 
 # ---------------------------------------------------------------------------
@@ -691,6 +705,209 @@ def map_two_lane_race():
     return c
 
 
+def map_sakura_steps():
+    c = Course("sakura_steps", "樱花梯田", "入门", ["樱花", "台阶"],
+               "踩着樱花木板和草地一阶阶往上，中间穿过一条矮矮的樱花走廊，最后爬梯子到花亭。")
+    c.pad(0, 3, 0, 4, 1, CHERRY_PLANKS)
+    c.pad(6, 9, 0, 4, 1, GRASS)
+    c.pad(11, 14, 0, 4, 2, CHERRY_PLANKS)
+    c.pad(17, 20, 0, 4, 2, CHERRY_LOG)
+    c.pad(22, 31, 1, 3, 2, CHERRY_PLANKS)
+    c.box(22, 30, 5, 5, 1, 3, CHERRY_LOG)
+    c.pad(35, 38, 0, 4, 2, CHERRY_PLANKS)
+    c.pad(41, 44, 0, 3, 3, CHERRY_PLANKS)
+    c.box(46, 46, 3, 11, 1, 2, CHERRY_LOG)
+    c.box(45, 45, 4, 11, 1, 1, LADDER_BLOCK)
+    c.pad(40, 44, 0, 2, 10, CHERRY_PLANKS)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(26, 3, 2), (42, 4, 1)]
+    c.finish = (42, 11, 1)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_deepslate_hall():
+    c = Course("deepslate_hall", "深板岩回廊", "入门", ["回廊", "低矮通道"],
+               "钻过一盏盏海晶灯照亮的矮回廊，再顺着脚手架爬上深板岩高台。")
+    c.pad(0, 3, 0, 4, 1, DEEPSLATE_BRICKS)
+    c.pad(6, 9, 0, 4, 1, DEEPSLATE_BRICKS)
+    c.pad(12, 15, 0, 4, 2, AMETHYST_BLOCK)
+    c.pad(18, 27, 1, 3, 2, DEEPSLATE_BRICKS)
+    c.box(18, 27, 5, 5, 1, 3, DEEPSLATE_BRICKS)
+    c.one(20, 5, 1, SEA_LANTERN)
+    c.one(23, 5, 3, SEA_LANTERN)
+    c.one(26, 5, 1, SEA_LANTERN)
+    c.pad(30, 33, 0, 4, 2, AMETHYST_BLOCK)
+    c.box(33, 33, 3, 9, 1, 1, SCAFFOLDING_BLOCK)
+    c.pad(34, 41, 0, 4, 8, DEEPSLATE_BRICKS)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(22, 3, 2), (37, 9, 2)]
+    c.finish = (40, 9, 2)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_amethyst_corners():
+    c = Course("amethyst_corners", "紫晶转角", "进阶", ["转角", "精准"],
+               "紫晶平台之间不停拐弯，单格落点一个接一个，最后从冰面上一跃而过。")
+    c.pad(0, 3, 0, 3, 1, BLACKSTONE_BRICKS)
+    c.pad(7, 9, 1, 3, 1, AMETHYST_BLOCK)
+    c.pad(7, 9, 6, 8, 1, SEA_LANTERN)
+    c.pad(12, 14, 6, 8, 2, BLACKSTONE_BRICKS)
+    c.one(17, 2, 10, AMETHYST_BLOCK)
+    c.one(20, 2, 8, AMETHYST_BLOCK)
+    c.one(22, 3, 10, SEA_LANTERN)
+    c.one(25, 3, 12, AMETHYST_BLOCK)
+    c.pad(25, 27, 15, 17, 3, SEA_LANTERN)
+    c.pad(30, 32, 15, 17, 4, BLACKSTONE_BRICKS)
+    c.one(35, 4, 13, AMETHYST_BLOCK)
+    c.one(36, 5, 10, SEA_LANTERN)
+    c.one(34, 6, 8, BLACKSTONE_BRICKS)
+    c.one(31, 6, 10, AMETHYST_BLOCK)
+    c.one(29, 7, 12, SEA_LANTERN)
+    c.pad(24, 26, 12, 14, 7, AMETHYST_BLOCK)
+    c.pad(21, 23, 12, 14, 7, PACKED_ICE)
+    c.pad(13, 16, 12, 14, 7, SEA_LANTERN)
+    c.pad(9, 11, 12, 14, 8, BLACKSTONE_BRICKS)
+    c.pad(4, 7, 12, 14, 9, AMETHYST_BLOCK)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(13, 3, 7), (26, 4, 16), (25, 8, 13)]
+    c.finish = (5, 10, 13)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_frost_bridge():
+    c = Course("frost_bridge", "寒冰蜜桥", "进阶", ["冰面", "蜂蜜", "组合"],
+               "冰面助跑大跳、史莱姆弹上高台、蜂蜜上慢吞吞走过长桥，再爬脚手架登顶。")
+    c.pad(0, 3, 0, 4, 1, DEEPSLATE_BRICKS)
+    c.pad(4, 10, 1, 3, 1, PACKED_ICE)
+    c.pad(15, 18, 1, 3, 1, SEA_LANTERN)
+    c.pad(21, 24, 1, 3, 2, DEEPSLATE_BRICKS)
+    c.pad(26, 28, 1, 3, 2, SLIME_BLOCK)
+    c.pad(26, 28, 6, 8, 4, DEEPSLATE_BRICKS)
+    c.pad(26, 28, 9, 10, 4, HONEY_BLOCK)
+    c.pad(29, 35, 9, 10, 4, HONEY_BLOCK)
+    c.pad(36, 39, 9, 10, 4, SEA_LANTERN)
+    c.pad(36, 39, 13, 15, 5, DEEPSLATE_BRICKS)
+    c.box(37, 37, 6, 13, 14, 14, SCAFFOLDING_BLOCK)
+    c.pad(33, 36, 13, 15, 12, AMETHYST_BLOCK)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(22, 3, 2), (27, 5, 7), (35, 13, 14)]
+    c.finish = (34, 13, 14)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_sakura_spire():
+    c = Course("sakura_spire", "樱花树塔", "进阶", ["高塔", "梯子", "脚手架"],
+               "围着樱花树干往上爬：先走梯子，再钻脚手架，最后在树顶平台上敲钟。")
+    c.pad(0, 10, 0, 10, 1, CHERRY_PLANKS)
+    c.box(8, 10, 2, 20, 8, 10, CHERRY_LOG)
+    c.box(7, 7, 2, 8, 9, 9, LADDER_BLOCK)
+    c.pad(2, 6, 6, 12, 7, CHERRY_PLANKS)
+    c.box(3, 3, 8, 16, 6, 6, SCAFFOLDING_BLOCK)
+    c.pad(0, 6, 1, 5, 15, CHERRY_PLANKS)
+    c.box(5, 5, 16, 25, 4, 4, CHERRY_LOG)
+    c.box(4, 4, 16, 24, 4, 4, LADDER_BLOCK)
+    c.pad(0, 3, 1, 6, 23, CHERRY_PLANKS)
+    c.pad(0, 2, 4, 6, 24, AMETHYST_BLOCK)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(4, 8, 9), (3, 16, 3), (2, 24, 3)]
+    c.finish = (1, 25, 5)
+    c.spawn_yaw = -45
+    return c
+
+
+def map_blackstone_gauntlet():
+    c = Course("blackstone_gauntlet", "黑石试炼", "高手", ["长图", "综合", "精准"],
+               "黑石堡垒里的综合试炼：四格远跳、单格落点、矮回廊、史莱姆、梯子和冰面大跳。",
+               time_limit=90)
+    c.pad(0, 3, 0, 3, 1, BLACKSTONE_BRICKS)
+    c.pad(7, 10, 0, 3, 1, OBSIDIAN)
+    c.one(14, 1, 2, SEA_LANTERN)
+    c.one(18, 1, 4, BLACKSTONE_BRICKS)
+    c.one(18, 1, 8, OBSIDIAN)
+    c.one(20, 2, 10, SEA_LANTERN)
+    c.pad(20, 23, 12, 14, 2, BLACKSTONE_BRICKS)
+    c.pad(26, 36, 12, 14, 2, BLACKSTONE_BRICKS)
+    c.box(26, 35, 5, 5, 12, 14, BLACKSTONE_BRICKS)
+    c.one(30, 5, 13, SEA_LANTERN)
+    c.pad(39, 42, 12, 14, 1, BLACKSTONE_BRICKS)
+    c.pad(39, 42, 17, 19, 1, SLIME_BLOCK)
+    c.pad(39, 42, 21, 24, 4, BLACKSTONE_BRICKS)
+    c.box(44, 44, 5, 14, 21, 23, OBSIDIAN)
+    c.box(43, 43, 5, 13, 22, 22, LADDER_BLOCK)
+    c.pad(38, 42, 21, 24, 12, AMETHYST_BLOCK)
+    c.pad(34, 37, 21, 24, 12, PACKED_ICE)
+    c.pad(26, 29, 21, 24, 12, QUARTZ)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(21, 3, 13), (31, 3, 13), (40, 5, 22), (41, 13, 22)]
+    c.finish = (27, 13, 22)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_sky_bridge_sprint():
+    c = Course("sky_bridge_sprint", "天桥冲刺", "高手", ["长图", "冲刺", "综合"],
+               "一路冲刺：四格远跳、拐弯、冰面五格大跳、史莱姆、矮棚和蜂蜜桥，最后爬梯子上终点。",
+               time_limit=120)
+    c.pad(0, 3, 0, 3, 1, GRASS)
+    c.pad(7, 9, 0, 3, 1, OAK_PLANKS)
+    c.pad(13, 15, 0, 3, 1, STONE_BRICKS)
+    c.pad(13, 15, 7, 10, 1, OAK_PLANKS)
+    c.pad(19, 22, 7, 9, 1, GRASS)
+    c.pad(25, 28, 7, 9, 2, QUARTZ)
+    c.pad(29, 35, 7, 9, 2, PACKED_ICE)
+    c.pad(40, 43, 7, 9, 2, SEA_LANTERN)
+    c.pad(40, 43, 13, 16, 2, STONE_BRICKS)
+    c.pad(40, 43, 19, 22, 3, OAK_PLANKS)
+    c.pad(40, 43, 24, 26, 3, SLIME_BLOCK)
+    c.pad(40, 43, 29, 32, 5, GRASS)
+    c.pad(32, 39, 30, 32, 5, STONE_BRICKS)
+    c.box(33, 38, 8, 8, 30, 32, OAK_LOG)
+    c.pad(26, 29, 30, 32, 4, SANDSTONE)
+    c.pad(20, 25, 30, 32, 4, HONEY_BLOCK)
+    c.pad(15, 19, 30, 32, 4, QUARTZ)
+    c.box(14, 14, 4, 16, 30, 32, OAK_LOG)
+    c.box(15, 15, 5, 16, 31, 31, LADDER_BLOCK)
+    c.pad(16, 20, 30, 32, 14, AMETHYST_BLOCK)
+    c.start = (1, 2, 1)
+    c.checkpoints = [(20, 2, 8), (41, 4, 21), (36, 6, 31), (17, 5, 31)]
+    c.finish = (18, 15, 31)
+    c.spawn_yaw = -90
+    return c
+
+
+def map_night_fortress():
+    c = Course("night_fortress", "夜石堡垒", "高手", ["堡垒", "低矮通道", "梯子"],
+               "从北门冲进夜石堡垒：矮回廊、斜角单格跳、史莱姆弹上城墙，再爬梯子和脚手架登顶。",
+               time_limit=120)
+    c.pad(0, 3, 34, 38, 1, BLACKSTONE_BRICKS)
+    c.pad(0, 3, 27, 30, 1, DEEPSLATE_BRICKS)
+    c.pad(0, 3, 22, 24, 2, BLACKSTONE_BRICKS)
+    c.pad(0, 2, 14, 19, 2, DEEPSLATE_BRICKS)
+    c.box(0, 2, 5, 5, 14, 18, BLACKSTONE_BRICKS)
+    c.one(1, 5, 16, SEA_LANTERN)
+    c.pad(0, 2, 9, 11, 2, AMETHYST_BLOCK)
+    c.pad(6, 8, 9, 11, 2, BLACKSTONE_BRICKS)
+    c.one(11, 2, 6, SEA_LANTERN)
+    c.one(14, 3, 5, BLACKSTONE_BRICKS)
+    c.pad(13, 15, 1, 3, 3, SEA_LANTERN)
+    c.pad(18, 20, 1, 3, 3, SLIME_BLOCK)
+    c.pad(23, 26, 1, 3, 5, AMETHYST_BLOCK)
+    c.box(27, 27, 5, 12, 1, 3, OBSIDIAN)
+    c.box(26, 26, 6, 12, 2, 2, LADDER_BLOCK)
+    c.pad(22, 25, 1, 3, 11, BLACKSTONE_BRICKS)
+    c.box(22, 22, 12, 18, 2, 2, SCAFFOLDING_BLOCK)
+    c.pad(17, 21, 1, 3, 17, SEA_LANTERN)
+    c.start = (1, 2, 36)
+    c.checkpoints = [(1, 3, 16), (14, 4, 2), (24, 6, 2), (24, 12, 2)]
+    c.finish = (18, 18, 2)
+    c.spawn_yaw = 180
+    return c
+
+
 MAP_BUILDERS = [
     map_classic_steps,
     map_ice_slide,
@@ -704,6 +921,14 @@ MAP_BUILDERS = [
     map_speed_run_30s,
     map_long_challenge,
     map_two_lane_race,
+    map_sakura_steps,
+    map_deepslate_hall,
+    map_amethyst_corners,
+    map_frost_bridge,
+    map_sakura_spire,
+    map_blackstone_gauntlet,
+    map_sky_bridge_sprint,
+    map_night_fortress,
 ]
 
 
@@ -925,6 +1150,26 @@ def validate_map(data, filename):
             e("检查点 %d 从起点到不了: %s" % (i, p))
         if p not in reach_back:
             e("检查点 %d 到不了终点: %s" % (i, p))
+
+    # 检查点必须按地图里的顺序能依次走到：起点 → 检查点 1 → ... → 终点
+    route = [start] + cps + [finish]
+
+    def route_label(i):
+        if i == 0:
+            return "起点"
+        if i == len(route) - 1:
+            return "终点"
+        return "检查点 %d" % i
+
+    for i in range(len(route) - 1):
+        a, b = route[i], route[i + 1]
+        if i == 0:
+            ok = b in dist
+        else:
+            ok = a in reach_to(grid, cols, (sx, sy, sz), b)
+        if not ok:
+            e("%s 不能按顺序走到 %s: %s -> %s" % (
+                route_label(i), route_label(i + 1), a, b))
 
     route_len = dist.get(finish)
     stats = {

@@ -59,7 +59,7 @@ export class LocalWorker {
     this.proc.stderr.on("data", on);
     for (let i = 0; i < 120; i++) {
       await sleep(1000);
-      if (this.proc.exitCode !== null) throw new Error("wrangler dev 退出了：\n" + this.out.slice(-2000));
+      if (this.proc.exitCode !== null || this.proc.signalCode !== null) throw new Error("wrangler dev 退出了：\n" + this.out.slice(-2000));
       try {
         const r = await fetch(this.url + "/api/status");
         if (r.ok) return;
@@ -69,10 +69,10 @@ export class LocalWorker {
   }
 
   async stop() {
-    if (this.proc && this.proc.exitCode === null) {
+    if (this.proc && this.proc.exitCode === null && this.proc.signalCode === null) {
       this.proc.kill("SIGTERM");
       await sleep(1500);
-      if (this.proc.exitCode === null) this.proc.kill("SIGKILL");
+      if (this.proc.exitCode === null && this.proc.signalCode === null) this.proc.kill("SIGKILL");
     }
   }
 

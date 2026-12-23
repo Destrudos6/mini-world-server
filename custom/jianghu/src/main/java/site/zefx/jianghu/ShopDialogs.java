@@ -259,12 +259,22 @@ final class ShopDialogs implements Listener {
         List<DialogBody> body = List.of(
                 DialogBody.item(icon(it)).description(DialogBody.plainMessage(Component.text(it.get("name").getAsString() + "  每份 ×" + amount + "  " + price + " 金币"), 220)).build(),
                 DialogBody.plainMessage(status(p), 300));
-        List<DialogInput> inputs = List.of(DialogInput.numberRange("count", Component.text("份数"), 1, 64).step(1f).initial(1f).width(260).build());
+        // 一次最多买 36 格能放下的份数：再多背包肯定装不下，发货会卡住等腾位置
+        int maxCount = 64;
+        String id = it.get("id").getAsString();
+        if (!id.startsWith("ticket:")) {
+            String key = it.get("key").getAsString();
+            String giveId = key.startsWith("book:") ? key : id;
+            while (maxCount > 1 && plugin.giveSlots(giveId, amount * maxCount) > 36) maxCount--;
+        }
+        final int maxN = maxCount;
+        List<DialogInput> inputs = List.of(DialogInput.numberRange("count", Component.text("份数"), 1, maxN).step(1f).initial(1f).width(260).build());
         p.showDialog(dialog(Component.text("购买 " + it.get("name").getAsString()), body, inputs,
                 DialogType.confirmation(
                         button("购买", null, 120, (v, a) -> {
                             Float f = v.getFloat("count");
-                            plugin.shopGui.buy(p, it, f == null ? 1 : Math.max(1, Math.round(f)), cat, page);
+                            int n = f == null ? 1 : Math.max(1, Math.min(maxN, Math.round(f)));
+                            plugin.shopGui.buy(p, it, n, cat, page);
                             Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.shopGui.open(p, cat, page), 2L);
                         }),
                         button("返回", null, 120, (v, a) -> plugin.shopGui.open(p, cat, page)))));

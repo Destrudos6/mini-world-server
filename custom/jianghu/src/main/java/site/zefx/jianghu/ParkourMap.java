@@ -15,6 +15,8 @@ import java.util.Map;
  * 格式见 docs/parkour-maps.md。
  */
 final class ParkourMap {
+    static final int MAX_SX = 48, MAX_SY = 40, MAX_SZ = 48;
+
     final String id;
     final String name;
     final String difficulty;
@@ -46,47 +48,106 @@ final class ParkourMap {
         JsonObject o = JsonParser.parseString(json).getAsJsonObject();
         String id = reqString(o, "id");
         String name = reqString(o, "name");
-        String difficulty = o.has("difficulty") ? o.get("difficulty").getAsString() : "";
-        String description = o.has("description") ? o.get("description").getAsString() : "";
+        String difficulty = o.has("difficulty") && !o.get("difficulty").isJsonNull() ? o.get("difficulty").getAsString() : "";
+        String description = o.has("description") && !o.get("description").isJsonNull() ? o.get("description").getAsString() : "";
         List<String> tags = new ArrayList<>();
         if (o.has("tags") && o.get("tags").isJsonArray()) {
             for (JsonElement e : o.getAsJsonArray("tags")) tags.add(e.getAsString());
         }
         float yaw = o.has("spawn_yaw") && !o.get("spawn_yaw").isJsonNull() ? o.get("spawn_yaw").getAsFloat() : 0f;
         int limit = o.has("time_limit") && !o.get("time_limit").isJsonNull() ? Math.max(0, o.get("time_limit").getAsInt()) : 0;
-        int[] start = xyz(o.get("start"));
-        int[] finish = xyz(o.get("finish"));
+        int[] start = xyz(o.get("start"), "start");
+        int[] finish = xyz(o.get("finish"), "finish");
         ParkourMap m = new ParkourMap(id, name, difficulty, tags, description, start, finish, yaw, limit);
 
-        JsonArray cps = o.getAsJsonArray("checkpoints");
-        if (cps != null) for (JsonElement e : cps) m.checkpoints.add(xyz(e));
+        JsonElement cpsEl = o.get("checkpoints");
+        if (cpsEl != null && !cpsEl.isJsonNull()) {
+            if (!cpsEl.isJsonArray()) throw new IllegalArgumentException("checkpoints 不是数组");
+            for (JsonElement e : cpsEl.getAsJsonArray()) m.checkpoints.add(xyz(e, "checkpoints"));
+        }
 
-        if (o.has("palette") && o.get("palette").isJsonObject()) {
-            for (var e : o.getAsJsonObject("palette").entrySet()) {
+        JsonElement palEl = o.get("palette");
+        if (palEl != null && palEl.isJsonObject()) {
+            for (var e : palEl.getAsJsonObject().entrySet()) {
                 String k = e.getKey();
-                if (!k.isEmpty()) m.palette.put(k.charAt(0), e.getValue().getAsString());
+                if (k.length() != 1) throw new IllegalArgumentException("palette 键必须是单个字符: " + k);
+                if (!e.getValue().isJsonPrimitive()) throw new IllegalArgumentException("palette 值不对: " + k);
+                m.palette.put(k.charAt(0), e.getValue().getAsString());
             }
         }
-        JsonArray layers = o.getAsJsonArray("layers");
-        if (layers == null || layers.isEmpty()) throw new IllegalArgumentException("缺少 layers");
-        for (JsonElement le : layers) {
+        JsonElement layersEl = o.get("layers");
+        if (layersEl == null || !layersEl.isJsonArray() || layersEl.getAsJsonArray().isEmpty())
+            throw new IllegalArgumentException("缺少 layers");
+        for (JsonElement le : layersEl.getAsJsonArray()) {
             if (!le.isJsonArray()) throw new IllegalArgumentException("layers 格式不对");
             List<String> rows = new ArrayList<>();
-            for (JsonElement re : le.getAsJsonArray()) rows.add(re.getAsString());
+            for (JsonElement re : le.getAsJsonArray()) {
+                if (!re.isJsonPrimitive() || !re.getAsJsonPrimitive().isString())
+                    throw new IllegalArgumentException("layers 行格式不对");
+                rows.add(re.getAsString());
+            }
             m.layers.add(rows);
         }
+        int sx, sy, sz;
+        JsonElement sizeEl = o.get("size");
+        if (sizeEl != null && !sizeEl.isJsonNull()) {
+            int[] size = xyz(sizeEl, "size");
+            sx = size[0];
+            sy = size[1];
+            sz = size[2];
+        } else {
+            sy = m.layers.size();
+            sz = m.layers.get(0).size();
+            sx = sz == 0 || m.layers.get(0).get(0) == null ? 0 : m.layers.get(0).get(0).length();
+        }
+        if (sx <= 0 || sy <= 0 || sz <= 0) throw new IllegalArgumentException("size 不合法");
+        if (sx > MAX_SX || sy > MAX_SY || sz > MAX_SZ)
+            throw new IllegalArgumentException("size 超出上限: " + sx + "x" + sy + "x" + sz);
+        if (m.layers.size() != sy)
+            throw new IllegalArgumentException("layers 层数 " + m.layers.size() + " != sy " + sy);
+        for (int y = 0; y < sy; y++) {
+            List<String> layer = m.layers.get(y);
+            if (layer.size() != sz)
+                throw new IllegalArgumentException("第 " + y + " 层行数 " + layer.size() + " != sz " + sz);
+            for (int z = 0; z < sz; z++) {
+                int len = layer.get(z).length();
+                if (len != sx)
+                    throw new IllegalArgumentException("第 " + y + " 层第 " + z + " 行长度 " + len + " != sx " + sx);
+            }
+        }
+        checkBounds("start", start, sx, sy, sz);
+        checkBounds("finish", finish, sx, sy, sz);
+        for (int i = 0; i < m.checkpoints.size(); i++)
+            checkBounds("checkpoints[" + i + "]", m.checkpoints.get(i), sx, sy, sz);
         return m;
+    }
+
+    private static void checkBounds(String name, int[] p, int sx, int sy, int sz) {
+        if (p[0] < 0 || p[0] >= sx || p[1] < 0 || p[1] >= sy || p[2] < 0 || p[2] >= sz)
+            throw new IllegalArgumentException(name + " 超出地图范围: " + p[0] + "," + p[1] + "," + p[2]);
     }
 
     private static String reqString(JsonObject o, String k) {
         if (!o.has(k) || o.get(k).isJsonNull()) throw new IllegalArgumentException("缺少 " + k);
-        return o.get(k).getAsString();
+        JsonElement e = o.get(k);
+        if (!e.isJsonPrimitive()) throw new IllegalArgumentException(k + " 不是字符串");
+        return e.getAsString();
     }
 
-    private static int[] xyz(JsonElement e) {
-        if (e == null || !e.isJsonArray()) throw new IllegalArgumentException("坐标格式不对");
+    private static int[] xyz(JsonElement e, String what) {
+        if (e == null || !e.isJsonArray()) throw new IllegalArgumentException(what + " 格式不对");
         JsonArray a = e.getAsJsonArray();
-        if (a.size() < 3) throw new IllegalArgumentException("坐标需要 3 个数");
-        return new int[]{a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt()};
+        if (a.size() != 3) throw new IllegalArgumentException(what + " 需要 3 个数");
+        int[] out = new int[3];
+        for (int i = 0; i < 3; i++) {
+            JsonElement v = a.get(i);
+            if (!v.isJsonPrimitive() || !v.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException(what + " 不是数字: " + v);
+            double d = v.getAsDouble();
+            if (d != Math.rint(d) || d < Integer.MIN_VALUE || d > Integer.MAX_VALUE)
+                throw new IllegalArgumentException(what + " 不是整数: " + v);
+            out[i] = (int) d;
+        }
+        return out;
     }
 }

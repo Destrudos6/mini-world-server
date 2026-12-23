@@ -131,8 +131,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private final AtomicBoolean syncing = new AtomicBoolean(false);
     private final AtomicBoolean resyncRequested = new AtomicBoolean(false);
     private final AtomicBoolean runMainWarned = new AtomicBoolean(false);
+    private final AtomicBoolean loadingConfig = new AtomicBoolean(false);
     private volatile long lastConfigWarn;
+    private volatile long lastConfigAttempt;
     private volatile long lastRefundWarn;
+    private volatile long lastClaimWarn;
     private static final int MAX_HANDLED = 2000;
     private final List<Long> acks = new ArrayList<>();
     private final Set<Long> handled = new LinkedHashSet<>();
@@ -142,7 +145,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     private boolean ackFlushInFlight;
     private boolean ackFlushAgain;
     private final Map<UUID, BossBar> bars = new HashMap<>();
-    private final Set<UUID> finishing = ConcurrentHashMap.newKeySet();
+    /** 番茄到点后已提交结算（或已确认发送）的玩家 -> 对应的结束时间；同步清掉 running 前不重复发 */
+    private final Map<UUID, Long> finishing = new ConcurrentHashMap<>();
+    /** 番茄结算失败后的下次重试时间 */
+    private final Map<UUID, Long> finishRetryAt = new ConcurrentHashMap<>();
     private final Map<UUID, Long> lastTp = new HashMap<>();
     private final Map<UUID, Long> pendingCmdTp = new HashMap<>();
     private final Map<UUID, Long> pendingPluginTp = new HashMap<>();
@@ -216,8 +222,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         runMainWarned.set(false);
+        loadingConfig.set(false);
         lastConfigWarn = 0;
+        lastConfigAttempt = 0;
         lastRefundWarn = 0;
+        lastClaimWarn = 0;
         syncing.set(false);
         resyncRequested.set(false);
         saveDefaultConfig();
@@ -324,6 +333,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         flushAcksSync();
         if (villages != null) villages.shutdown();
         charging.clear();
+        BuildWand.clearAll();
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
         if (revives != null) revives.shutdown();
@@ -352,36 +362,46 @@ public final class JiangHu extends JavaPlugin implements Listener {
     }
 
     void loadConfig() {
-        api.get("/api/config").whenComplete((o, err) -> {
-            if (err != null) {
-                warnConfig("读取网页配置失败：" + err.getMessage());
-                return;
-            }
-            JsonArray r = o != null && o.get("ranks") instanceof JsonArray a ? a : null;
-            JsonArray s = o != null && o.get("shop") instanceof JsonArray a ? a : null;
-            if (r == null || s == null || r.isEmpty() || s.isEmpty()) {
-                warnConfig("网页配置为空或格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
-                return;
-            }
-            if (!validRanks(r)) {
-                warnConfig("网页等级配置格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
-                return;
-            }
-            JsonArray nr = new JsonArray(), ns = new JsonArray();
-            for (JsonElement e : r) nr.add(e.deepCopy());
-            for (JsonElement e : s) ns.add(e.deepCopy());
-            String extra = o != null && o.has("error") ? "：" + o.get("error") : "";
-            // HTTP 线程只解析+复制；主线程校验商店物品（要查 Material/Registry）并整对替换，读的人不会看到新 ranks 配旧 shop
-            runMain(() -> {
-                String shopBad = shopProblem(ns);
-                if (shopBad != null) {
-                    warnConfig("网页商店配置有问题（" + shopBad + "）" + extra + "，沿用上次配置");
+        long now = System.currentTimeMillis();
+        if (now - lastConfigAttempt < 60_000) return; // 一分钟最多一次：配置为空或同步每轮发现 ranks 为空时不至于持续请求网页
+        if (!loadingConfig.compareAndSet(false, true)) return;
+        lastConfigAttempt = now;
+        try {
+            api.get("/api/config").whenComplete((o, err) -> {
+                loadingConfig.set(false);
+                if (err != null) {
+                    warnConfig("读取网页配置失败：" + err.getMessage());
                     return;
                 }
-                ranks = nr;
-                shop = ns;
+                JsonArray r = o != null && o.get("ranks") instanceof JsonArray a ? a : null;
+                JsonArray s = o != null && o.get("shop") instanceof JsonArray a ? a : null;
+                if (r == null || s == null || r.isEmpty() || s.isEmpty()) {
+                    warnConfig("网页配置为空或格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
+                    return;
+                }
+                if (!validRanks(r)) {
+                    warnConfig("网页等级配置格式不对" + (o != null && o.has("error") ? "：" + o.get("error") : "") + "，沿用上次配置");
+                    return;
+                }
+                JsonArray nr = new JsonArray(), ns = new JsonArray();
+                for (JsonElement e : r) nr.add(e.deepCopy());
+                for (JsonElement e : s) ns.add(e.deepCopy());
+                String extra = o != null && o.has("error") ? "：" + o.get("error") : "";
+                // HTTP 线程只解析+复制；主线程校验商店物品（要查 Material/Registry）并整对替换，读的人不会看到新 ranks 配旧 shop
+                runMain(() -> {
+                    String shopBad = shopProblem(ns);
+                    if (shopBad != null) {
+                        warnConfig("网页商店配置有问题（" + shopBad + "）" + extra + "，沿用上次配置");
+                        return;
+                    }
+                    ranks = nr;
+                    shop = ns;
+                });
             });
-        });
+        } catch (RuntimeException ex) { // 构造请求就失败，肯定没发出去
+            loadingConfig.set(false);
+            warnConfig("读取网页配置失败：" + ex);
+        }
     }
 
     private void warnConfig(String message) {
@@ -723,7 +743,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
      * 老玩家已经圈好的地不会动，只是曾经多发的未使用格子会被扣回（GriefPrevention 保留已有领地）。
      */
     private void syncClaim(Player p) {
-        if (p == null || !p.isOnline() || Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return;
+        org.bukkit.plugin.Plugin gp = Bukkit.getPluginManager().getPlugin("GriefPrevention");
+        if (p == null || !p.isOnline() || gp == null || !gp.isEnabled()) return;
         JsonObject c = cache.get(p.getUniqueId());
         if (c == null || !c.has("level")) return;
         int lv = c.get("level").getAsInt();
@@ -734,7 +755,15 @@ public final class JiangHu extends JavaPlugin implements Listener {
         int synced = old != null ? old : (c.has("claim_given") ? c.get("claim_given").getAsInt() : 0);
         int delta = expected - synced;
         if (delta != 0) {
-            cmd("adjustbonusclaimblocks " + p.getName() + " " + delta);
+            // 命令没执行成功就不更新本地记录，下一轮同步再补
+            if (!cmd("adjustbonusclaimblocks " + p.getName() + " " + delta)) {
+                long now = System.currentTimeMillis();
+                if (now - lastClaimWarn > 60_000) {
+                    lastClaimWarn = now;
+                    getLogger().warning("调整领地格失败（adjustbonusclaimblocks 没执行），下一轮同步再试：" + p.getName() + " " + delta);
+                }
+                return;
+            }
             pdc.set(claimKey, PersistentDataType.INTEGER, expected);
             msg(p, delta > 0
                     ? "&a领地奖励已补发：&e+" + delta + "&a 格"
@@ -767,31 +796,38 @@ public final class JiangHu extends JavaPlugin implements Listener {
         for (Player p : Bukkit.getOnlinePlayers())
             online.add(Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "op", AdminMode.active(p)));
         List<Long> sending = new ArrayList<>(acks);
-        acks.clear();
         List<String> ops = new ArrayList<>();
         for (org.bukkit.OfflinePlayer o : Bukkit.getOperators()) ops.add(o.getUniqueId().toString());
         // admins 是 admins.txt 名单（WhitelistFix 按文件 mtime/大小缓存），网页据此实时更新网页管理员
-        api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops, "admins", WhitelistFix.admins())).whenComplete((r, err) -> runMain(() -> {
-            syncing.set(false);
-            if (err != null || r == null || r.has("error")) {
-                acks.addAll(sending);
-                if (r != null && r.has("_status") && r.get("_status").getAsInt() == 403) {
-                    // 网页没有登记密钥（重装过、或管理员在网页上重置了）：自动用现在的密钥重新注册，一分钟最多试一次
-                    long now = System.currentTimeMillis();
-                    if (now - lastRegister > 60000) {
-                        lastRegister = now;
-                        api.post("/api/server/register", Map.of()).thenAccept(x -> runMain(() -> {
-                            if (x.has("ok")) getLogger().info("已重新向网页注册服务器");
-                            else getLogger().warning("网页拒绝了服务器密钥：" + r.get("error") + "。如果服务器重装过，请在网页「管理」页点「重置服务器密钥」");
-                        }));
+        try {
+            // 请求发出去之后才从 acks 里移除；构造/发送抛异常时 acks 原样保留，下次重发
+            api.post("/api/server/sync", Map.of("online", online, "acks", sending, "ops", ops, "admins", WhitelistFix.admins())).whenComplete((r, err) -> runMain(() -> {
+                syncing.set(false);
+                if (err != null || r == null || r.has("error")) {
+                    acks.addAll(sending);
+                    if (r != null && r.has("_status") && r.get("_status").getAsInt() == 403) {
+                        // 网页没有登记密钥（重装过、或管理员在网页上重置了）：自动用现在的密钥重新注册，一分钟最多试一次
+                        long now = System.currentTimeMillis();
+                        if (now - lastRegister > 60000) {
+                            lastRegister = now;
+                            api.post("/api/server/register", Map.of()).thenAccept(x -> runMain(() -> {
+                                if (x.has("ok")) getLogger().info("已重新向网页注册服务器");
+                                else getLogger().warning("网页拒绝了服务器密钥：" + r.get("error") + "。如果服务器重装过，请在网页「管理」页点「重置服务器密钥」");
+                            }));
+                        }
                     }
+                    resyncIfRequested();
+                    return;
                 }
+                handleSync(r);
                 resyncIfRequested();
-                return;
-            }
-            handleSync(r);
+            }));
+            acks.clear();
+        } catch (RuntimeException ex) {
+            getLogger().warning("同步请求发送失败：" + ex);
+            syncing.set(false);
             resyncIfRequested();
-        }));
+        }
     }
 
     private void handleSync(JsonObject r) {
@@ -866,8 +902,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         }
     }
 
-    private void cmd(String c) {
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
+    private boolean cmd(String c) {
+        return Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c);
     }
 
     /** 已处理事件 id 落盘（同目录临时文件+原子替换）；重启后跳过这些事件并补确认，避免重复发货 */
@@ -984,7 +1020,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     msg(p, "&c商城发货失败：物品配置有误，已记录，请联系管理员补发");
                     return true;
                 }
-                if (!canFit(p, item, amount)) { // 背包放不下：先不发，空出位置后自动补发（可恢复）
+                // 一次超过 36 格时背包本来就不可能全放下：直接发，放不下的自然掉在脚下，不能永远卡着
+                boolean overflow = giveSlots(item, amount) > 36;
+                if (!overflow && !canFit(p, item, amount)) { // 背包放不下：先不发，空出位置后自动补发（可恢复）
                     long now = System.currentTimeMillis();
                     if (now - fullWarned.getOrDefault(uuid, 0L) > 60000) {
                         fullWarned.put(uuid, now);
@@ -1129,6 +1167,20 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return test.addItem(stacks.toArray(new ItemStack[0])).isEmpty();
     }
 
+    /** 这批物品要占几格；物品 ID/数量无效返回 -1 */
+    int giveSlots(String id, int amount) {
+        if (amount <= 0) return -1;
+        if (MoonItems.DEFS.containsKey(id)) {
+            int stack = Math.max(1, MoonItems.DEFS.get(id).stack());
+            return (amount + stack - 1) / stack;
+        }
+        GiveSpec spec = parseGive(id);
+        if (spec == null) return -1;
+        if (spec.enchant() != null) return amount; // 附魔书不堆叠
+        int stack = Math.max(1, spec.material().getMaxStackSize());
+        return (amount + stack - 1) / stack;
+    }
+
     /** 发货；物品 ID 无效/数量不对返回 false（不产生任何物品） */
     boolean give(Player p, String id, int amount) {
         if (amount <= 0) return false;
@@ -1195,6 +1247,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
             long end = runningEnd(c);
             BossBar bar = bars.get(p.getUniqueId());
             if (end <= 0) {
+                finishing.remove(p.getUniqueId());
+                finishRetryAt.remove(p.getUniqueId());
                 if (bar != null) {
                     p.hideBossBar(bar);
                     bars.remove(p.getUniqueId());
@@ -1214,11 +1268,51 @@ public final class JiangHu extends JavaPlugin implements Listener {
             bar.name(Component.text(t, NamedTextColor.GOLD));
             long total = c.has("running_total") ? Math.max(1, c.get("running_total").getAsLong()) : 25 * 60000L;
             bar.progress(Math.max(0f, Math.min(1f, left / (float) total)));
-            if (left == 0 && finishing.add(p.getUniqueId())) {
-                api.post("/api/server/focus", Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "action", "finish"))
-                        .whenComplete((r, e) -> runMain(() -> finishing.remove(p.getUniqueId())));
+            Long sentEnd = finishing.get(p.getUniqueId());
+            if (left == 0 && (sentEnd == null || sentEnd != end)) {
+                Long retryAt = finishRetryAt.get(p.getUniqueId());
+                if (retryAt == null || retryAt <= now) sendFocusFinish(p, end);
             }
         }
+    }
+
+    /** 番茄到点，通知网页结算；同一个结束时间不重复发（失败按退避重试，不会每秒狂发） */
+    private void sendFocusFinish(Player p, long end) {
+        UUID u = p.getUniqueId();
+        try {
+            api.post("/api/server/focus", Map.of("uuid", u.toString(), "name", p.getName(), "action", "finish"))
+                    .whenComplete((r, e) -> runMain(() -> focusFinishResult(u, end, r, e)));
+        } catch (RuntimeException ex) {
+            finishRetryAt.put(u, System.currentTimeMillis() + 5000);
+        }
+    }
+
+    private void focusFinishResult(UUID u, long end, JsonObject r, Throwable e) {
+        if (Bukkit.getPlayer(u) == null) return; // 已下线：别往清理过的记录里再写
+        if (runningEnd(cache.get(u)) != end) return; // 同步已经刷新（结束/新开了一轮），这轮不用再管
+        long now = System.currentTimeMillis();
+        if (e != null || r == null) {
+            finishRetryAt.put(u, now + (e != null && Api.notSent(e) ? 5000 : 10000));
+            return;
+        }
+        if (!r.has("error")) {
+            finishing.put(u, end); // 已受理：等同步把 running 清掉，期间不再重发
+            finishRetryAt.remove(u);
+            return;
+        }
+        int st = r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+        if (r.has("_not_json") || st <= 0 || st >= 500) {
+            finishRetryAt.put(u, now + 10000);
+            return;
+        }
+        String err = r.get("error").isJsonPrimitive() ? r.get("error").getAsString() : "";
+        if (err.contains("还没到时间")) { // 本地时钟比网页快：按网页说的等待时间再试
+            long wait = r.has("wait") && r.get("wait").isJsonPrimitive() ? r.get("wait").getAsLong() : 5000;
+            finishRetryAt.put(u, now + Math.max(1000, Math.min(wait + 500, 60_000)));
+            return;
+        }
+        // 其他业务错误（比如网页上已经没有进行中的番茄）：这轮标记已处理，等同步刷新后再说
+        finishing.put(u, end);
     }
 
     // ---------- 飞行：领地飞行只在自己领地；券到期自动落地 ----------
@@ -2198,6 +2292,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
         lastLoc.remove(u);
         pendingCmdTp.remove(u);
         pendingPluginTp.remove(u);
+        finishing.remove(u);
+        finishRetryAt.remove(u);
+        BuildWand.clear(u);
         // lastTp 保留：下线重登不能清掉冷却，过期由 tickBars 清理
     }
 

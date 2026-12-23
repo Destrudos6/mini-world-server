@@ -105,6 +105,7 @@ final class VillageManager {
         quests.expireExpired();
         quests.recoverLostItems();
         siege.recoverOrphans();
+        pruneLoadedGuardians();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L).getTaskId();
     }
 
@@ -898,16 +899,21 @@ final class VillageManager {
         if (w == null) return;
         if (!w.isChunkLoaded(v.x >> 4, v.z >> 4)) return;
         ensureBoard(v, w);
+        boolean loaded = guardiansLoaded(v, w);
         Entity el = v.elder == null ? null : w.getEntity(v.elder);
         boolean elderOk = el instanceof Villager && el.isValid() && !el.isDead()
                 && "elder".equals(roleOf(el)) && v.id.equals(villageIdOf(el));
         if (!elderOk) {
-            if (el != null && el.isValid() && !el.isDead()) el.remove();
-            spawnElder(v, w);
+            // 记录里的村长不在已加载区块时 getEntity 为 null，不能当成死亡，等区块加载后再判断
+            if (!(el == null && v.elder != null && !loaded)) {
+                if (el != null && el.isValid() && !el.isDead()) el.remove();
+                spawnElder(v, w);
+            }
         }
         v.guards.removeIf(u -> {
             Entity e = w.getEntity(u);
-            return e == null || !e.isValid() || e.isDead() || !(e instanceof IronGolem);
+            if (e == null) return loaded; // 区块未加载时 getEntity 为 null，别当成守卫已死而重复生成
+            return !e.isValid() || e.isDead() || !(e instanceof IronGolem);
         });
         if (!(v.siege != null && (v.siege.active || v.siege.warning))) {
             int want = guardCount();
@@ -915,6 +921,44 @@ final class VillageManager {
             int attempts = 0;
             while (v.guards.size() < want && attempts++ < want + 2) spawnOneGuard(v, w, idx++);
         }
+    }
+
+    /** 村庄保护范围覆盖的区块都已加载时，getEntity 返回 null 才能确定实体真的没了 */
+    private static boolean guardiansLoaded(Village v, World w) {
+        int minCx = (v.x + VillageBlueprints.ENV_MIN_X) >> 4, maxCx = (v.x + VillageBlueprints.ENV_MAX_X) >> 4;
+        int minCz = (v.z + VillageBlueprints.ENV_MIN_Z) >> 4, maxCz = (v.z + VillageBlueprints.ENV_MAX_Z) >> 4;
+        for (int cx = minCx; cx <= maxCx; cx++) {
+            for (int cz = minCz; cz <= maxCz; cz++) {
+                if (!w.isChunkLoaded(cx, cz)) return false;
+            }
+        }
+        return true;
+    }
+
+    /** 区块加载/开服时清理删除或重置后遗留的孤儿、重复村长和守卫。 */
+    void pruneLoadedGuardians(Collection<Entity> entities) {
+        for (Entity e : entities) pruneGuardian(e);
+    }
+
+    private void pruneLoadedGuardians() {
+        for (World w : Bukkit.getWorlds()) {
+            for (Villager el : w.getEntitiesByClass(Villager.class)) pruneGuardian(el);
+            for (IronGolem g : w.getEntitiesByClass(IronGolem.class)) pruneGuardian(g);
+        }
+    }
+
+    private void pruneGuardian(Entity e) {
+        if (!e.isValid() || e.isDead() || validGuardian(e)) return;
+        e.remove();
+    }
+
+    private boolean validGuardian(Entity e) {
+        String role = roleOf(e);
+        if (!"elder".equals(role) && !"guard".equals(role)) return true;
+        Village v = villageOfEntity(e);
+        if (v == null) return false;
+        UUID id = e.getUniqueId();
+        return "elder".equals(role) ? id.equals(v.elder) : v.guards.contains(id);
     }
 
     private void clearVillageEntities(Village v) {

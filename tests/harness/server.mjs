@@ -195,6 +195,7 @@ export class TestServer {
     const log = fs.createWriteStream(this.logFile, { flags: "a" });
     log.write(`\n===== ${firstBoot ? "建底包首次开服" : "测试开服"} ${new Date().toISOString()} =====\n`);
     this.proc = spawn(this.java, args, { cwd: this.dir, stdio: ["pipe", "pipe", "pipe"] });
+    this.proc.stdin.on("error", () => {}); // 子进程已退出时写 stdin 会触发 EPIPE，别让测试框架崩溃
     let buf = "";
     const onData = (d) => {
       buf += d.toString();
@@ -221,13 +222,13 @@ export class TestServer {
   }
 
   async stop() {
-    if (!this.proc || this.proc.exitCode !== null) return;
+    if (!this.running) return;
     this.console("stop");
     const ok = await Promise.race([this.exited.then(() => true), sleep(60000).then(() => false)]);
     if (!ok) this.proc.kill("SIGKILL");
   }
 
-  get running() { return this.proc && this.proc.exitCode === null; }
+  get running() { return !!(this.proc && this.proc.exitCode === null && this.proc.signalCode === null); }
 
   console(cmd) {
     if (!this.running) throw new Error("测试服没在运行，不能执行：" + cmd);

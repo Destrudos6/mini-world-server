@@ -25,4 +25,6 @@ tasks.withType<JavaCompile> {
 
 tasks.jar {
     archiveFileName.set("jianghu.jar")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }

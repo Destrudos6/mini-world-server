@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CACHE = os.path.join(ROOT, "build-out", "cache")  # .gitignore 已忽略 build-out/
 SIZE = 64
 R = 4  # 先放大渲染再缩小，边缘更平滑
 GRASS = (145, 189, 89)
@@ -28,6 +29,21 @@ FOLIAGE = (119, 171, 47)
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "mini-world-server"})
     return urllib.request.urlopen(req, timeout=300).read()
+
+
+def get_cached(url, name):
+    """下载并缓存到 build-out/cache；已有非空文件就直接复用"""
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, name)
+    if os.path.isfile(path) and os.path.getsize(path) > 0:
+        with open(path, "rb") as f:
+            return f.read()
+    data = get(url)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+    return data
 
 
 def read_conf():
@@ -366,10 +382,11 @@ def main():
     manifest = json.loads(get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"))
     ver = next(v for v in manifest["versions"] if v["id"] == mc)
     vj = json.loads(get(ver["url"]))
-    assets = Assets(get(vj["downloads"]["client"]["url"]))
+    client = vj["downloads"]["client"]
+    assets = Assets(get_cached(client["url"], f"client-{client['sha1']}.jar"))
     index = json.loads(get(vj["assetIndex"]["url"]))
     h = index["objects"]["minecraft/lang/zh_cn.json"]["hash"]
-    lang = json.loads(get(f"https://resources.download.minecraft.net/{h[:2]}/{h}"))
+    lang = json.loads(get_cached(f"https://resources.download.minecraft.net/{h[:2]}/{h}", f"lang-zh_cn-{h}.json"))
 
     names, missing = {}, []
     for item in wanted_items():

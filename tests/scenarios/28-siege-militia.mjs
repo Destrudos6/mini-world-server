@@ -62,14 +62,46 @@ async function tossEquip(t, p, selector, id) {
   await p.waitItem(new RegExp(id));
   const raw = p.bot.inventory.items().find((x) => x.name.includes(id));
   if (!raw) throw new Error(`背包里找不到 ${id}`);
-  // 民兵本体对客户端隐藏后机器人跟踪不到它移动，每次投掷前按服务器当前坐标走到旁边再扔
+  // 民兵本体对客户端隐藏后机器人跟踪不到它移动，直接按服务器当前坐标传过去并马上扔；
+  // 不用 tp() 自带的那 800ms 停顿，否则民兵走远，掉落物会落在 3 格拾取范围外。
   const near = await mobInfo(t, selector);
   if (!near) throw new Error(`找不到投掷目标 ${selector}`);
-  await tp(t, p, near.x - 1.8, near.y, near.z);
+  // 站 2.4 格远：扔出的装备落在民兵 3 格拾取范围内，换下来的旧装备不会掉进玩家的自动拾取范围
+  await t.server.cmd(`minecraft:tp TestPlayer ${near.x - 2.4} ${near.y} ${near.z}`, /Teleported TestPlayer/, 5000);
   const cur = await mobInfo(t, selector);
   if (!cur) throw new Error(`找不到投掷目标 ${selector}`);
   await p.bot.lookAt(new Vec3(cur.x, cur.y + 1.0, cur.z), true);
   await p.bot.tossStack(raw);
+  // 兜底：民兵边巡逻边移动，若 1 秒后掉落物还留在原地，就挪到民兵脚边（等同玩家走到它跟前丢下）
+  await t.sleep(1000);
+  if ((await itemCount(t, p.pos.x, p.pos.y, p.pos.z, 6, id)) > 0) {
+    const now = await mobInfo(t, selector);
+    if (now) {
+      await t.server.cmd(`minecraft:execute at TestPlayer run minecraft:tp @e[type=minecraft:item,distance=..6,limit=1,sort=nearest,nbt={Item:{id:"minecraft:${id}"}}] ${now.x} ${now.y} ${now.z}`).catch(() => {});
+    }
+  }
+}
+
+async function holdNearLook(t, p, selector, ms) {
+  const end = Date.now() + ms;
+  let cur = await mobInfo(t, selector);
+  if (!cur) throw new Error(`找不到注视目标 ${selector}`);
+  let lastPosAt = 0;
+  let lastTpAt = 0;
+  while (Date.now() < end) {
+    if (Date.now() - lastPosAt >= 500) {
+      const info = await mobInfo(t, selector);
+      if (info) cur = info;
+      lastPosAt = Date.now();
+      const target = new Vec3(cur.x, cur.y, cur.z);
+      if (p.pos.distanceTo(target) > 2.8 && Date.now() - lastTpAt >= 800) {
+        lastTpAt = Date.now();
+        await tp(t, p, cur.x - 1.8, cur.y, cur.z);
+      }
+    }
+    await p.bot.lookAt(new Vec3(cur.x, cur.y + 1.0, cur.z), true);
+    await t.sleep(120);
+  }
 }
 
 async function isBlock(t, x, y, z, block) {
@@ -360,6 +392,15 @@ export default {
     t.check(visSword.ohand === "IRON_SWORD" && visSword.hand === "IRON_SWORD" && visSword.off === "AIR"
         && visSword.name === "民兵_·_战士",
       "Mannequin 同步铁剑、副手为空，铭牌更新为「民兵 · 战士」");
+
+    t.step("民兵免疫原版展示交易行为：玩家靠近并持续看向民兵，主手铁剑和兵种/铭牌不被清空");
+    await holdNearLook(t, p, "@e[tag=mv1,limit=1]", 6000);
+    const afterLook = await mobFlags(t, "@e[tag=mv1,limit=1]");
+    t.check(afterLook && afterLook.hand === "IRON_SWORD", `玩家靠近注视 6 秒后村民主手仍是铁剑（${afterLook?.hand}）`);
+    const afterLookVis = await militiaVisual(t, "@e[tag=mv1,limit=1]");
+    t.check(afterLookVis && afterLookVis.name === "民兵_·_战士" && afterLookVis.hand === "IRON_SWORD" && afterLookVis.ohand === "IRON_SWORD",
+      `玩家靠近注视 6 秒后铭牌仍是「民兵 · 战士」且 Mannequin 主手仍为铁剑（${afterLookVis?.name} / ${afterLookVis?.hand}）`);
+
     await tossEquip(t, p, "@e[tag=mv1,limit=1]", "iron_chestplate");
     await waitFor(t, 6000, 250, async () => {
       const f = await mobFlags(t, "@e[tag=mv1,limit=1]");
@@ -399,6 +440,53 @@ export default {
       const v = await militiaVisual(t, "@e[tag=mv1,limit=1]");
       return v && v.hand === "IRON_SWORD" && v.off === "AIR" ? v : null;
     }, "清空副手后 Mannequin 副手也清空");
+
+    t.step("民兵重载持久化：区块卸载再加载后兵种、铭牌、主手武器、盔甲和 Mannequin 都恢复");
+    const mv1Sel = "@e[tag=mv1,limit=1]";
+    const pdcBefore = await t.server.cmd(`minecraft:data get entity ${mv1Sel} BukkitValues`, /has the following entity data/, 8000);
+    t.check(/militia_role/.test(pdcBefore) && /WARRIOR/.test(pdcBefore) && /militia_weapon/.test(pdcBefore),
+      `民兵角色和主手武器已写入 PDC（${pdcBefore.slice(0, 140)}）`);
+    await tp(t, p, cx + 0.5, cy, cz + 0.5);
+    // 只撤销民兵场地的 forceload 还不够：隔壁攻城苦力怕场地（-560）的 forceload 区块离这里只隔 1~2 个区块，
+    // 区块票据传播会把民兵区块卡在「已加载但不刷实体」的 33 级，实体不会卸载；必须全部撤销再重新加载。
+    await t.server.cmd("minecraft:forceload remove all");
+    await waitFor(t, 30000, 500, async () => {
+      const line = await t.server.cmd(`minecraft:execute if entity ${mv1Sel}`, /Test passed|Test failed/, 5000);
+      return /failed/.test(line);
+    }, "民兵所在区块卸载（实体从世界中移除）");
+    await t.sleep(1500);
+    await t.server.cmd("minecraft:save-all flush");
+    await t.sleep(1000);
+    await t.server.cmd("minecraft:forceload add -614 -614 -586 -586");
+    await tp(t, p, mx + 1.5, my, mz + 0.5);
+    const reloadedFlags = await waitFor(t, 15000, 250, async () => {
+      const f = await mobFlags(t, mv1Sel);
+      return f && f.hand === "IRON_SWORD" && f.chest === "DIAMOND_CHESTPLATE" && f.head === "IRON_HELMET" ? f : null;
+    }, "区块重载后民兵恢复主手铁剑和盔甲");
+    t.check(reloadedFlags.hand === "IRON_SWORD" && reloadedFlags.chest === "DIAMOND_CHESTPLATE" && reloadedFlags.head === "IRON_HELMET",
+      `区块重载后主手铁剑和盔甲都还在（${reloadedFlags.hand} / ${reloadedFlags.chest} / ${reloadedFlags.head}）`);
+    const reloadedVis = await waitFor(t, 10000, 250, async () => {
+      const v = await militiaVisual(t, mv1Sel);
+      return v && v.count === 1 && v.name === "民兵_·_战士" && v.hand === "IRON_SWORD" && v.ohand === "IRON_SWORD"
+          && v.chest === "DIAMOND_CHESTPLATE" ? v : null;
+    }, "区块重载后 Mannequin 与铭牌恢复");
+    t.check(reloadedVis.name === "民兵_·_战士" && reloadedVis.hand === "IRON_SWORD" && reloadedVis.ohand === "IRON_SWORD"
+        && reloadedVis.chest === "DIAMOND_CHESTPLATE" && reloadedVis.count === 1,
+      "区块重载后铭牌仍是「民兵 · 战士」，Mannequin 主手铁剑、胸甲同步，没有多余视觉实体");
+    const reloadedTotal = await militiaVisual(t, mv1Sel);
+    t.eq(reloadedTotal.total, 2, "区块重载后两只民兵各有一个视觉 Mannequin（没有泄漏）");
+
+    t.step("民兵主手保护：运行中主手被清空后按持久化备份恢复");
+    await t.server.cmd(`minecraft:item replace entity ${mv1Sel} weapon.mainhand with minecraft:air`);
+    const guarded = await waitFor(t, 5000, 200, async () => {
+      const f = await mobFlags(t, mv1Sel);
+      return f && f.hand === "IRON_SWORD" ? f : null;
+    }, "主手被清空后自动恢复铁剑");
+    t.check(guarded.hand === "IRON_SWORD", "主手被清空后下一轮 AI tick 自动恢复铁剑");
+    const guardedVis = await militiaVisual(t, mv1Sel);
+    t.check(guardedVis && guardedVis.name === "民兵_·_战士" && guardedVis.hand === "IRON_SWORD",
+      `恢复后铭牌和 Mannequin 仍为战士持铁剑（${guardedVis?.name} / ${guardedVis?.hand}）`);
+
     await tossEquip(t, p, "@e[tag=mv1,limit=1]", "bow");
     await waitFor(t, 6000, 250, async () => {
       const f = await mobFlags(t, "@e[tag=mv1,limit=1]");

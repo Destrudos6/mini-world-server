@@ -169,6 +169,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     MilitiaManager militia;
     ReviveManager revives;
     ScoreboardHud hud;
+    VillageManager villages;
 
     /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
@@ -182,6 +183,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         } else if (page.startsWith("revive")) {
             if (dialogMenus != null && dialogMenus.supported(p)) dialogMenus.openRevive(p);
             else menuGui.openRevive(p);
+        } else if (page.startsWith("village")) {
+            if (villages != null) villages.openHome(p);
         } else if (dialogMenus != null && dialogMenus.supported(p)) {
             dialogMenus.openMain(p);
         } else {
@@ -195,6 +198,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         return switch (sub) {
             case "guide", "新手指南" -> "guide";
             case "revive", "复活" -> "revive";
+            case "village", "villages", "村庄", "文化村" -> "village";
             default -> "menu";
         };
     }
@@ -264,6 +268,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         revives = new ReviveManager(this);
         hud = new ScoreboardHud(this);
         Bukkit.getPluginManager().registerEvents(hud, this);
+        villages = new VillageManager(this);
+        villages.enable();
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> runMain(() -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -313,6 +319,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     public void onDisable() {
         saveHandled();
         flushAcksSync();
+        if (villages != null) villages.shutdown();
         charging.clear();
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
@@ -2184,6 +2191,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
                     return worldEvents.command(sender, args);
                 if (revives != null && (args[0].equalsIgnoreCase("revive") || args[0].equals("复活")))
                     return revives.command(sender, args);
+                if (villages != null && (args[0].equalsIgnoreCase("village") || args[0].equalsIgnoreCase("villages")
+                        || args[0].equals("村庄") || args[0].equals("文化村")))
+                    return villages.command(sender, args);
             }
             sender.sendMessage("只能在游戏里用");
             return true;
@@ -2321,9 +2331,13 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "event", "事件" -> worldEvents.command(p, args);
             case "revive", "复活" -> revives.command(p, args);
+            case "village", "villages", "村庄", "文化村" -> {
+                if (villages != null) villages.command(p, args);
+            }
             case "help" -> {
                 msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
                 msg(p, "&e/menu guide &7新手指南；&e/menu revive &7今日复活");
+                msg(p, "&e/jh village &7文化村庄菜单（文化档案、村庄、捐赠与传送）");
                 msg(p, "&e/web &7网页登录链接");
                 msg(p, "&e/shop &7商店");
                 msg(p, "&7专注计时只能在网页上开（/web），游戏里会显示进度条");
@@ -2402,11 +2416,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (command.getName().equals("spirit")) return spirits == null ? List.of() : spirits.tab(args);
         if (!command.getName().equals("jh")) return List.of();
         if (args.length == 1 && sender instanceof Player sp && AdminMode.listed(sp.getName())) {
-            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive"));
+            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "village"));
             l.add("adminmode");
             return l;
         }
-        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive");
+        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "village");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("give")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
@@ -2417,6 +2431,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (args.length == 2 && args[0].equals("fly")) return List.of("领地", "全图");
         if (args.length >= 2 && (args[0].equals("event") || args[0].equals("事件"))) return worldEvents == null ? List.of() : worldEvents.tab(args);
         if (args.length >= 2 && (args[0].equals("revive") || args[0].equals("复活"))) return revives == null ? List.of() : revives.tab(args);
+        if (args.length >= 2 && (args[0].equalsIgnoreCase("village") || args[0].equalsIgnoreCase("villages")
+                || args[0].equals("村庄") || args[0].equals("文化村"))) return villages == null ? List.of() : villages.tab(sender, args);
         return List.of();
     }
 

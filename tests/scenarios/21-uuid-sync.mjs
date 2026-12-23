@@ -165,12 +165,16 @@ function setupMainFixture(t) {
   w(f("plugins/MiniWorld/spirits.yml"), spirits);
   w(f("plugins/MiniWorld/world-events.yml"), `day: 12\nclock-ticks: 1000\nactive: ''\ndead:\n- ${A_OFF}\n- ${OTHER}\n`);
   w(f("plugins/MiniWorld/twilight-portals.yml"), `portals:\n  p1:\n    owner: ${A_OFF}\n    a: world,1,2,3,0,0\n    b: world_twilight,1,2,3,0,0\n`);
+  const villages = `format: 1\ndebug-offset: 0\nday: 20476\nvillages:\n  norman-1:\n    name: 橡木渡\n    culture: norman\n    world: world\n    x: 300\n    y: 64\n    z: 300\n    elder: ${A_OFF}\n    guards:\n    - ${A_OFF}\n    - ${OTHER}\n    votes:\n      ${A_OFF}: farmhouse\n      ${OTHER}: chapel\n    chronicle:\n    - '[2026-12-20] 村庄奠基'\n`;
+  w(f("plugins/MiniWorld/villages.yml"), villages);
+  const villagePlayers = `players:\n  ${A_OFF}:\n    name: Alice\n    villages:\n      norman-1:\n        rep: 55\n        contrib: 12\n        discovered: true\n    hawker-cycle: 3\n  ${OTHER}:\n    name: Other\n    villages:\n      norman-1:\n        rep: 7\n`;
+  w(f("plugins/MiniWorld/village-players.yml"), villagePlayers);
 
   // AxGraves / SimpleBackpack teams
   w(f("plugins/AxGraves/data.json"), json([{ owner: A_OFF, name: "Alice", items: [] }]));
   w(f("plugins/SimpleBackpack/teams.yml"), `version: 1\nteams:\n  owners:\n  - ${A_OFF}\n  members:\n  - ${A_OFF}\n`);
 
-  return { base, root, src, f, orig: { essOld, claim1Old, claim2, revives, spirits } };
+  return { base, root, src, f, orig: { essOld, claim1Old, claim2, revives, spirits, villages, villagePlayers } };
 }
 
 async function setupDeploy(t, name, { srcOnline, currentOnline, corruptJar = false }) {
@@ -257,6 +261,14 @@ export default {
     t.check(ev.includes(`- ${A_ON}`) && !ev.includes(A_OFF) && ev.includes(OTHER), "world-events dead 列表 UUID 替换");
     const tp = rt(f("plugins/MiniWorld/twilight-portals.yml"));
     t.check(tp.includes(`owner: ${A_ON}`) && tp.includes("a: world,1,2,3,0,0"), "twilight-portals owner 替换");
+    const vg = rt(f("plugins/MiniWorld/villages.yml"));
+    t.check(vg.includes(`elder: ${A_ON}`) && vg.includes(`- ${A_ON}`) && vg.includes(`${A_ON}: farmhouse`)
+      && !vg.includes(A_OFF), "villages.yml 村长/守卫/投票 UUID 替换");
+    t.check(vg.includes(`- ${OTHER}`) && vg.includes(`${OTHER}: chapel`), "villages.yml 其他玩家和村庄数据保留");
+    const vp = rt(f("plugins/MiniWorld/village-players.yml"));
+    t.check(vp.includes(`  ${A_ON}:\n    name: Alice\n    villages:\n      norman-1:\n        rep: 55\n        contrib: 12\n        discovered: true\n    hawker-cycle: 3`)
+      && !vp.includes(A_OFF), "village-players.yml 玩家块改名并保留嵌套村庄数据");
+    t.check(vp.includes(`  ${OTHER}:\n    name: Other\n    villages:\n      norman-1:\n        rep: 7`), "village-players.yml 其他玩家块保留");
     const ax = rt(f("plugins/AxGraves/data.json"));
     t.check(ax.includes(A_ON) && !ax.includes(A_OFF), "AxGraves data.json UUID 替换");
     const teams = rt(f("plugins/SimpleBackpack/teams.yml"));
@@ -276,6 +288,8 @@ export default {
     t.eq(rt(path.join(bk1, `plugins/SimpleBackpack/backpacks/${A_ON}.overflow.yml`)), "overflow:\n- online-overflow-old\n", "备份里有旧 SimpleBackpack 溢出物品文件");
     t.eq(rt(path.join(bk1, "plugins/GriefPreventionData/ClaimData/claim1.yml")), fx.orig.claim1Old, "备份里有旧领地文件");
     t.eq(rt(path.join(bk1, "plugins/MiniWorld/revives.yml")), fx.orig.revives, "备份里有旧 revives.yml");
+    t.eq(rt(path.join(bk1, "plugins/MiniWorld/villages.yml")), fx.orig.villages, "备份里有旧 villages.yml");
+    t.eq(rt(path.join(bk1, "plugins/MiniWorld/village-players.yml")), fx.orig.villagePlayers, "备份里有旧 village-players.yml");
     t.check(!ex(path.join(bk1, "plugins/GriefPreventionData/ClaimData/claim2.yml")), "没改的文件不备份");
     t.check(Buffer.compare(rb(path.join(bk1, "plugins/Essentials/usermap.bin")), Buffer.from([0, 1, 2, 3, 255])) === 0, "备份里有 usermap.bin");
     t.check(rt(path.join(bk1, "uuid-sync.state.bak")).includes("last_mode=online"), "完整切换备份含回滚状态快照（last_mode=当前模式）");
@@ -303,6 +317,8 @@ export default {
     w(f("plugins/MiniWorld/spirits.yml"), `players:\n  ${A_ON}:\n    starter: true\n    active: wolf\n    bound:\n      wolf:\n        name: 狼\n        data: WFla\n`);
     w(f("plugins/MiniWorld/world-events.yml"), `day: 13\nactive: ''\ndead:\n- ${A_ON}\n`);
     w(f("plugins/MiniWorld/twilight-portals.yml"), `portals:\n  p1:\n    owner: ${A_ON}\n    a: world,1,2,3,0,0\n`);
+    w(f("plugins/MiniWorld/villages.yml"), `format: 1\nvillages:\n  norman-1:\n    elder: ${A_ON}\n    votes:\n      ${A_ON}: market\n      ${OTHER}: chapel\n`);
+    w(f("plugins/MiniWorld/village-players.yml"), `players:\n  ${A_ON}:\n    name: Alice\n    villages:\n      norman-1:\n        rep: 66\n`);
     w(f("plugins/AxGraves/data.json"), json([{ owner: A_ON, name: "Alice", items: ["v2"] }]));
     w(f("plugins/SimpleBackpack/teams.yml"), `version: 1\nteams:\n  owners:\n  - ${A_ON}\n`);
     w(f("plugins/Essentials/usermap.bin"), "cache-v2");
@@ -332,6 +348,12 @@ export default {
     t.check(sprB.includes(`  ${A_OFF}:\n    starter: true\n    active: wolf`) && !sprB.includes(A_ON), "spirits 反向迁移块");
     t.check(rt(f("plugins/MiniWorld/world-events.yml")).includes(`- ${A_OFF}`), "world-events 反向替换");
     t.check(rt(f("plugins/MiniWorld/twilight-portals.yml")).includes(`owner: ${A_OFF}`), "twilight-portals 反向替换");
+    const vgB = rt(f("plugins/MiniWorld/villages.yml"));
+    t.check(vgB.includes(`elder: ${A_OFF}`) && vgB.includes(`${A_OFF}: market`) && !vgB.includes(A_ON)
+      && vgB.includes(`${OTHER}: chapel`), "villages.yml 反向替换并保留其他玩家");
+    const vpB = rt(f("plugins/MiniWorld/village-players.yml"));
+    t.check(vpB.includes(`  ${A_OFF}:\n    name: Alice\n    villages:\n      norman-1:\n        rep: 66`)
+      && !vpB.includes(A_ON), "village-players.yml 反向迁移玩家块");
     t.check(rt(f("plugins/AxGraves/data.json")).includes(A_OFF), "AxGraves 反向替换");
     t.check(rt(f("plugins/SimpleBackpack/teams.yml")).includes(`- ${A_OFF}`), "teams.yml 反向替换");
     t.check(!ex(f("plugins/Essentials/usermap.bin")) && !ex(f("plugins/Essentials/uuids.bin")), "Essentials 缓存再次删除");
@@ -357,6 +379,10 @@ export default {
     t.eq(rt(f(`${wd}/stats/${A_ON}.json`)), '{"stat":"offline-v3"}', "stats V3 同步");
     t.eq(rt(f(`plugins/Essentials/userdata/${A_ON}.yml`)), "last-account-name: Alice\nmoney: '777.0'\nhomes: {}\n", "Essentials V3 同步");
     t.check(rt(f("plugins/MiniWorld/revives.yml")).includes(`  ${A_ON}:\n    name: Alice\n    day: '2026-12-22'\n    used: 0\n    tomatoes: 7`), "revives V3 同步");
+    const vg3 = rt(f("plugins/MiniWorld/villages.yml"));
+    t.check(vg3.includes(`elder: ${A_ON}`) && vg3.includes(`${A_ON}: market`) && !vg3.includes(A_OFF), "villages.yml V3 再次替换");
+    const vp3 = rt(f("plugins/MiniWorld/village-players.yml"));
+    t.check(vp3.includes(`  ${A_ON}:\n    name: Alice`) && !vp3.includes(A_OFF), "village-players.yml V3 再次迁移");
     t.eq(stateOf(root).last_mode, "online", "再次切正版状态正确");
     t.eq(backups(root).length, 3, "第三次切换产生第三个备份目录");
     const bk3 = path.join(root, ".deploy", "uuid-sync-backup", backups(root)[2]);

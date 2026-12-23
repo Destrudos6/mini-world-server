@@ -221,6 +221,18 @@
 
 114. **空服扫描、重复实体查询与高频热路径**：`SiegeMobs.tick`/`MilitiaManager.tick` 在无人在线时直接返回，不再空转 2 秒一次的全量扫描；跟踪实体从「先遍历清理、再复制集合查一遍」合并成单次 `Bukkit.getEntity` 遍历；`scan()` 分别改用 `World#getEntitiesByClass(Enemy.class)` / `Villager.class`，只检查敌对怪/村民（攻城苦力怕无仇恨被原版点燃的熄火检查直接并入扫描那一轮）；民兵失效实体按跟踪 id 清 `states`，修复区块卸载/死亡时 `getEntity` 返回 null 导致状态残留在 Map 里的问题。`SiegeMobs.tickTool` 先判断拆块间隔 `nextBreak` 再找方块/查 GriefPrevention 领地，不再每 0.25 秒白做一次 raycast 和领地查询。`JiangHu.trails` 先查尾迹权限和开关，没开尾迹的玩家不再每 5 tick 复制坐标/算距离，关闭/无权限时顺手清掉 `lastLoc`；`LookPack` 复用一个 `HttpClient` 而不是每次上传新建。Worker：`/pack.zip` 支持 `If-None-Match`/`ETag` 返回 304（仍带哈希缓存头），商品购买用 `SHOP_BY_KEY` Map 代替每次线性 `find`，`/api/server/sync` 的 `ensurePlayer` 返回完整玩家行供同轮等级/资料计算复用，少查一次 `players`；`tests/scenarios/11-web.mjs` 补 `/pack.zip` ETag、304 和复用内存缓存再次下载一致性断言。验证：`node --check web/worker.js`、`node --check tests/scenarios/11-web.mjs`、本地 `sh scripts/test/run.sh quick 11 28` 通过（4 通过 / 0 失败，5.2 分钟，含插件/测试服编译与资源包/民兵/攻城回归）；未跑 full 真客户端。
 
+## 文化村庄（2026-12-22）
+
+115. **存档原子写与坏文件停写**：`villages.yml` / `village-players.yml` 由 `VillageStore` 统一读写：写同目录 `.tmp` 再 `ATOMIC_MOVE`（不支持时退回普通替换），5 tick 内的多次改动合并写一次；非主线程调用 `markDirty`/`saveNow` 经 `plugin.runMain` 回主线程。读取时文件不存在算空数据；读取失败、YAML 解析失败或「顶层不是映射」（例如被写成列表/标量，`getKeys(false)` 为空）都算损坏：原文件不动、复制一份 `<文件名>.bad`、打 SEVERE「文化村庄数据文件 X 损坏：…；已停止写入，请管理员检查」，之后所有村庄操作只提示不写盘。不要把「解析成功但没键」当空文件，否则会把损坏文件覆盖掉。
+116. **箱子界面点击与 `MenuGui` 拦截**：`VillageGui.Holder` 是自己的 holder，`MenuGui`/`ShopGui` 的监听器只处理自己的 holder，互不干扰；但 `VillageGui.onClick` 必须**先 `e.setCancelled(true)` 再分派**。捐赠页允许点玩家背包（`rawSlot >= 顶部大小`）且只认左/右/Shift 点击，从 `rawSlot` 换算玩家背包索引是 `local < 27 ? local + 9 : local - 27`（下半格顺序是主背包 0..26、快捷栏 27..35，和玩家背包索引不同）；算错会移走/复制别的物品。交易/操作后统一下一 tick 重开当前页（`refreshIfOpen`），不要在点击回调里直接 `openInventory`（会打断后续事件）。所有可点格子都放 `actions` 里，没注册的格子点了无事发生。
+117. **测试服覆盖 `warning-seconds` 依赖配置行原文**：`tests/server-overrides.txt` 用整行匹配把 `    warning-seconds: 10 # 预警倒计时` 换成 2 秒。覆盖行比对的是服务器上保存后的 `config.yml`（插件开服时 `saveDefaultConfig()` + `saveConfig()` 重写，`key: value # 注释` 之间归一成一个空格），所以改了仓库 `config.yml` 里这一行的默认数值或注释文字（或改了层级/键名），测试启动会报「测试配置改动没生效：找不到整行」，32 号剧本会等满 10 秒预警（甚至超时）。改 `village.siege.warning-seconds` 默认值/注释时同步改 `tests/server-overrides.txt`。
+118. **`SiegeMobs` 必须排除村庄盗匪**：`SiegeMobs` 会给主世界「能捡装备的敌对怪」自动标记成工具怪、启用捡装备。守村战盗匪是带自然属性的僵尸/骷髅，不带排除就会被当成工具怪（拆墙、捡东西）；委托失物是掉落物。`SiegeMobs.isVillageEntity(e)` 用 `plugin.villages.roleOf(e)` 排除 `raider` 和 `lost_item`（`roleOf` 读 `miniworld:village_role`），`toolEligible` 和 `onPickup` 都会先跳过；新加村庄实体角色时要一起改这里。
+119. **区块卸载与盗匪存活判定**：守村战在锚点区块卸载时不能按「找不到实体」判负——`tick` 发现区块未加载就把 `end` 顺延 1 秒并跳过判定，`aliveRaiders` 里未加载区块的盗匪按存活算（`raiderAlive(loaded, valid, dead)` 未加载返回 true）。重新加载后靠实体上的 `miniworld:village_id` + `village_role=raider` 找回；不属于任何进行中守村战的散落盗匪由 `EntitiesLoadEvent` 和 `recoverOrphans()` 懒清理，不在开服时全图扫描（省性能）。`EntityRemoveEvent` 只在非 `UNLOAD` 时从 `raiders` 移除；服务器停用/重启时 `VillageManager.shutdown()`/`recover()` 直接清掉进行中的盗匪并解除预警，不会重启后继续一场旧战斗。
+120. **卖东西的待发金币必须先落盘再用 `rid` 发**：出售和委托奖励走 `VillageTrades` 的 `PendingReward`（存 `villages.yml` 的 `pending-rewards`）：先 `persistNow()` 写盘，再 POST `/api/server/grant`（带 `rid`）。旧版 Worker 的 grant 不返回 `rid` 字段，首个响应会把 `grantRidSupported` 置 false；此时不确定失败（网络中断/5xx）**不自动重试**，删掉记录并提示玩家截图联系管理员，否则旧 Worker 可能已经加过金币、重试会重复发。极端情况下（写盘前进程崩溃）可能丢一次奖励，写盘后崩溃用同一 `rid` 重试不会重复（新 Worker）。31 号剧本用本地测试 Worker 的新 `granted_rid` 幂等表验证；正式服要等 Actions 部署新 Worker（没配 `CF_API_TOKEN` 时手动部署）后重试才生效。
+121. **`DialogMenus` 辅助方法改包内可见**：`VillageDialogs` 复用 `DialogMenus.line/button/later/chest/show`，原来它们是 `private`，改成包内可见（不加 `public`，避免扩大外部 API）。`DialogMenus.java` 在 Actions `FULL_PATHS` 里，改了它 push/PR 会自动跑 full（真客户端截图 12），别指望只跑 quick。`DialogMenus.openMain` 和 `MenuGui.open` 的「文化村庄」按钮都要保留（真客户端走 Dialog，机器人/旧客户端走箱子界面）。
+122. **`village.*` 配置现读不缓存与静态自检**：`VillageManager` 每次用 `cfgInt/cfgDouble/cfgBool` 现读 `config.yml`（不缓存），改配置重启即生效；`reputation.tiers` 少于 4 项时回退默认 `[0,40,120,260]`。`/uitest village lint`（`VillageManager.debugLint`）合并 `VillageBlueprints.lintAll()`、`VillageGoods.lint()`、`VillageTrades.lintConfig()`、`VillageQuests.lintConfig()`/`lintStatic()`、`VillageSiege.lintConfig()`/`lintStatic()`；32 号剧本还用纯 Java `VillageCheck` 在服务端外跑一遍 `lintAll()`。改了文化/建筑/特产/委托/守村战常量要让它保持通过；村外标记和标记列不在保护区时 `lintStatic` 会报错，别把标记移出保护区。
+123. **测试服 `arena()` 方块上限与 `BASE_VERSION`**：村庄外观测试（30、31 号）要放大面积平地和清空区域，`tests/scenarios/_lib.mjs` 的 `arena()` 填充命令按层拆分，避免超过原版单条 `fill` 32768 方块的限制；`resetWorld()` 增加了 `jh village removeall` 并删除 `villages.yml`/`village-players.yml`。改了 `tests/harness/server.mjs` 的测试服搭建内容要按注释递增 `BASE_VERSION`（本次因为新加的 `village:` 配置块要写进底包的 `config.yml`、覆盖行才对得上，把 `server-overrides.txt` 和新配置打进底包，版本从 4 改成 5），强制重建底包。
+
 ## 已知但没修的小问题（代码层面）
 
 目前没有单独列出的代码层小问题（2026-12-21 原先列在这里的 `jh_ghost_cd` 与 `hpBoost` 缺省值两条已修，见 #99）。
@@ -272,3 +284,10 @@
 - [ ] 损坏的 `spirits.yml` 保留原文件/备份 `.bad`/拒绝写入后恢复；损坏的 `whitelist.json` 离线与正版 `checkOnline`/`applyOnline` 不覆盖并恢复（`readArray`/`writeAtomic` 纯逻辑由 24 剧本覆盖，真实文件与连 Mojang 手工验证）。
 - [ ] 坏商店配置保留旧快照并告警具体商品；永久性坏 `give`/`levelup` 物品的事件只记日志并确认、不发货、不死循环（需手工改 `shop.json` 或造坏事件，见 docs/10）。
 - [ ] `runMain` 调度失败时金币队列在 HTTP 线程释放 `inFlight`/`earningNow`、`ReviveManager` 异步登录线程与主线程并发写盘（代码审查保证，未做自动化竞态测试）。
+
+文化村庄（2026-12-22）
+- [x] 箱子界面全流程（30/31/32 号剧本）：放置/七文化外观与地标/保护/发现/捐赠/投票/奇观/修复重置删除/传送/商店/出售/行商/食物效果/声望上限/攻击惩罚/委托/编年史/守村战开战胜利失败中止自动预警/持久化与数据检查（32 号含纯 Java `lintAll`）。
+- [ ] 原生 Dialog 的村庄页面（首页/文化档案/文化详情/村庄列表/村庄页/编年史/行商/说明）在真客户端的显示与点击：机器人经 ViaVersion 走箱子界面，Dialog 的文案/按钮逻辑没有自动化；12 号 full 截图没有新增村庄页面截图。
+- [ ] 区块卸载与重启恢复：守村战进行中锚点区块卸载再加载（计时顺延、盗匪按存活算、重开后继续）、孤儿盗匪懒清理、服务器重启后 `recover()` 清掉进行中盗匪并恢复村长/守卫/告示牌/告示牌内容、损坏的 `villages.yml`/`village-players.yml` 保留原文件 + `.bad` + 停写（quick 不卸载区块也不重启，靠代码和纯逻辑检查）。
+- [ ] 多人交互：多名玩家同时参与同一场守村战（参与者都记奖励）、参与者离线后靠 pending 发金币、委托奖励与出售在真实断网/超时/旧 Worker 下的重试与提示、多人同时买卖的并发（`trading` 只按玩家串行）；quick 只用机器人验证单人和正常网络。
+- [ ] 正式服网络与性能：国内网络访问 Cloudflare `/api/server/charge`/`/api/server/grant` 的超时与重试；多村庄（7 文化 × 12 阶段）建造和 `alignVillage` 定时对齐在面板内存下的耗时；真客户端里 7 文化建筑外观、主题粒子、村长/守卫/盗匪的铭牌与装备观感（机器人只验方块数/地标/PDC/实体数）。

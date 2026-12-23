@@ -273,3 +273,63 @@ world-events:
 # 每天北京时间 0 点刷新（没用完的番茄作废）；用完后再死会被踢出，专注拿到新番茄后重登自动扣 1 个进服。
 revive:
   daily-lives: 5
+
+# ---------------- 文化村庄（多文化完整版） ----------------
+# 走进村庄多少格内算发现；首次发现加声望
+village:
+  enabled: true
+  discover-radius: 48        # 走进村庄中心多少格内算“发现”
+  discover-rep: 5            # 首次发现加的声望（每村一次）
+  place:
+    min-distance: 80         # 两村锚点最小水平距离（格）
+    guard-count: 2           # 每村守村铁傀儡数量
+  donate:
+    radius: 32               # 离锚点多近才能打开捐赠界面 / 捐料
+    items-per-rep: 4         # 每捐满多少件物品 +1 声望（余数累计）
+    rep-daily-cap: 40        # 每人每村每天靠捐赠最多得多少声望
+  trade:
+    trade-rep-buy: 2         # 每次购买 +声望
+    trade-rep-sell: 1        # 每次出售 +声望
+    trade-rep-daily-cap: 20  # 每人每村每天交易声望上限（买+卖合计）
+    sell-ratio: 0.4          # 特产回购价 = 基础买价 × 此比例（最低 1）
+    base-stock: 6            # 每种特产的每日基础库存
+    stage-stock-bonus: 1     # 每完成一个建筑阶段（共 12 个），每种每日库存 +1
+    max-stock: 12            # 每日库存上限
+    wonder-stock-bonus: 2    # 奇观建成后每日库存额外 +2（仍受 max-stock 限制）
+    wonder-discount: 0.9     # 奇观建成后该村特产购买价 × 0.9
+    sell-min-tier: 1         # 从第几档（0 起算，1=熟悉）才能出售
+  reputation:
+    tiers: [0, 40, 120, 260]              # 四档门槛：陌生/熟悉/可靠/挚友
+    vote-tier: 2                          # 从第几档可以投票（2=可靠）
+    buy-multipliers: [1.1, 1.0, 0.9, 0.8] # 各档购买价倍率（第 0 档加价）
+    max: 9999                             # 声望上限
+  hawker:
+    rotate-days: 3           # 每几天轮换一个文化
+    stock-per-good: 4        # 每个周期每种特产的库存
+    per-player-limit: 2      # 每个周期每人每种最多买几件
+    price-multiplier: 1.2    # 行商价格 = 基础买价 × 1.2（不吃声望/奇观折扣）
+  quests:
+    daily-offers: 2          # 每天基础可接委托数（夹 1..3）
+    bonus-offer-tier: 2      # 达到该声望档位后每日 +1 个（仍最多 3 个）
+    max-active: 3            # 同时最多进行几个委托
+    deliver-minutes: 60      # 交材料委托时限
+    courier-minutes: 20      # 限时送达时限
+    fetch-minutes: 45        # 寻回失物时限
+    visit-minutes: 30        # 拜访地点时限
+    fail-rep: 5              # 失败/放弃扣的声望
+    arrive-radius: 4         # 送达/拜访算到达的半径（格）
+  siege:
+    enabled: true
+    every-days: 5            # 每隔几天（虚拟 epochDay）到期一次
+    trigger-radius: 64       # 到期后有玩家进村多少格内触发
+    warning-seconds: 10      # 预警倒计时
+    duration-seconds: 180    # 战斗时限
+    base-raiders: 4          # 基础盗匪数量
+    raiders-per-project: 1   # 每完成一个普通项目（阶段 3）多几只盗匪
+    max-raiders: 10
+    win-rep: 15              # 参与者胜利声望
+    win-coins: 15            # 参与者胜利金币
+    fail-progress-loss: 0.2  # 失利扣除当前阶段已捐进度的比例
+  attack-penalty:
+    rep: 15                  # 打村长/守卫扣的声望
+    cooldown-seconds: 30     # 同玩家同村的扣声望冷却

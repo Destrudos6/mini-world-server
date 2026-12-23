@@ -4,6 +4,7 @@ import com.destroystokyo.paper.entity.ai.GoalKey;
 import java.util.Locale;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.block.Block;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.command.Command;
@@ -14,6 +15,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.ZombieVillager;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.persistence.PersistentDataType;
@@ -78,6 +80,86 @@ public final class UITest extends JavaPlugin {
                 sender.sendMessage("uitest spawn " + type + " -> " + (e == null ? "已替换/取消" : e.getType()));
             } catch (Exception ex) {
                 sender.sendMessage("uitest spawn 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("village")) {
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) {
+                    sender.sendMessage("MiniWorld 未加载");
+                    return true;
+                }
+                var f = jh.getClass().getDeclaredField("villages");
+                f.setAccessible(true);
+                Object vm = f.get(jh);
+                if (vm == null) {
+                    sender.sendMessage("VILLAGE missing=1");
+                    return true;
+                }
+                String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (sub) {
+                    case "info" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village info <id>"); return true; }
+                        sender.sendMessage(str(vm, "debugInfo", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "count" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest village count <id> <project>"); return true; }
+                        sender.sendMessage(str(vm, "debugCount", new Class<?>[]{String.class, String.class}, args[2], args[3]));
+                    }
+                    case "landmark" -> {
+                        if (args.length < 5) { sender.sendMessage("用法：/uitest village landmark <id> <project> <stage>"); return true; }
+                        int stage = Integer.parseInt(args[4]);
+                        for (Object line : (java.util.List<?>) call(vm, "debugLandmarks", new Class<?>[]{String.class, String.class, int.class}, args[2], args[3], stage))
+                            sender.sendMessage(String.valueOf(line));
+                    }
+                    case "protects" -> {
+                        if (args.length < 6) { sender.sendMessage("用法：/uitest village protects <world> <x> <y> <z>"); return true; }
+                        World w = worldOf(args[2]);
+                        if (w == null) { sender.sendMessage("世界不存在：" + args[2]); return true; }
+                        sender.sendMessage(str(vm, "debugProtects", new Class<?>[]{World.class, int.class, int.class, int.class},
+                                w, Integer.parseInt(args[3]), Integer.parseInt(args[4]), Integer.parseInt(args[5])));
+                    }
+                    case "trybreak" -> {
+                        if (args.length < 7) { sender.sendMessage("用法：/uitest village trybreak <player> <world> <x> <y> <z>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        World w = worldOf(args[3]);
+                        if (pl == null || w == null) { sender.sendMessage("玩家或世界不存在"); return true; }
+                        Block b = w.getBlockAt(Integer.parseInt(args[4]), Integer.parseInt(args[5]), Integer.parseInt(args[6]));
+                        BlockBreakEvent ev = new BlockBreakEvent(b, pl);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        sender.sendMessage("VILLAGE-TRYBREAK cancelled=" + (ev.isCancelled() ? 1 : 0));
+                    }
+                    case "player" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest village player <name> <id>"); return true; }
+                        sender.sendMessage(str(vm, "debugPlayer", new Class<?>[]{String.class, String.class}, args[2], args[3]));
+                    }
+                    case "stock" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village stock <id>"); return true; }
+                        sender.sendMessage(str(vm, "debugStock", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "hawker" -> sender.sendMessage(str(vm, "debugHawker", new Class<?>[]{}));
+                    case "effects" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village effects <player>"); return true; }
+                        sender.sendMessage(str(vm, "debugEffects", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "consume" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village consume <player>"); return true; }
+                        sender.sendMessage(str(vm, "debugConsume", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "entities" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest village entities <id>"); return true; }
+                        sender.sendMessage(str(vm, "debugEntities", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "lint" -> {
+                        var errs = (java.util.List<?>) call(vm, "debugLint", new Class<?>[]{});
+                        sender.sendMessage("VILLAGE-LINT ok=" + (errs.isEmpty() ? 1 : 0) + " errors=" + errs.size());
+                        for (Object e : errs) sender.sendMessage("LINT-ERROR " + e);
+                    }
+                    default -> sender.sendMessage("用法：/uitest village info|count|landmark|protects|trybreak|player|stock|hawker|effects|consume|entities|lint ...");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest village 失败：" + ex);
             }
             return true;
         }
@@ -270,5 +352,15 @@ public final class UITest extends JavaPlugin {
         }
         usage(sender);
         return true;
+    }
+
+    private static Object call(Object target, String name, Class<?>[] types, Object... args) throws Exception {
+        var m = target.getClass().getDeclaredMethod(name, types);
+        m.setAccessible(true);
+        return m.invoke(target, args);
+    }
+
+    private static String str(Object target, String name, Class<?>[] types, Object... args) throws Exception {
+        return String.valueOf(call(target, name, types, args));
     }
 }

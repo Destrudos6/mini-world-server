@@ -1,6 +1,7 @@
-// 网页管理员名单动态同步与 Worker 名单清洗：
+// 网页管理员名单动态同步与 /api/server/grant 的 rid 幂等：
 // /api/server/sync 把 admins.txt 名单清洗后存进 meta：直接调 sync 验证 trim/lowercase/去重/非法名字/空数组覆盖；
-// 插件每轮 sync 上报 admins.txt：加入名字 → 几秒内成为网页管理员，清空名单 → 撤掉（有记录时以同步名单为准），结束后原样还原 admins.txt。
+// 插件每轮 sync 上报 admins.txt：加入名字 → 几秒内成为网页管理员，清空名单 → 撤掉（有记录时以同步名单为准），结束后原样还原 admins.txt；
+// 直接调 /api/server/grant 验证带 rid 首次发币、重放幂等、同 rid 改参数冲突、非法 rid 拒绝、无 rid 兼容。
 import fs from "node:fs";
 import path from "node:path";
 import { offlineUuid, sleep } from "../harness/util.mjs";
@@ -41,7 +42,7 @@ async function waitFor(pred, what, timeout = 25000) {
 }
 
 export default {
-  title: "网页管理员名单同步（sync 清洗与 admins.txt 动态增删）",
+  title: "网页管理员名单同步（sync 清洗与 admins.txt 动态增删）与 grant rid 幂等",
   timeout: 180000,
   async run(t) {
     const name = "AdminWeb";
@@ -88,5 +89,30 @@ export default {
     t.eq(fs.readFileSync(file, "utf8"), orig, "测试服 admins.txt 已原样还原");
     await sleep(6500); // 等插件把原名册（Hachimew）再同步回网页
     await waitFreshSync(t);
+
+    t.step("接口：/api/server/grant 带 rid 幂等、冲突/非法拒绝、无 rid 兼容");
+    const gname = "GrantRid" + Math.random().toString(36).slice(2, 7);
+    const gw = { uuid: offlineUuid(gname), name: gname };
+    t.check((await t.worker.server("/api/server/revive", gw)).ok, `${gname} 已建玩家（初始金币 0）`);
+    const grant = (body) => t.worker.server("/api/server/grant", { ...gw, ...body });
+    const ridG = "grant-" + Date.now();
+    const g1 = await grant({ kind: "coins", amount: 20, reason: "卖小麦", rid: ridG });
+    t.check(g1.ok && g1.coins === 20 && g1.rid === true, "带新 rid 的 grant 发币成功，返回当前 coins 与 rid:true");
+    const g2 = await grant({ kind: "coins", amount: 20, reason: "卖小麦", rid: ridG });
+    t.check(g2.ok && g2.coins === 20 && g2.rid === true, "同 rid 重放成功且不再加币，coins 不变");
+    t.eq((await t.worker.player(gname)).coins, 20, "同 rid 重放后金币仍是 20");
+    const g3 = await grant({ kind: "coins", amount: 30, reason: "卖小麦", rid: ridG });
+    t.check(g3.status === 409 && !!g3.error, "同 rid 改 amount 被拒（409）");
+    t.eq((await t.worker.player(gname)).coins, 20, "409 冲突后金币不变");
+    const g3b = await t.worker.server("/api/server/grant", { uuid: offlineUuid(gname + "b"), name: gname + "b", kind: "coins", amount: 20, reason: "卖小麦", rid: ridG });
+    t.check(g3b.status === 409 && !!g3b.error, "同 rid 换玩家被拒（409）");
+    const gBad1 = await grant({ kind: "coins", amount: 20, reason: "卖小麦", rid: "bad rid!" });
+    t.check(gBad1.status === 400 && !!gBad1.error, "带空格的非法 rid 返回 400");
+    const gBad2 = await grant({ kind: "coins", amount: 20, reason: "卖小麦", rid: "x".repeat(65) });
+    t.check(gBad2.status === 400 && !!gBad2.error, "超长 rid 返回 400");
+    t.eq((await t.worker.player(gname)).coins, 20, "非法 rid 后金币不变");
+    const g4 = await grant({ kind: "coins", amount: 5, reason: "卖小麦" });
+    t.check(g4.ok && g4.coins === 25 && g4.rid === false, "不带 rid 的 grant 保持旧行为（正常加 5，rid:false）");
+    t.eq((await t.worker.player(gname)).coins, 25, "不带 rid 的 grant 后金币为 25");
   },
 };

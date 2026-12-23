@@ -350,7 +350,7 @@ final class ParkourFormats {
         private int ascii = 33;
         private int cp = 0x00A1;
 
-        char next() {
+        char next() throws ImportError {
             while (ascii <= 126) {
                 char c = (char) ascii++;
                 if (c != '.') return c;
@@ -363,12 +363,12 @@ final class ParkourFormats {
                         || t == Character.SPACE_SEPARATOR || t == Character.LINE_SEPARATOR || t == Character.PARAGRAPH_SEPARATOR) continue;
                 return (char) c;
             }
-            throw new IllegalStateException("方块种类太多，无法分配字符");
+            throw new ImportError("方块种类太多，无法分配字符");
         }
     }
 
     private static Converted convert(CellSource source) throws ImportError {
-        int[] bb = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        long[] bb = {Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE, Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
         int[] kept = {0};
         Map<String, Integer> removed = new LinkedHashMap<>();
         int[] wl = {0};
@@ -388,12 +388,17 @@ final class ParkourFormats {
             }
         });
         if (kept[0] == 0) throw new ImportError("地图里没有可用的方块（全是空气或被过滤的危险方块）");
-        int sx = bb[3] - bb[0] + 1, sy = bb[4] - bb[1] + 1, sz = bb[5] - bb[2] + 1;
-        if (sx > ParkourMap.MAX_SX || sy > ParkourMap.MAX_SY || sz > ParkourMap.MAX_SZ)
-            throw new ImportError("地图太大：" + sx + "×" + sy + "×" + sz + "，最大只能 "
+        long sxL = bb[3] - bb[0] + 1, syL = bb[4] - bb[1] + 1, szL = bb[5] - bb[2] + 1;
+        if (sxL > ParkourMap.MAX_SX || syL > ParkourMap.MAX_SY || szL > ParkourMap.MAX_SZ)
+            throw new ImportError("地图太大：" + sxL + "×" + syL + "×" + szL + "，最大只能 "
                     + ParkourMap.MAX_SX + "×" + ParkourMap.MAX_SY + "×" + ParkourMap.MAX_SZ);
+        if (syL >= ParkourMap.MAX_SY)
+            throw new ImportError("地图太高：最高方块已到第 " + ParkourMap.MAX_SY + " 层，顶部需要留一层空气，最高只能 "
+                    + (ParkourMap.MAX_SY - 1) + " 层");
+        // 与地图生成器一致：最高方块上方多留一层全空气，玩家才能站在最高层设起点/终点
+        int sx = (int) sxL, sy = (int) syL + 1, sz = (int) szL;
         final int fsx = sx, fsy = sy, fsz = sz;
-        final int minX = bb[0], minY = bb[1], minZ = bb[2];
+        final int minX = (int) bb[0], minY = (int) bb[1], minZ = (int) bb[2];
         char[] grid = new char[fsx * fsy * fsz];
         Arrays.fill(grid, '.');
         Map<String, Character> toChar = new LinkedHashMap<>();
@@ -443,6 +448,16 @@ final class ParkourFormats {
         return ParkourNbt.i32(o, 0);
     }
 
+    private static long numLong(Object o, String what) throws ImportError {
+        if (!ParkourNbt.isNumber(o)) throw new ImportError(what + " 不是数字");
+        if (o instanceof Double || o instanceof Float) {
+            double d = ((Number) o).doubleValue();
+            if (!Double.isFinite(d) || d != Math.rint(d)) throw new ImportError(what + " 不是整数");
+            return (long) d;
+        }
+        return ((Number) o).longValue();
+    }
+
     // ---------- Sponge v2 / v3 ----------
     private static Converted readSponge(Map<String, Object> sch, boolean v3) throws ImportError {
         String label = v3 ? "Sponge v3 文件" : "Sponge v2 文件";
@@ -483,12 +498,12 @@ final class ParkourFormats {
             for (long idx = 0; idx < volume; idx++) {
                 int val = 0, shift = 0;
                 while (true) {
+                    if (shift >= 35) throw new ImportError("方块数据损坏（数字太长）");
                     if (p >= data.length) throw new ImportError("方块数据不完整（长度不对）");
                     int b = data[p++] & 0xFF;
                     val |= (b & 0x7F) << shift;
                     if ((b & 0x80) == 0) break;
                     shift += 7;
-                    if (shift > 35) throw new ImportError("方块数据损坏（数字太长）");
                 }
                 if (val < 0 || val >= fpals.length || fpals[val] == null)
                     throw new ImportError("方块数据引用了不存在的 Palette 编号：" + val);
@@ -587,6 +602,8 @@ final class ParkourFormats {
     }
 
     // ---------- Litematica .litematic ----------
+    private static final long LITEMATIC_COORD_LIMIT = 30_000_000L;
+
     private static final class Region {
         final int minX, minY, minZ, sx, sy, sz, bits;
         final Norm[] pals;
@@ -616,20 +633,37 @@ final class ParkourFormats {
             Map<String, Object> pos = ParkourNbt.map(reg.get("Position"));
             Map<String, Object> size = ParkourNbt.map(reg.get("Size"));
             if (pos == null || size == null) throw new ImportError("Litematic 区域「" + e.getKey() + "」缺少 Position 或 Size");
-            int px = num(pos.get("x"), "Position.x"), py = num(pos.get("y"), "Position.y"), pz = num(pos.get("z"), "Position.z");
-            int rx = num(size.get("x"), "Size.x"), ry = num(size.get("y"), "Size.y"), rz = num(size.get("z"), "Size.z");
+            long px = numLong(pos.get("x"), "Position.x"), py = numLong(pos.get("y"), "Position.y"), pz = numLong(pos.get("z"), "Position.z");
+            long rx = numLong(size.get("x"), "Size.x"), ry = numLong(size.get("y"), "Size.y"), rz = numLong(size.get("z"), "Size.z");
             if (rx == 0 || ry == 0 || rz == 0) throw new ImportError("Litematic 区域「" + e.getKey() + "」尺寸为 0");
-            long ax = Math.abs((long) rx), ay = Math.abs((long) ry), az = Math.abs((long) rz);
-            long vol = ax * ay * az;
-            if (vol <= 0 || ax > 10_000_000L || ay > 10_000_000L || az > 10_000_000L)
+            if (rx == Long.MIN_VALUE || ry == Long.MIN_VALUE || rz == Long.MIN_VALUE)
                 throw new ImportError("Litematic 区域「" + e.getKey() + "」尺寸不合法");
+            if (px < -LITEMATIC_COORD_LIMIT || px > LITEMATIC_COORD_LIMIT
+                    || py < -LITEMATIC_COORD_LIMIT || py > LITEMATIC_COORD_LIMIT
+                    || pz < -LITEMATIC_COORD_LIMIT || pz > LITEMATIC_COORD_LIMIT)
+                throw new ImportError("Litematic 区域「" + e.getKey() + "」坐标超出范围");
+            long ax = Math.abs(rx), ay = Math.abs(ry), az = Math.abs(rz);
+            long vol;
+            if (ax > 8_000_000L || ay > 8_000_000L || az > 8_000_000L || ax > 8_000_000L / ay) {
+                vol = -1;
+            } else {
+                long area = ax * ay;
+                vol = az > 8_000_000L / area ? -1 : area * az;
+            }
+            if (vol <= 0)
+                throw new ImportError("Litematic 区域「" + e.getKey() + "」尺寸不合法或太大");
             totalVol += vol;
             if (totalVol > 8_000_000L)
                 throw new ImportError("地图太大：原始范围过大，请裁剪后再导出（最大 "
                         + ParkourMap.MAX_SX + "×" + ParkourMap.MAX_SY + "×" + ParkourMap.MAX_SZ + "）");
-            int minX = (int) (rx >= 0 ? px : (long) px + rx + 1);
-            int minY = (int) (ry >= 0 ? py : (long) py + ry + 1);
-            int minZ = (int) (rz >= 0 ? pz : (long) pz + rz + 1);
+            long minXl = rx >= 0 ? px : px + rx + 1;
+            long minYl = ry >= 0 ? py : py + ry + 1;
+            long minZl = rz >= 0 ? pz : pz + rz + 1;
+            if (minXl < -LITEMATIC_COORD_LIMIT || minYl < -LITEMATIC_COORD_LIMIT || minZl < -LITEMATIC_COORD_LIMIT
+                    || minXl + ax - 1 > LITEMATIC_COORD_LIMIT || minYl + ay - 1 > LITEMATIC_COORD_LIMIT
+                    || minZl + az - 1 > LITEMATIC_COORD_LIMIT)
+                throw new ImportError("Litematic 区域「" + e.getKey() + "」坐标超出范围");
+            int minX = (int) minXl, minY = (int) minYl, minZ = (int) minZl;
             List<Object> palList = ParkourNbt.list(reg.get("BlockStatePalette"));
             if (palList == null) throw new ImportError("Litematic 区域「" + e.getKey() + "」缺少 BlockStatePalette");
             Norm[] pals = parsePaletteList(palList, "Litematic");
@@ -637,7 +671,7 @@ final class ParkourFormats {
             if (longs == null) throw new ImportError("Litematic 区域「" + e.getKey() + "」缺少 BlockStates");
             int bits = pals.length <= 1 ? 2 : Math.max(2, 32 - Integer.numberOfLeadingZeros(pals.length - 1));
             if (bits > 32) throw new ImportError("Litematic 方块种类太多");
-            long need = ((long) (int) ax * (int) ay * (int) az * bits + 63) / 64;
+            long need = (vol * bits + 63) / 64;
             if (longs.length < need) throw new ImportError("方块数据不完整（长度不对）");
             list.add(new Region(minX, minY, minZ, (int) ax, (int) ay, (int) az, pals, longs, bits));
         }

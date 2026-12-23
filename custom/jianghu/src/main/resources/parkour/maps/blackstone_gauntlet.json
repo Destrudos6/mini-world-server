@@ -5,7 +5,7 @@
   "tags": ["长图", "综合", "精准"],
   "description": "黑石堡垒里的综合试炼：四格远跳、单格落点、矮回廊、史莱姆、梯子和冰面大跳。",
   "size": [45, 14, 25],
-  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:blackstone_bricks", "I": "minecraft:packed_ice", "K": "minecraft:obsidian", "L": "minecraft:ladder", "Z": "minecraft:slime_block", "l": "minecraft:sea_lantern", "q": "minecraft:quartz_block"},
+  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:polished_blackstone_bricks", "I": "minecraft:packed_ice", "K": "minecraft:obsidian", "L": "minecraft:ladder", "Z": "minecraft:slime_block", "l": "minecraft:sea_lantern", "q": "minecraft:quartz_block"},
   "layers": [
     [
       "BBBB...KKKK..................................",

@@ -5,7 +5,7 @@
   "tags": ["堡垒", "低矮通道", "梯子"],
   "description": "从北门冲进夜石堡垒：矮回廊、斜角单格跳、史莱姆弹上城墙，再爬梯子和脚手架登顶。",
   "size": [28, 19, 38],
-  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:blackstone_bricks", "C": "minecraft:scaffolding", "E": "minecraft:deepslate_bricks", "K": "minecraft:obsidian", "L": "minecraft:ladder", "Z": "minecraft:slime_block", "l": "minecraft:sea_lantern"},
+  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:polished_blackstone_bricks", "C": "minecraft:scaffolding", "E": "minecraft:deepslate_bricks", "K": "minecraft:obsidian", "L": "minecraft:ladder", "Z": "minecraft:slime_block", "l": "minecraft:sea_lantern"},
   "layers": [
     [
       "............................",

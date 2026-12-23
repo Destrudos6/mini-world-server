@@ -32,12 +32,18 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -55,8 +61,8 @@ final class ParkourImporter {
             #   - 地图名字 1~16 个字；不写就用链接文件名（去掉扩展名）。
             #   - 难度只能写：入门 / 进阶 / 高手；不写默认进阶。
             # 支持格式（按文件内容识别，不看扩展名）：
-            #   JSON 跑酷地图（带起点/终点的直接用；没有起终点或纯方块文件会变成草稿，等管理员设置起终点）
-            #   Sponge .schem（v2 / v3）、原版结构 .nbt、Litematica .litematic
+            #   JSON 跑酷地图：必须带合法的 palette、layers、start 和 finish，导入后直接可玩
+            #   Sponge .schem（v2 / v3）、原版结构 .nbt、Litematica .litematic：纯方块文件会变成草稿，等管理员设置起终点
             # 危险方块（命令方块、TNT、刷怪笼等）和水/岩浆会自动清除；方块实体（箱子里的东西、告示牌文字等）不保留。
             # 以 # 开头的行和空行会被忽略；删掉一行不会删除已经导入的地图。
             #
@@ -88,7 +94,9 @@ final class ParkourImporter {
         String error;
 
         String displayName() {
-            return nameOverride != null ? nameOverride : derivedName;
+            if (nameOverride != null) return nameOverride;
+            if (derivedName != null) return derivedName;
+            return line != null ? line : "第 " + lineNo + " 行";
         }
 
         String difficulty() {
@@ -106,8 +114,16 @@ final class ParkourImporter {
     private final JiangHu plugin;
     private final File dir, mapsDir, draftsDir, linksFile, stateFile;
     private final Map<String, State> states = new HashMap<>();
+    private static final long BODY_TIMEOUT_MS = Math.max(200L,
+            Long.getLong("miniworld.parkour.downloadTimeoutMs", 30_000L));
     private final Map<String, Draft> drafts = new LinkedHashMap<>();
-    private final Set<String> inflight = new HashSet<>();
+    private final Set<String> inflight = ConcurrentHashMap.newKeySet();
+    private final Set<InputStream> activeStreams = ConcurrentHashMap.newKeySet();
+    private final ScheduledExecutorService watchdog = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "MiniWorld-ParkourDownload");
+        t.setDaemon(true);
+        return t;
+    });
     private final HttpClient http;
     private String lastFingerprint;
     private String savedFingerprint;
@@ -145,7 +161,23 @@ final class ParkourImporter {
         closed = true;
         if (scanTask != -1) Bukkit.getScheduler().cancelTask(scanTask);
         scanTask = -1;
+        for (InputStream in : activeStreams) closeQuietly(in);
+        activeStreams.clear();
+        watchdog.shutdownNow();
         http.shutdownNow();
+        inflight.clear();
+    }
+
+    private static void closeQuietly(InputStream in) {
+        if (in == null) return;
+        try {
+            in.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static String timeoutText() {
+        return Math.max(1L, (BODY_TIMEOUT_MS + 999L) / 1000L) + " 秒";
     }
 
     // ---------- 持久化 ----------
@@ -410,6 +442,27 @@ final class ParkourImporter {
         if (changed) saveStates();
     }
 
+    void markDraftCancelled(String id) {
+        markTargetGone(id, "draft", "草稿已取消（" + id + "）");
+    }
+
+    void markMapDeleted(String id) {
+        markTargetGone(id, "done", "地图已删除（" + id + "）");
+    }
+
+    private void markTargetGone(String id, String expectedStatus, String error) {
+        boolean changed = false;
+        for (State s : states.values()) {
+            if (expectedStatus.equals(s.status) && id.equals(s.mapId)) {
+                s.status = "error";
+                s.error = error;
+                s.time = System.currentTimeMillis();
+                changed = true;
+            }
+        }
+        if (changed) saveStates();
+    }
+
     private boolean idTaken(String id) {
         return pk.hasMap(id) || drafts.containsKey(id) || pk.originOf(id) != null
                 || new File(mapsDir, id + ".json").exists() || new File(draftsDir, id + ".json").exists();
@@ -480,23 +533,36 @@ final class ParkourImporter {
             if (st.difficulty != null && !st.difficulty.isEmpty()) s.difficulty = st.difficulty;
             switch (st.status == null ? "" : st.status) {
                 case "done" -> {
-                    s.status = "done";
-                    if (st.mapId != null && pk.hasMap(st.mapId))
+                    if (st.mapId != null && pk.hasMap(st.mapId)) {
+                        s.status = "done";
                         s.statusText = "完成：地图「" + s.name + "」(" + st.mapId + ")";
-                    else
-                        s.statusText = "地图已被删除（" + st.mapId + "）";
+                    } else {
+                        String mid = st.mapId == null ? "" : "（" + st.mapId + "）";
+                        s.status = "error";
+                        s.error = "地图已删除" + mid;
+                        s.statusText = s.error + "，可点一下重新导入";
+                        s.retryable = true;
+                    }
                 }
                 case "draft" -> {
-                    s.status = "draft";
-                    if (st.mapId != null && drafts.containsKey(st.mapId))
+                    if (st.mapId != null && drafts.containsKey(st.mapId)) {
+                        s.status = "draft";
                         s.statusText = "草稿待设置起终点：草稿 " + st.mapId;
-                    else
-                        s.statusText = "草稿已取消（" + st.mapId + "）";
+                    } else {
+                        String mid = st.mapId == null ? "" : "（" + st.mapId + "）";
+                        s.status = "error";
+                        s.error = "草稿已取消" + mid;
+                        s.statusText = s.error + "，可点一下重新导入";
+                        s.retryable = true;
+                    }
                 }
                 default -> {
                     s.status = "error";
                     s.error = st.error == null ? "未知错误" : st.error;
-                    s.statusText = "失败：" + s.error;
+                    if (s.error.startsWith("地图已删除") || s.error.startsWith("草稿已取消"))
+                        s.statusText = s.error + "，可点一下重新导入";
+                    else
+                        s.statusText = "失败：" + s.error;
                     s.retryable = true;
                 }
             }
@@ -536,6 +602,11 @@ final class ParkourImporter {
         }
         if (target.error != null) {
             JiangHu.msg(p, "&c这一行格式不对：" + target.error + "，请先改 links.txt");
+            return;
+        }
+        String blocked = retryBlockedReason(states.get(target.hash));
+        if (blocked != null) {
+            JiangHu.msg(p, "&7" + blocked);
             return;
         }
         if (inflight.contains(target.hash)) {
@@ -582,6 +653,11 @@ final class ParkourImporter {
             JiangHu.msg(sender, "&c这一行格式不对：" + target.error + "，请先改 links.txt");
             return;
         }
+        String blocked = retryBlockedReason(states.get(target.hash));
+        if (blocked != null) {
+            JiangHu.msg(sender, "&7" + blocked);
+            return;
+        }
         if (inflight.contains(target.hash)) {
             JiangHu.msg(sender, "&7这行正在下载，请稍等");
             return;
@@ -590,6 +666,15 @@ final class ParkourImporter {
         saveStates();
         JiangHu.msg(sender, "&7正在重新下载：" + target.url);
         startDownload(target);
+    }
+
+    private String retryBlockedReason(State st) {
+        if (st == null) return null;
+        if ("done".equals(st.status) && st.mapId != null && pk.hasMap(st.mapId))
+            return "已经导入成功，不需要重试";
+        if ("draft".equals(st.status) && st.mapId != null && drafts.containsKey(st.mapId))
+            return "已经有草稿在等待设置起终点，不需要重试";
+        return null;
     }
 
     // ---------- 扫描与解析 ----------
@@ -630,7 +715,9 @@ final class ParkourImporter {
                 if (!inflight.contains(l.hash)) startDownload(l);
                 continue;
             }
-            if ("done".equals(st.status) || "draft".equals(st.status)) continue;
+            boolean targetOk = ("done".equals(st.status) && st.mapId != null && pk.hasMap(st.mapId))
+                    || ("draft".equals(st.status) && st.mapId != null && drafts.containsKey(st.mapId));
+            if (targetOk) continue;
             if (changed || forceErrors) {
                 if (!inflight.contains(l.hash)) startDownload(l);
             }
@@ -713,33 +800,44 @@ final class ParkourImporter {
     // ---------- 下载（异步） ----------
     private void startDownload(ParsedLine line) {
         if (closed) return;
-        inflight.add(line.hash);
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            ParkourFormats.Prepared prep = null;
-            String error = null;
-            try {
-                byte[] bytes = fetch(line.url);
-                prep = ParkourFormats.prepare(bytes);
-            } catch (ParkourFormats.ImportError e) {
-                error = e.getMessage();
-            } catch (Throwable t) {
-                error = "处理文件出错：" + t;
-                plugin.getLogger().warning("[跑酷导入] 处理文件出错：" + t);
-            }
-            final ParkourFormats.Prepared fprep = prep;
-            final String ferr = error;
-            try {
-                Bukkit.getScheduler().runTask(plugin, () -> {
+        if (!inflight.add(line.hash)) return;
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+                ParkourFormats.Prepared prep = null;
+                String error = null;
+                try {
+                    byte[] bytes = fetch(line.url);
+                    prep = ParkourFormats.prepare(bytes);
+                } catch (ParkourFormats.ImportError e) {
+                    error = e.getMessage();
+                } catch (Throwable t) {
+                    error = "处理文件时出错（看服务器日志）";
+                    plugin.getLogger().log(Level.WARNING, "[跑酷导入] 处理文件出错：" + line.url, t);
+                }
+                final ParkourFormats.Prepared fprep = prep;
+                final String ferr = error;
+                if (closed) {
                     inflight.remove(line.hash);
-                    if (closed) return;
-                    if (ferr != null) fail(line, ferr);
-                    else if (fprep.isJson()) applyJson(line, fprep);
-                    else if (fprep.converted != null) applyConverted(line, fprep.converted);
-                    else fail(line, "无法识别的文件格式");
-                });
-            } catch (Throwable ignored) {
-            }
-        });
+                    return;
+                }
+                try {
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        inflight.remove(line.hash);
+                        if (closed) return;
+                        if (ferr != null) fail(line, ferr);
+                        else if (fprep != null && fprep.isJson()) applyJson(line, fprep);
+                        else if (fprep != null && fprep.converted != null) applyConverted(line, fprep.converted);
+                        else fail(line, "无法识别的文件格式");
+                    });
+                } catch (Throwable t) {
+                    inflight.remove(line.hash);
+                    plugin.getLogger().log(Level.WARNING, "[跑酷导入] 回到主线程处理结果失败", t);
+                }
+            });
+        } catch (Throwable t) {
+            inflight.remove(line.hash);
+            plugin.getLogger().log(Level.WARNING, "[跑酷导入] 启动下载任务失败", t);
+        }
     }
 
     private byte[] fetch(String url) throws ParkourFormats.ImportError {
@@ -750,12 +848,13 @@ final class ParkourImporter {
             throw new ParkourFormats.ImportError("链接格式不对：" + url);
         }
         for (int redirects = 0; ; redirects++) {
+            if (closed) throw new ParkourFormats.ImportError("下载已取消（插件正在停用）");
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (!scheme.equals("http") && !scheme.equals("https"))
                 throw new ParkourFormats.ImportError("只支持 http/https 链接");
             HttpRequest req;
             try {
-                req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
+                req = HttpRequest.newBuilder(uri).timeout(Duration.ofMillis(BODY_TIMEOUT_MS))
                         .header("User-Agent", "MiniWorld-ParkourImporter/1.0").GET().build();
             } catch (IllegalArgumentException e) {
                 throw new ParkourFormats.ImportError("链接格式不对：" + url);
@@ -764,15 +863,23 @@ final class ParkourImporter {
             try {
                 resp = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
             } catch (HttpTimeoutException e) {
-                throw new ParkourFormats.ImportError("下载超时（30 秒）");
+                throw new ParkourFormats.ImportError("下载超时（" + timeoutText() + "）");
             } catch (IOException e) {
                 throw new ParkourFormats.ImportError("下载失败（连接不上或网络错误）");
+            } catch (IllegalArgumentException e) {
+                // JDK HttpClient 解析非法 Content-Length 时会在 send 内部直接抛这个异常
+                throw new ParkourFormats.ImportError("下载失败：Content-Length 响应头格式不对");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new ParkourFormats.ImportError("下载被中断");
             }
             int code = resp.statusCode();
-            try (InputStream raw = resp.body()) {
+            InputStream raw = resp.body();
+            if (raw == null) throw new ParkourFormats.ImportError("下载失败：没有响应内容");
+            activeStreams.add(raw);
+            AtomicBoolean timedOut = new AtomicBoolean(false);
+            ScheduledFuture<?> deadline = null;
+            try {
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                     String loc = resp.headers().firstValue("Location").orElse(null);
                     if (loc == null || loc.isBlank()) throw new ParkourFormats.ImportError("下载失败：HTTP " + code);
@@ -792,14 +899,24 @@ final class ParkourImporter {
                 if (code < 200 || code >= 300) throw new ParkourFormats.ImportError("下载失败：HTTP " + code);
                 boolean gz = resp.headers().firstValue("Content-Encoding")
                         .map(v -> v.toLowerCase(Locale.ROOT).contains("gzip")).orElse(false);
-                long cl = resp.headers().firstValueAsLong("Content-Length").orElse(-1L);
+                long cl;
+                try {
+                    cl = resp.headers().firstValueAsLong("Content-Length").orElse(-1L);
+                } catch (NumberFormatException e) {
+                    throw new ParkourFormats.ImportError("下载失败：Content-Length 响应头格式不对");
+                }
                 if (!gz && cl > ParkourFormats.MAX_DOWNLOAD)
                     throw new ParkourFormats.ImportError("文件太大（超过 8 MiB）");
+                deadline = watchdog.schedule(() -> {
+                    timedOut.set(true);
+                    closeQuietly(raw);
+                }, BODY_TIMEOUT_MS, TimeUnit.MILLISECONDS);
                 InputStream in = raw;
                 if (gz) {
                     try {
                         in = new GZIPInputStream(raw);
                     } catch (IOException e) {
+                        if (timedOut.get()) throw new ParkourFormats.ImportError("下载超时（" + timeoutText() + "）");
                         throw new ParkourFormats.ImportError("下载内容解压失败（不是有效的 gzip）");
                     }
                 }
@@ -808,16 +925,21 @@ final class ParkourImporter {
                 int n;
                 try {
                     while ((n = in.read(buf)) > 0) {
+                        if (timedOut.get()) throw new ParkourFormats.ImportError("下载超时（" + timeoutText() + "）");
                         if (out.size() + n > ParkourFormats.MAX_DOWNLOAD)
                             throw new ParkourFormats.ImportError("文件太大（超过 8 MiB）");
                         out.write(buf, 0, n);
                     }
                 } catch (IOException e) {
+                    if (timedOut.get()) throw new ParkourFormats.ImportError("下载超时（" + timeoutText() + "）");
                     throw new ParkourFormats.ImportError("下载中断（连接不上或网络错误）");
                 }
+                if (timedOut.get()) throw new ParkourFormats.ImportError("下载超时（" + timeoutText() + "）");
                 return out.toByteArray();
-            } catch (IOException e) {
-                // 关闭流失败不影响结果
+            } finally {
+                if (deadline != null) deadline.cancel(false);
+                activeStreams.remove(raw);
+                closeQuietly(raw);
             }
         }
     }
@@ -887,6 +1009,9 @@ final class ParkourImporter {
     }
 
     private static String parseError(Throwable t) {
+        if (t instanceof NumberFormatException || t instanceof UnsupportedOperationException
+                || t instanceof ArithmeticException || t instanceof ClassCastException)
+            return "JSON 字段格式不对";
         if (t instanceof com.google.gson.JsonParseException || t instanceof IllegalStateException)
             return "JSON 格式不对（解析失败）";
         String msg = t.getMessage();

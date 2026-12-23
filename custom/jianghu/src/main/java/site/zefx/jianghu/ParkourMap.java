@@ -69,15 +69,6 @@ final class ParkourMap {
     }
 
     static ParkourMap parse(String json) {
-        return parse(json, false);
-    }
-
-    /** 内置地图：容忍 palette 里无效的方块（旧版就是记日志跳过），导入/外部地图仍严格校验 */
-    static ParkourMap parseBuiltin(String json) {
-        return parse(json, true);
-    }
-
-    private static ParkourMap parse(String json, boolean lenient) {
         JsonObject o = JsonParser.parseString(json).getAsJsonObject();
         String id = reqString(o, "id");
         String name = reqString(o, "name");
@@ -163,7 +154,7 @@ final class ParkourMap {
                 else moreBad = true;
             }
         }
-        if (!bad.isEmpty() && !lenient)
+        if (!bad.isEmpty())
             throw new IllegalArgumentException("不支持的方块：" + String.join("、", bad) + (moreBad ? " 等" : ""));
         int blocks = 0;
         for (int y = 0; y < sy; y++) {
@@ -174,10 +165,8 @@ final class ParkourMap {
                     char ch = row.charAt(x);
                     if (ch == '.' || ch == ' ') continue;
                     BlockData bd = data.get(ch);
-                    if (bd == null) {
-                        if (lenient) continue;
+                    if (bd == null)
                         throw new IllegalArgumentException("第 " + y + " 层第 " + z + " 行有未定义的字符: " + ch);
-                    }
                     if (!bd.getMaterial().isAir() && ++blocks > MAX_BLOCKS)
                         throw new IllegalArgumentException("方块太多：超过 " + MAX_BLOCKS + " 个");
                 }

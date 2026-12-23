@@ -65,6 +65,7 @@ final class ParkourEditor implements Listener {
         List<int[]> checkpoints;
         float spawnYaw;
         ParkourManager.Origin savedOrigin;
+        int savedSlot;
         final ItemStack[] savedInv = new ItemStack[6];
         final Deque<Undo> undo = new ArrayDeque<>();
 
@@ -116,7 +117,6 @@ final class ParkourEditor implements Listener {
             return false;
         }
         String key = id.trim().toLowerCase(Locale.ROOT);
-        if (edits.containsKey(p.getUniqueId())) endEditing(p, true, false, null);
         ParkourImporter imp = pk.importer();
         ParkourImporter.Draft draft = imp.draft(key);
         ParkourMap map = draft == null ? pk.mapById(key) : null;
@@ -129,8 +129,8 @@ final class ParkourEditor implements Listener {
             return false;
         }
         String targetId = draft != null ? draft.id : map.id;
-        for (Edit e : edits.values()) {
-            if (e.id.equals(targetId)) {
+        for (var en : edits.entrySet()) {
+            if (!en.getKey().equals(p.getUniqueId()) && en.getValue().id.equals(targetId)) {
                 JiangHu.msg(p, "&c已经有管理员在编辑「" + targetId + "」，等对方完成或取消");
                 return false;
             }
@@ -194,9 +194,11 @@ final class ParkourEditor implements Listener {
             e.finish = map.finish.clone();
             e.spawnYaw = map.spawnYaw;
         }
-        // 结束进行中的跑酷会话，避免编辑时被当成在玩
-        pk.leave(p, false);
+        if (edits.containsKey(p.getUniqueId())) endEditing(p, true, false, null);
+        // 先把正在跑酷的管理员送回进跑酷前的位置，再记下编辑前位置；否则编辑完回不到跑酷前
+        pk.leave(p, true);
         e.savedOrigin = new ParkourManager.Origin(p.getLocation(), p.getGameMode(), p.getAllowFlight(), p.isFlying());
+        e.savedSlot = p.getInventory().getHeldItemSlot();
         for (int i = 0; i < 6; i++) {
             ItemStack it = p.getInventory().getItem(i);
             e.savedInv[i] = it == null ? null : it.clone();
@@ -236,6 +238,7 @@ final class ParkourEditor implements Listener {
         for (int i = 0; i < 6; i++) {
             p.getInventory().setItem(i, e.savedInv[i] == null ? null : e.savedInv[i].clone());
         }
+        p.getInventory().setHeldItemSlot(Math.max(0, Math.min(8, e.savedSlot)));
         ParkourManager.Origin so = e.savedOrigin;
         boolean moved = false;
         if (teleport && !quitting) {
@@ -559,14 +562,16 @@ final class ParkourEditor implements Listener {
         if (o != null && w != null) pk.clearBox(w, o, d.sx, d.sy, d.sz);
         pk.removeOrigin(d.id);
         imp.removeDraft(d.id);
-        if (edits.containsKey(requester.getUniqueId())) endEditing(requester, true, false, null);
+        imp.markDraftCancelled(d.id);
+        Edit re = edits.get(requester.getUniqueId());
+        if (re != null && re.id.equals(d.id)) endEditing(requester, true, false, null);
         JiangHu.msg(requester, "&a已取消导入「" + d.name + "」，草稿方块和原点已清除");
         plugin.getLogger().info("[跑酷导入] 已取消草稿 " + d.id + "：「" + d.name + "」");
         return true;
     }
 
     boolean deleteImportedMap(CommandSender sender, String id) {
-        if (!(sender instanceof Player p) || !AdminMode.active(p)) {
+        if (!AdminMode.active(sender)) {
             JiangHu.msg(sender, "&c这个命令只有管理员能用（先在菜单里开启管理模式）");
             return false;
         }
@@ -595,11 +600,7 @@ final class ParkourEditor implements Listener {
         }
         int sx = m.layers.get(0).get(0).length(), sy = m.layers.size(), sz = m.layers.get(0).size();
         int[] o = pk.originOf(m.id);
-        if (o != null) {
-            World w = pk.worldIfLoaded();
-            if (w == null) w = pk.world();
-            if (w != null) pk.clearBox(w, o, sx, sy, sz);
-        }
+        // 先删文件：删文件失败就直接返回，世界方块和内存地图保持原样
         File f = pk.importedFile(m.id);
         if (f == null) f = pk.importer().mapFile(m.id);
         try {
@@ -608,10 +609,16 @@ final class ParkourEditor implements Listener {
             JiangHu.msg(sender, "&c删除地图文件失败：" + ex.getMessage());
             return false;
         }
+        if (o != null) {
+            World w = pk.worldIfLoaded();
+            if (w == null) w = pk.world();
+            if (w != null) pk.clearBox(w, o, sx, sy, sz);
+        }
         pk.removeOrigin(m.id);
         pk.removeImportedMapMemory(m.id);
         pk.removeRecordsForMap(m.id);
         pk.rebuildMarkersNow();
+        pk.importer().markMapDeleted(m.id);
         JiangHu.msg(sender, "&a已删除导入地图「" + m.name + "」(" + m.id + ")，方块、地图文件和成绩记录已清除");
         plugin.getLogger().info("[跑酷导入] 已删除导入地图 " + m.id + "：「" + m.name + "」");
         return true;

@@ -279,7 +279,7 @@ final class ParkourManager implements Listener {
         List<ParkourMap> parsed = new ArrayList<>();
         for (String fn : raw.keySet()) {
             try {
-                parsed.add(ParkourMap.parseBuiltin(raw.get(fn)));
+                parsed.add(ParkourMap.parse(raw.get(fn)));
             } catch (Throwable t) {
                 plugin.getLogger().warning("跑酷地图 " + fn + " 解析失败，跳过：" + t.getMessage());
             }
@@ -1304,7 +1304,7 @@ final class ParkourManager implements Listener {
     }
 
     private boolean requireAdmin(CommandSender sender) {
-        if (sender instanceof Player p && AdminMode.active(p)) return true;
+        if (AdminMode.active(sender)) return true;
         JiangHu.msg(sender, "&c这个命令只有管理员能用（先在菜单里开启管理模式）");
         return false;
     }

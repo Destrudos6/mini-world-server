@@ -189,7 +189,9 @@ export class TestServer {
 
   // ---------- 开服 / 关服 / 控制台 ----------
   async start({ heap = 1536, firstBoot = false } = {}) {
-    const args = [`-Xms512M`, `-Xmx${heap}M`, "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", "-Dterminal.jline=false", "-Dterminal.ansi=false", "-jar", "paper.jar", "--nogui"];
+    const parkourTimeout = process.env.MWT_PARKOUR_TIMEOUT_MS || "3000"; // 测试里缩短链接下载读超时（生产默认 30 秒）
+    const args = [`-Xms512M`, `-Xmx${heap}M`, "-XX:+UseG1GC", "-Dfile.encoding=UTF-8", "-Dterminal.jline=false", "-Dterminal.ansi=false",
+      `-Dminiworld.parkour.downloadTimeoutMs=${parkourTimeout}`, "-jar", "paper.jar", "--nogui"];
     this.lines = [];
     this.startIndex = 0;
     const log = fs.createWriteStream(this.logFile, { flags: "a" });

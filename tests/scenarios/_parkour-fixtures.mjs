@@ -308,7 +308,7 @@ export function makeFixtures(base) {
     id: "fixed_retry",
     name: "修好的图",
     difficulty: "进阶",
-    tags: ["导入"],
+    tags: ["测试", "导入"],
     description: "重试成功后导入",
     size: [3, 2, 1],
     palette: { S: "minecraft:stone", P: "minecraft:oak_planks" },
@@ -317,7 +317,60 @@ export function makeFixtures(base) {
     checkpoints: [],
     finish: [2, 1, 0],
     spawn_yaw: 0,
-    time_limit: 0,
+    time_limit: 75,
+  }));
+
+  // 单层平图（裁剪后 6×1×1，转换时应自动补一层顶部空气 → 6×2×1）
+  const gFlat = emptyGrid(6, 1, 1);
+  for (let x = 0; x < 6; x++) gFlat[0][0][x] = "minecraft:stone";
+  const flat = spongeV3(6, 1, 1, { "minecraft:air": 0, "minecraft:stone": 1 }, gFlat);
+
+  // 高度正好 200 层（达到 MAX_SY）：顶部没法再留空气，应明确报错
+  const gTall = emptyGrid(1, 200, 1);
+  for (let y = 0; y < 200; y++) gTall[y][0][0] = "minecraft:stone";
+  const tall = spongeV3(1, 200, 1, { "minecraft:air": 0, "minecraft:stone": 1 }, gTall);
+
+  // 畸形 varint：6 个字节都带续位，第 6 字节前必须拒绝（不能左移溢出静默错块）
+  const badVarint = zlib.gzipSync(nbtRoot({
+    Schematic: C({
+      Version: I(3),
+      DataVersion: I(4000),
+      Width: SH(1), Height: SH(1), Length: SH(1),
+      Blocks: C({
+        Palette: C({ "minecraft:air": I(0), "minecraft:stone": I(1) }),
+        Data: BA([0x80, 0x80, 0x80, 0x80, 0x80, 0x00]),
+        BlockEntities: LI(T.compound, []),
+      }),
+    }),
+  }));
+
+  // 合法 JSON 但字段类型不对（time_limit 是字符串）→ 应报「JSON 字段格式不对」
+  const badField = Buffer.from(JSON.stringify({
+    id: "bad_field",
+    name: "坏字段",
+    difficulty: "进阶",
+    size: [3, 2, 1],
+    palette: { S: "minecraft:stone" },
+    layers: [["SSS"], ["..."]],
+    start: [0, 1, 0],
+    checkpoints: [],
+    finish: [2, 1, 0],
+    time_limit: "abc",
+  }));
+
+  // Litematica 极端负尺寸（Integer.MIN_VALUE）：必须中文报错，不能 NegativeArraySizeException/AIOOBE
+  const badLite = zlib.gzipSync(nbtRoot({
+    MinecraftDataVersion: I(4000),
+    Version: I(6),
+    Metadata: C({ Name: S("bad_lite") }),
+    Regions: C({
+      Bad: C({
+        Position: C({ x: I(0), y: I(0), z: I(0) }),
+        Size: C({ x: I(-2147483648), y: I(1), z: I(1) }),
+        BlockStatePalette: LI(T.compound, paletteCompound([["minecraft:air", null], ["minecraft:stone", null]])),
+        BlockStates: LA([0n]),
+      }),
+    }),
   }));
 
   // 路径 -> Buffer（/bad.json 可被测试替换成有效地图，用来测试失败后重试成功）
@@ -333,6 +386,11 @@ export function makeFixtures(base) {
     "/page.html": Buffer.from("<!DOCTYPE html><html><body>not a map</body></html>"),
     "/old.schem": oldSchem,
     "/archive.zip": Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00]),
+    "/flat.schem": flat,
+    "/tall.schem": tall,
+    "/bad_varint.schem": badVarint,
+    "/bad_field.json": badField,
+    "/bad_litematic.litematic": badLite,
   };
   return { files, fixedRetry, base };
 }

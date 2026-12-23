@@ -74,6 +74,7 @@ function makeT(sc, env) {
   const res = { id: sc.id, title: sc.title, status: "pass", steps: [], notes: [], shots: [], ms: 0 };
   const bots = [];
   const clients = [];
+  const cleanups = [];
   const t = {
     ...env,
     res,
@@ -124,7 +125,15 @@ function makeT(sc, env) {
       await sleep(3000);
       return c;
     },
-    async cleanup() {
+    /** 注册清理动作（t.cleanup(fn)）：剧本中途失败也会在机器人下线前依次执行；不带参数则执行全部清理 */
+    async cleanup(fn) {
+      if (typeof fn === "function") {
+        cleanups.push(fn);
+        return;
+      }
+      for (const f of cleanups.splice(0).reverse()) {
+        try { await f(); } catch (e) { ctx.warn(`清理失败：${e.message || e}`); }
+      }
       for (const b of bots) await b.quit().catch(() => {});
       for (const c of clients) await c.stop().catch(() => {});
       out.end();

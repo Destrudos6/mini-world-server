@@ -10,6 +10,8 @@ sh scripts/test/run.sh full       # full：quick 的全部 + 官方客户端截�
 sh scripts/test/run.sh quick 04 shop   # 只跑名字里含 04 或 shop 的剧本
 sh scripts/test/run.sh list       # 列出全部剧本
 sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查用，见第 6 节）
+sh scripts/test/run-with-retry.sh quick  # 失败等一会儿后只重跑失败剧本（最多重试一次）
+MWT_SHARD=1/3 sh scripts/test/run.sh quick  # 只跑 1/3 分片（并行拆任务用，见第 7 节）
 ```
 
 - 退出码：`0` 全部通过，`1` 有剧本失败，`2` 测试环境本身没搭起来。
@@ -26,6 +28,8 @@ sh scripts/test/run.sh serve      # 只把环境搭起来不跑剧本（排查�
   | `MWT_DISPLAY` | 自动开一个 Xvfb | 用已有的 X 屏幕（如 `:99`） |
   | `MWT_KEEP=1` | | 测完不删临时目录 |
   | `MWT_ATTACH=1` | | 接到 `serve` 开着的环境上跑剧本（省开服时间） |
+  | `MWT_SHARD=i/n` | | 只跑第 i 个分片（共 n 个）；按文件名排序取模，互不重叠且结果稳定 |
+  | `MWT_RETRY_DELAY` | `60` | `run-with-retry.sh` 首次失败后等待多少秒再重跑（0 为立即） |
   | `BOT_VERSION` | `26.1` | 机器人用的协议版本 |
 
 ## 2. 原理
@@ -71,7 +75,7 @@ run.sh ─ 准备 JDK/Gradle/npm 依赖/浏览器
 | 08-moon | 血月/黑月/死月开关（标题、怪被加强、结束广播）；死月怪物拆石头、带数据的箱子保留、天亮后复原；月相金币倍率只在主世界生效（黑月/死月下界、末地杀普通怪没有倍率，主世界对照有 4/10 倍，下界带月相标记的怪仍按标记 4 倍）；月相凋零召唤、伤害按倍数折算、能打死 |
 | 09-moon-items | 代表性月相道具：飞行券包、催熟粉、连锁斧、雷击箭等实际使用的效果；洞穴探测器使用后冷却写进玩家 PDC（`BukkitValues."jianghu:jh_cd_ore_finder"` 是约 30 秒后的到期毫秒时间戳） |
 | 10-resource-pack | 资源包合成（只剩首领模型 + 道具外观，不再含/提示 MCGUI 菜单界面；解压后检查 pack.mcmeta 和 credits.txt 的新文案）→ 传网页 → 进服收到包请求，地址/哈希和实际文件一致；拒绝也能玩 |
-| 11-web | 网页（见上）；网页商店新商品购买、`/icons/*.png`（含盾牌和新商品）返回 200 PNG、盾牌/不死图腾/附魔金苹果卡片图片真正加载成功（`naturalWidth > 0`）；配置加载失败页（拦截 `/api/config` 模拟断网、非 JSON、`{error}`，登录页和已登录页都显示「配置加载失败」+重试按钮、无 pageerror、重试后恢复）；直接调 Worker 接口验证 `/api/server/earn` 带 `rid` 幂等（同 rid 返回原 granted + 当前 today/coins/cap、跨玩家/非法 rid 被拒）与无 rid 兼容、`/api/server/charge` 带 `rid` 幂等（重放不重复扣、业务失败不记 rid、无 rid 兼容）、Boss 上限返回 `cap=100`；`/api/server/sync` 对离线玩家只下发 `focus`/`setlevel`/`claim`/`title`、不下发 `give`/`levelup`/`fly`/`pwconfirm`（在线玩家的事件都下发且排在离线事件前，离线 `pwconfirm` 上线后仍会下发），`/api/board` 的 `focusing` 只含未到期会话、过期 `running` 会话仍能 `/api/focus/finish` 正常结算（今日分钟/番茄数照旧；用不在游戏里的玩家，避开在线时插件先自动结算）；`/api/server/ack` 无密钥/错密钥 403、立即确认后 sync 不再下发、重复 id 幂等去重、无效 id 和非数组参数被忽略；`/api/board` 的 focusing 不含 `label`/`running_label` 且不含标签内容；`/api/server/sync` 的 `running_label`（去 `§` 色码/控制字符/压缩空白、空标签/无字段/非字符串为空串、取消/结算后为空串、按码点截 30 且不拆 emoji，保留 `running`/`running_total` 等旧字段类型和值；`/api/status`、`/api/server/admin`、`/api/admin`、`/api/board` 不含标签）；专注页底部与首次完成后显示连续天数、金币加成/再连续天数、下一级解锁（Lv1/Lv2 还差小时，`/api/me` 保留旧 `streak` 并返回 `streak_days/streak_mult/streak_next/next_unlock`）；EventWeb 的 focus 事件同时带旧字段和 `first_today/streak/streak_bonus`；`/api/history` 返回 `ledger/days/focus/tags`（只含本人 done、按完成时间倒序、空/纯空格标签归「未填」、近 7 天标签聚合和金币），未登录 401，`/api/board`/`/api/status` 不含标签；记录页显示「近 7 天标签」「最近专注」「金币流水」、北京时间、分钟和金币，含 HTML 标签被转义（无注入 img），旧响应 `{ledger:[],days:[]}` 各区块显示空态且无脚本错误；满级 ToastWeb 通过网页开始/`finishFocus()` 完成 25 分钟首个番茄 toast/Notification 含「今日首个双倍」和 +20 金币、同日 45 分钟 +18 金币不再提示双倍/连续、满级底部显示全部等级奖励已解锁；前端和 Worker 纯函数校验倍率/下一档/空档/顺延/旧字段回退/标签归一化和北京时间 |
+| 11-web | 网页（见上）；网页商店新商品购买、`/icons/*.png`（含盾牌和新商品）返回 200 PNG、盾牌/不死图腾/附魔金苹果卡片图片真正加载成功（`naturalWidth > 0`）；配置加载失败页（拦截 `/api/config` 模拟断网、非 JSON、`{error}`，登录页和已登录页都显示「配置加载失败」+重试按钮、无 pageerror、重试后恢复）；直接调 Worker 接口验证 `/api/server/earn` 带 `rid` 幂等（同 rid 返回原 granted + 当前 today/coins/cap、跨玩家/非法 rid 被拒）与无 rid 兼容、`/api/server/charge` 带 `rid` 幂等（重放不重复扣、业务失败不记 rid、无 rid 兼容）、Boss 上限返回 `cap=100`；`/api/server/sync` 对离线玩家只下发 `focus`/`setlevel`/`claim`/`title`、不下发 `give`/`levelup`/`fly`/`pwconfirm`（在线玩家的事件都下发且排在离线事件前，离线 `pwconfirm` 上线后仍会下发），`/api/board` 的 `focusing` 只含未到期会话、过期 `running` 会话仍能 `/api/focus/finish` 正常结算（今日分钟/番茄数照旧；用不在游戏里的玩家，避开在线时插件先自动结算）；`/api/server/ack` 无密钥/错密钥 403、立即确认后 sync 不再下发、重复 id 幂等去重、无效 id 和非数组参数被忽略；`/pack.zip` 带哈希 ETag、匹配 `If-None-Match` 返回 304、复用内存缓存后再次下载内容仍一致；`/api/board` 的 focusing 不含 `label`/`running_label` 且不含标签内容；`/api/server/sync` 的 `running_label`（去 `§` 色码/控制字符/压缩空白、空标签/无字段/非字符串为空串、取消/结算后为空串、按码点截 30 且不拆 emoji，保留 `running`/`running_total` 等旧字段类型和值；`/api/status`、`/api/server/admin`、`/api/admin`、`/api/board` 不含标签）；专注页底部与首次完成后显示连续天数、金币加成/再连续天数、下一级解锁（Lv1/Lv2 还差小时，`/api/me` 保留旧 `streak` 并返回 `streak_days/streak_mult/streak_next/next_unlock`）；EventWeb 的 focus 事件同时带旧字段和 `first_today/streak/streak_bonus`；`/api/history` 返回 `ledger/days/focus/tags`（只含本人 done、按完成时间倒序、空/纯空格标签归「未填」、近 7 天标签聚合和金币），未登录 401，`/api/board`/`/api/status` 不含标签；记录页显示「近 7 天标签」「最近专注」「金币流水」、北京时间、分钟和金币，含 HTML 标签被转义（无注入 img），旧响应 `{ledger:[],days:[]}` 各区块显示空态且无脚本错误；满级 ToastWeb 通过网页开始/`finishFocus()` 完成 25 分钟首个番茄 toast/Notification 含「今日首个双倍」和 +20 金币、同日 45 分钟 +18 金币不再提示双倍/连续、满级底部显示全部等级奖励已解锁；前端和 Worker 纯函数校验倍率/下一档/空档/顺延/旧字段回退/标签归一化和北京时间 |
 | 12-client-screens | 真客户端截图（只在 full）：暮色三首领、背包里全部月相道具、精灵猫和原生 Dialog 主菜单（截图说明含连续加成/下一档、下一级解锁或满级提示、今日复活摘要、在线摘要行）及「我的家」「我的领地」「在线玩家」「今日复活」「新手指南」子页 |
 | 14-branding-i18n | 品牌统一与中文补丁：插件名 MiniWorld、旧目录迁移、聊天前缀「迷你世界」、随身背包中文界面、进退服不广播、网页品牌、各插件中文配置就位 |
 | 15-spirits | 精灵：首次打开送空抓宠球、抓宠球结契猫/狼成功后消耗（背包里消失、界面回到「结契抓宠球」、1/6→2/6，不能再用同一颗球签第二只）、普通牛收进球再放出来不消耗、空球/普通动物/已结契的猫结契失败不消耗且球里的猫还在、召唤跟随、`miniworld:spirit_*` 实体键、猫被动属性、空手右键精灵狼正常坐下/站起且不弹「不能收进球里」、拿抓宠球右键仍拦截、专注 55 小时解锁三阶狼技能；低矮兔子按真实客户端补发 `use_item` 抓取不会立刻放出、满球再点动物不放出、保护窗口后正常放宠、两包隔 80ms 到达仍能抓；`spirits.yml` 保存后无残留 `.tmp` |
@@ -151,6 +155,8 @@ export default {
 
 ## 7. GitHub Actions（`.github/workflows/test.yml`）
 
+> 提效脚本（分片 `MWT_SHARD`、只重跑失败剧本 `scripts/test/run-with-retry.sh`）已经可用，但 workflow 尚未接线（当前 GitHub 登录缺少 `workflow` 权限）；改 workflow 时见 PR 描述里的 `test.yml` 参考方案。
+
 工作流分两个 job：先跑「决定测试模式」（`plan`，几秒钟，用 `git diff` 看这次改了哪些文件），再跑 `quick` 或 `full（含真客户端截图）`。
 
 | 触发 | 跑什么 |
@@ -185,6 +191,19 @@ export default {
 - 并发：同一分支的新推送 / PR 新提交会取消还在跑的旧一轮（不管旧的是 quick 还是 full）；定时和手动各自一组，互不取消。被取消的运行显示灰色「cancelled」，不算失败。
 - 只读权限（`contents: read`），不部署任何东西，不需要任何密钥。
 - 摘要页最上面有「测试模式：full/quick」和原因，触发 full 时列出是哪些文件。
+
+### 失败只重跑一次
+
+`sh scripts/test/run-with-retry.sh quick`（或 `full`）第一次跑完整流程；如果非 0 退出，会把首轮报告原样备份到 `test-report-attempt1/`，等待 `MWT_RETRY_DELAY` 秒后读取 `results.json`：
+- 有具体剧本失败 → 只带这些剧本 id 重跑（跳开已通过的剧本，但仍会重新编译/开服）；
+- 只失败在 `00-startup`（开服日志检查）→ 有手动筛选参数就按原参数重跑，否则只跑第一个剧本做冒烟；
+- 没有 `results.json`、编译失败或测试环境没搭起来 → 按原参数重跑一次。
+
+重试结果写回 `test-report/`，退出码以第二次为准（第二次还失败仍然返回非 0）。
+
+### 并行分片
+
+`MWT_SHARD=1/3`、`2/3`、`3/3` 可以让三个任务各起一套独立测试服并行跑 quick（或 full）；分片按剧本文件名排序后取模，合起来正好是不重复的全集。分片内没有匹配剧本时以 0 退出（避免 CI 空分片误报失败）。注意分片只拆分剧本；`00-startup` 和编译仍会在每个分片各做一次。
 
 ## 8. 已知局限
 

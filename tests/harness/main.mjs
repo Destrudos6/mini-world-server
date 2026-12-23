@@ -11,14 +11,23 @@ import { GameClient } from "./client.mjs";
 import { loadIgnore, findProblems } from "./logcheck.mjs";
 import { writeReport, actionsSummary } from "./report.mjs";
 import { resetWorld } from "../scenarios/_lib.mjs";
+import { parseShard, selectScenarios } from "./selection.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const args = process.argv.slice(2);
 let mode = "quick";
 if (["quick", "full", "list", "serve"].includes(args[0])) mode = args.shift();
 const filters = args;
+let shard = null;
+try {
+  shard = parseShard(process.env.MWT_SHARD);
+} catch (e) {
+  console.error(`[测试] ${e.message}`);
+  process.exit(2);
+}
 
 const ctx = {
+  shard,
   root: ROOT,
   mode,
   cache: process.env.MWT_CACHE || path.join(process.env.HOME || "/tmp", ".cache", "mws-test"),
@@ -49,7 +58,7 @@ async function loadScenarios() {
 }
 
 function pick(list) {
-  return list.filter((s) => s.modes.includes(mode) && (!filters.length || filters.some((f) => s.id.includes(f) || s.title.includes(f))));
+  return selectScenarios(list, { mode, filters, shard });
 }
 
 // ---------- 一个剧本的上下文 ----------
@@ -131,7 +140,10 @@ async function main() {
     return 0;
   }
   const scenarios = mode === "serve" ? [] : pick(all);
-  if (!scenarios.length && mode !== "serve") { ctx.say("没有匹配的剧本（sh scripts/test/run.sh list 看全部）"); return 2; }
+  if (!scenarios.length && mode !== "serve") {
+    if (shard) { ctx.say(`分片 ${shard.index}/${shard.total} 在这个模式下没有匹配的剧本，跳过`); return 0; }
+    ctx.say("没有匹配的剧本（sh scripts/test/run.sh list 看全部）"); return 2;
+  }
 
   // 同一台机器上同时只能跑一个（端口、临时目录会打架）
   const pidFile = path.join(path.dirname(ctx.work), path.basename(ctx.work) + ".pid");
@@ -154,7 +166,7 @@ async function main() {
   const started = new Date();
   const commit = (await run("git", ["rev-parse", "--short", "HEAD"], { cwd: ROOT })).out.trim() || "未知";
   const dirty = (await run("git", ["status", "--porcelain"], { cwd: ROOT })).out.trim() ? "（有未提交改动）" : "";
-  ctx.say(`模式 ${mode}，${scenarios.length} 个剧本，提交 ${commit}${dirty}`);
+  ctx.say(`模式 ${mode}${shard ? `（分片 ${shard.index}/${shard.total}）` : ""}，${scenarios.length} 个剧本，提交 ${commit}${dirty}`);
 
   const results = [];
   const envFail = (id, title, err) => results.push({ id, title, status: "fail", error: String(err?.stack || err), steps: [], notes: [], shots: [], ms: 0 });
@@ -165,7 +177,7 @@ async function main() {
     const extra = {
       commit: commit + dirty, started: started.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) + "（北京时间）",
       duration: ((Date.now() - started) / 60000).toFixed(1) + " 分钟",
-      env: `${process.platform}/${process.arch}，Node ${process.version}，机器人协议 ${process.env.BOT_VERSION || "26.1"}`,
+      env: `${process.platform}/${process.arch}，Node ${process.version}，机器人协议 ${process.env.BOT_VERSION || "26.1"}${shard ? `，分片 ${shard.index}/${shard.total}` : ""}`,
       warnings: ctx.warnings, shots: results.reduce((n, r) => n + (r.shots?.length || 0), 0),
     };
     const s = writeReport(ctx, results, extra);

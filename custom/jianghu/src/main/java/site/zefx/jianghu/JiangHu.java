@@ -1518,16 +1518,19 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 粒子尾迹 ----------
     private void trails() {
         for (Player p : Bukkit.getOnlinePlayers()) {
+            UUID id = p.getUniqueId();
+            boolean advanced = p.hasPermission("jianghu.trail.advanced");
+            // 没权限/没开尾迹的玩家不用每 5 tick 复制坐标、算距离；大多数人属于这种情况
+            if (!advanced && !p.hasPermission("jianghu.trail.basic")) { lastLoc.remove(id); continue; }
+            if (!trailOn(p) || p.isInvisible() || p.getGameMode() == GameMode.SPECTATOR) { lastLoc.remove(id); continue; }
             Location now = p.getLocation();
-            Location before = lastLoc.put(p.getUniqueId(), now);
+            Location before = lastLoc.put(id, now);
             if (before == null || before.getWorld() != now.getWorld() || before.distanceSquared(now) < 0.01) continue;
-            if (!p.getPersistentDataContainer().getOrDefault(trailKey, PersistentDataType.BYTE, (byte) 0).equals((byte) 1)) continue;
-            if (p.isInvisible() || p.getGameMode() == GameMode.SPECTATOR) continue;
             Location at = now.clone().add(0, 0.1, 0);
-            if (p.hasPermission("jianghu.trail.advanced")) {
+            if (advanced) {
                 p.getWorld().spawnParticle(Particle.CHERRY_LEAVES, at, 3, 0.25, 0.1, 0.25, 0);
                 p.getWorld().spawnParticle(Particle.ENCHANT, at.clone().add(0, 1, 0), 6, 0.3, 0.4, 0.3, 0.5);
-            } else if (p.hasPermission("jianghu.trail.basic")) {
+            } else {
                 p.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, at, 2, 0.2, 0.05, 0.2, 0);
             }
         }

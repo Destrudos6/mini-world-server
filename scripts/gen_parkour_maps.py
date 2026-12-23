@@ -89,7 +89,7 @@ BLOCK_CHARS = {
     "minecraft:cherry_planks": "j",
     "minecraft:cherry_log": "y",
     "minecraft:deepslate_bricks": "E",
-    "minecraft:blackstone_bricks": "B",
+    "minecraft:polished_blackstone_bricks": "B",
     "minecraft:amethyst_block": "A",
     "minecraft:sea_lantern": "l",
 }
@@ -118,7 +118,7 @@ SCAFFOLDING_BLOCK = "minecraft:scaffolding"
 CHERRY_PLANKS = "minecraft:cherry_planks"
 CHERRY_LOG = "minecraft:cherry_log"
 DEEPSLATE_BRICKS = "minecraft:deepslate_bricks"
-BLACKSTONE_BRICKS = "minecraft:blackstone_bricks"
+BLACKSTONE_BRICKS = "minecraft:polished_blackstone_bricks"
 AMETHYST_BLOCK = "minecraft:amethyst_block"
 SEA_LANTERN = "minecraft:sea_lantern"
 OBSIDIAN = "minecraft:obsidian"

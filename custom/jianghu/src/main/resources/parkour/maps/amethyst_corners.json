@@ -5,7 +5,7 @@
   "tags": ["转角", "精准"],
   "description": "紫晶平台之间不停拐弯，单格落点一个接一个，最后从冰面上一跃而过。",
   "size": [37, 11, 18],
-  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:blackstone_bricks", "I": "minecraft:packed_ice", "l": "minecraft:sea_lantern"},
+  "palette": {"A": "minecraft:amethyst_block", "B": "minecraft:polished_blackstone_bricks", "I": "minecraft:packed_ice", "l": "minecraft:sea_lantern"},
   "layers": [
     [
       "BBBB.................................",

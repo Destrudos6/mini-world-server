@@ -5,17 +5,23 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.bukkit.Bukkit;
+import org.bukkit.block.data.BlockData;
+
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * 一张跑酷地图的数据（来自 jar 里的 parkour/maps/*.json），坐标都是地图局部方块坐标。
+ * 一张跑酷地图的数据（来自 jar 里的 parkour/maps/*.json 或服务器导入的 parkour/maps/*.json），坐标都是地图局部方块坐标。
  * 格式见 docs/parkour-maps.md。
  */
 final class ParkourMap {
-    static final int MAX_SX = 48, MAX_SY = 40, MAX_SZ = 48;
+    static final int MAX_SX = 120, MAX_SY = 200, MAX_SZ = 120;
+    static final int MAX_BLOCKS = 200000;
 
     final String id;
     final String name;
@@ -42,6 +48,24 @@ final class ParkourMap {
         this.finish = finish;
         this.spawnYaw = spawnYaw;
         this.timeLimit = timeLimit;
+    }
+
+    /** 把 palette 里的方块字符串（如 minecraft:oak_stairs[facing=east,half=bottom]）变成 BlockData，必须在主线程调用 */
+    static BlockData blockData(String raw) {
+        if (raw == null) throw new IllegalArgumentException("方块名为空");
+        String s = raw.trim();
+        if (s.isEmpty()) throw new IllegalArgumentException("方块名为空");
+        String key = s.toLowerCase(Locale.ROOT);
+        if (key.indexOf(':') < 0) key = "minecraft:" + key;
+        BlockData bd;
+        try {
+            bd = Bukkit.createBlockData(key);
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(e.getMessage() == null ? "不支持的方块" : e.getMessage(), e);
+        }
+        if (bd == null || bd.getMaterial() == null || !bd.getMaterial().isBlock())
+            throw new IllegalArgumentException("不是方块");
+        return bd;
     }
 
     static ParkourMap parse(String json) {
@@ -102,7 +126,8 @@ final class ParkourMap {
         }
         if (sx <= 0 || sy <= 0 || sz <= 0) throw new IllegalArgumentException("size 不合法");
         if (sx > MAX_SX || sy > MAX_SY || sz > MAX_SZ)
-            throw new IllegalArgumentException("size 超出上限: " + sx + "x" + sy + "x" + sz);
+            throw new IllegalArgumentException("地图太大：" + sx + "×" + sy + "×" + sz + "，最大只能 "
+                    + MAX_SX + "×" + MAX_SY + "×" + MAX_SZ);
         if (m.layers.size() != sy)
             throw new IllegalArgumentException("layers 层数 " + m.layers.size() + " != sy " + sy);
         for (int y = 0; y < sy; y++) {
@@ -113,6 +138,38 @@ final class ParkourMap {
                 int len = layer.get(z).length();
                 if (len != sx)
                     throw new IllegalArgumentException("第 " + y + " 层第 " + z + " 行长度 " + len + " != sx " + sx);
+            }
+        }
+        Map<Character, BlockData> data = new HashMap<>();
+        List<String> bad = new ArrayList<>();
+        boolean moreBad = false;
+        for (var e : m.palette.entrySet()) {
+            try {
+                data.put(e.getKey(), blockData(e.getValue()));
+            } catch (RuntimeException ex) {
+                String base = ParkourFormats.baseOf(e.getValue());
+                if (base.isEmpty()) base = String.valueOf(e.getValue());
+                if (bad.contains(base)) continue;
+                if (bad.size() < 5) bad.add(base);
+                else moreBad = true;
+            }
+        }
+        if (!bad.isEmpty())
+            throw new IllegalArgumentException("不支持的方块：" + String.join("、", bad) + (moreBad ? " 等" : ""));
+        int blocks = 0;
+        for (int y = 0; y < sy; y++) {
+            List<String> layer = m.layers.get(y);
+            for (int z = 0; z < sz; z++) {
+                String row = layer.get(z);
+                for (int x = 0; x < sx; x++) {
+                    char ch = row.charAt(x);
+                    if (ch == '.' || ch == ' ') continue;
+                    BlockData bd = data.get(ch);
+                    if (bd == null)
+                        throw new IllegalArgumentException("第 " + y + " 层第 " + z + " 行有未定义的字符: " + ch);
+                    if (!bd.getMaterial().isAir() && ++blocks > MAX_BLOCKS)
+                        throw new IllegalArgumentException("方块太多：超过 " + MAX_BLOCKS + " 个");
+                }
             }
         }
         checkBounds("start", start, sx, sy, sz);

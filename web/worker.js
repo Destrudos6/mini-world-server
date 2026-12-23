@@ -17,6 +17,10 @@ const RID_KEEP_MS = 7 * 86400000; // 幂等请求编号（earned_rid / charged_r
 const MAINTAIN_EVERY_MS = 3600000; // 清理最多每小时跑一次
 const AUTH_WINDOW_MS = 60000;
 const AUTH_MAX_PER_WINDOW = 30; // 每个 IP 每分钟最多登录 + 注册尝试次数
+const REG_OPEN_MS = 300000; // 首次建库或重置密钥后允许自动注册的窗口（插件重试间隔 60 秒，留 5 分钟）
+const REG_BAD_MAX = 5; // 同一 IP 注册连续失败次数上限，超了锁 REG_BAD_MS
+const REG_BAD_MS = 300000;
+const SYNC_FLUSH_MS = 60000; // 插件同步状态（last_sync）最多每 60 秒或在线名单变化时写库一次
 
 const day = (t = Date.now()) => new Date(t + TZ).toISOString().slice(0, 10);
 // 一个番茄钟算几个「番茄」：25/45/60/90 分钟 = 1/2/3/4 个；其它时长按 45/60/90 分钟分四档
@@ -140,6 +144,9 @@ export class Hub extends DurableObject {
     this._packZip = null;
     this._packZipSha = null;
     this.authHits = new Map();
+    this.regBad = new Map();
+    this._lastSync = null;
+    this._lastSyncFlush = 0;
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS players(uuid TEXT PRIMARY KEY, name TEXT, created INTEGER, focus_sec INTEGER DEFAULT 0,
         coins INTEGER DEFAULT 0, level INTEGER DEFAULT 0, streak INTEGER DEFAULT 0, last_day TEXT DEFAULT '',
@@ -158,24 +165,40 @@ export class Hub extends DurableObject {
       CREATE TABLE IF NOT EXISTS login_fail(name TEXT PRIMARY KEY, count INTEGER, until INTEGER);
       CREATE TABLE IF NOT EXISTS earned_rid(rid TEXT PRIMARY KEY, uuid TEXT, kind TEXT, granted INTEGER, created INTEGER);
       CREATE TABLE IF NOT EXISTS charged_rid(rid TEXT PRIMARY KEY, uuid TEXT, amount INTEGER, created INTEGER);
-      CREATE TABLE IF NOT EXISTS granted_rid(rid TEXT PRIMARY KEY, uuid TEXT NOT NULL, amount INTEGER NOT NULL, created INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS granted_rid(rid TEXT PRIMARY KEY, uuid TEXT NOT NULL, amount INTEGER NOT NULL, created INTEGER NOT NULL,
+        kind TEXT DEFAULT 'coins', extra TEXT DEFAULT '');
+      CREATE TABLE IF NOT EXISTS bought_rid(rid TEXT PRIMARY KEY, uuid TEXT NOT NULL, item TEXT NOT NULL, qty INTEGER NOT NULL, result TEXT NOT NULL, created INTEGER NOT NULL);`);
     this.packTables();
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN mob INTEGER DEFAULT 0"); } catch (e) {}
     try { this.sql.exec("ALTER TABLE daily ADD COLUMN boss INTEGER DEFAULT 0"); } catch (e) {}
     for (const c of ["admin INTEGER DEFAULT 0", "claim_given INTEGER DEFAULT 0", "pw TEXT DEFAULT ''"]) {
       try { this.sql.exec("ALTER TABLE players ADD COLUMN " + c); } catch (e) {}
     }
+    for (const c of ["kind TEXT DEFAULT 'coins'", "extra TEXT DEFAULT ''"]) {
+      try { this.sql.exec("ALTER TABLE granted_rid ADD COLUMN " + c); } catch (e) {}
+    }
     this.sql.exec(`
       CREATE INDEX IF NOT EXISTS idx_events_unacked ON events(id) WHERE acked = 0;
       CREATE INDEX IF NOT EXISTS idx_events_acked ON events(created) WHERE acked = 1;
       CREATE INDEX IF NOT EXISTS idx_focus_running ON focus(uuid) WHERE status = 'running';
       CREATE INDEX IF NOT EXISTS idx_focus_uuid_done ON focus(uuid, status, finished);
+      CREATE INDEX IF NOT EXISTS idx_focus_done_at ON focus(uuid, status, COALESCE(finished, start) DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_sessions_uuid ON sessions(uuid);
+      CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires);
+      CREATE INDEX IF NOT EXISTS idx_pw_pending_uuid ON pw_pending(uuid);
+      CREATE INDEX IF NOT EXISTS idx_pw_pending_expires ON pw_pending(expires);
+      CREATE INDEX IF NOT EXISTS idx_login_fail_until ON login_fail(until);
       CREATE INDEX IF NOT EXISTS idx_ledger_uuid ON ledger(uuid, id);
       CREATE INDEX IF NOT EXISTS idx_daily_day ON daily(day, uuid, focus_sec);
       CREATE INDEX IF NOT EXISTS idx_earned_rid_created ON earned_rid(created);
       CREATE INDEX IF NOT EXISTS idx_charged_rid_created ON charged_rid(created);
       CREATE INDEX IF NOT EXISTS idx_granted_rid_created ON granted_rid(created);
+      CREATE INDEX IF NOT EXISTS idx_bought_rid_created ON bought_rid(created);
     `);
+    // 新库第一次部署（或旧库还没注册过服务器）时打开自动注册窗口；重置密钥时也会重新打开
+    if (!this.one("SELECT v FROM meta WHERE k = 'server_key'") && !this.one("SELECT v FROM meta WHERE k = 'reg_open_until'")) {
+      this.run("INSERT OR REPLACE INTO meta VALUES('reg_open_until', ?)", String(Date.now() + REG_OPEN_MS));
+    }
     this.maintain();
   }
 
@@ -197,6 +220,7 @@ export class Hub extends DurableObject {
       this.run("DELETE FROM earned_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM charged_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM granted_rid WHERE created < ?", now - RID_KEEP_MS);
+      this.run("DELETE FROM bought_rid WHERE created < ?", now - RID_KEEP_MS);
       this.run("DELETE FROM login_fail WHERE until > 0 AND until <= ?", now);
       this.run("DELETE FROM sessions WHERE expires < ?", now);
       this.run("DELETE FROM pw_pending WHERE expires < ?", now);
@@ -217,6 +241,33 @@ export class Hub extends DurableObject {
       }
     }
     return ++e.n > AUTH_MAX_PER_WINDOW;
+  }
+
+  // 服务器注册失败计数：同一 IP 连续失败 REG_BAD_MAX 次锁 REG_BAD_MS（内存，DO 重启后清零）
+  regBlocked(ip) {
+    if (!ip) return false;
+    const b = this.regBad.get(ip);
+    if (!b) return false;
+    if (b.until > Date.now()) return true;
+    if (b.until) this.regBad.delete(ip); // 锁定到期后重新计数
+    return false;
+  }
+  regFailed(ip) {
+    if (!ip) return;
+    const now = Date.now();
+    const b = this.regBad.get(ip);
+    const n = (b && !b.until ? b.n : 0) + 1;
+    this.regBad.set(ip, n >= REG_BAD_MAX ? { n, until: now + REG_BAD_MS } : { n, until: 0 });
+    if (this.regBad.size > 1000) for (const [k, v] of this.regBad) if (v.until && v.until <= now) this.regBad.delete(k);
+  }
+
+  // 最近一次插件同步状态：优先用内存里的（每 5 秒更新），DO 重启后从 meta 恢复
+  lastSyncState() {
+    if (!this._lastSync) {
+      const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
+      if (m) { try { this._lastSync = JSON.parse(m.v); } catch (e) {} }
+    }
+    return this._lastSync;
   }
 
   // 把玩家改到指定等级。rewards=true 时往上走会发升级奖励（金币、物品、领地格、飞行券）
@@ -369,7 +420,7 @@ export class Hub extends DurableObject {
     const old = name ? this.one("SELECT uuid FROM players WHERE lower(name) = lower(?) AND uuid != ?", name, uuid) : null;
     if (old) {
       this.tx(() => {
-        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending", "earned_rid", "charged_rid", "granted_rid"])
+        for (const t of ["players", "sessions", "codes", "focus", "daily", "events", "ledger", "pw_pending", "earned_rid", "charged_rid", "granted_rid", "bought_rid"])
           this.run(`UPDATE ${t} SET uuid = ? WHERE uuid = ?`, uuid, old.uuid);
         this.run("UPDATE players SET name = ? WHERE uuid = ?", name, uuid);
       });
@@ -469,11 +520,19 @@ export class Hub extends DurableObject {
   }
 
   // ---------- 商店 ----------
-  buy(uuid, itemKey, count) {
+  // rid 可选：同一请求编号重放返回第一次的结果，不重复扣费；换参数/换玩家用同一编号返回冲突（status 409）
+  buy(uuid, itemKey, count, rid) {
     count = Math.max(1, Math.min(64, Math.floor(+count || 1)));
     const it = SHOP_BY_KEY.get(itemKey);
-    if (!it) return { error: "没有这件商品" };
     return this.tx(() => {
+      if (rid) {
+        const prev = this.one("SELECT uuid, item, qty, result FROM bought_rid WHERE rid = ?", rid);
+        if (prev) {
+          if (prev.uuid !== uuid || prev.item !== itemKey || prev.qty !== count) return { error: "请求编号已被占用", status: 409 };
+          try { return JSON.parse(prev.result); } catch (e) { return { error: "购买记录损坏" }; }
+        }
+      }
+      if (!it) return { error: "没有这件商品" };
       const p = this.one("SELECT * FROM players WHERE uuid = ?", uuid);
       if (!p) return { error: "没有这个玩家" };
       if (p.level < it.min_level) return { error: `需要 Lv.${it.min_level}` };
@@ -489,8 +548,22 @@ export class Hub extends DurableObject {
       if (it.id === "ticket:fly_claim") this.run("UPDATE players SET fly_claim = fly_claim + ? WHERE uuid = ?", count, uuid);
       else if (it.id === "ticket:fly_global") this.run("UPDATE players SET fly_global = fly_global + ? WHERE uuid = ?", count, uuid);
       else this.event(uuid, "give", { item: it.key.startsWith("book:") ? it.key : it.id, amount: it.amount * count, name: it.name });
-      return { ok: true, price, coins: p.coins - price };
+      const res = { ok: true, price, coins: p.coins - price };
+      if (rid) this.run("INSERT INTO bought_rid(rid, uuid, item, qty, result, created) VALUES(?,?,?,?,?,?)", rid, uuid, itemKey, count, JSON.stringify(res), Date.now());
+      return res;
     });
+  }
+
+  // /api/server/grant 的 rid 去重：查旧记录（旧数据默认按 coins 算）；返回 null=新请求、conflict=参数不一致、duplicate=重复
+  grantRid(rid, uuid, kind, amount, extra) {
+    if (!rid) return null;
+    const prev = this.one("SELECT uuid, amount, kind, extra FROM granted_rid WHERE rid = ?", rid);
+    if (!prev) return null;
+    if (prev.uuid !== uuid || prev.amount !== amount || (prev.kind || "coins") !== kind || (prev.extra || "") !== extra) return { conflict: true };
+    return { duplicate: true };
+  }
+  saveGrantRid(rid, uuid, kind, amount, extra) {
+    this.run("INSERT INTO granted_rid(rid, uuid, amount, created, kind, extra) VALUES(?,?,?,?,?,?)", rid, uuid, amount, Date.now(), kind, extra);
   }
   useTicket(uuid, kind) {
     const col = kind === "global" ? "fly_global" : "fly_claim";
@@ -568,9 +641,38 @@ export class Hub extends DurableObject {
       const key = req.headers.get("x-server-key") || "";
       const saved = this.one("SELECT v FROM meta WHERE k = 'server_key'");
       if (path === "/api/server/register") {
-        if (saved) return json({ error: "已经注册过服务器（网页管理页可以「重置服务器密钥」）" }, 403);
-        if (key.length < 32) return json({ error: "密钥太短" }, 400);
-        this.run("INSERT INTO meta VALUES('server_key', ?)", await sha256(key));
+        const ip = req.headers.get("cf-connecting-ip") || "unknown";
+        if (this.authLimited(ip)) return json({ error: "操作太频繁，过一分钟再试" }, 429);
+        if (this.regBlocked(ip)) return json({ error: "注册失败次数太多，请过几分钟再试" }, 429);
+        if (saved) {
+          this.regFailed(ip);
+          return json({ error: "已经注册过服务器（网页管理页可以「重置服务器密钥」）" }, 403);
+        }
+        if (key.length < 32) {
+          this.regFailed(ip);
+          return json({ error: "密钥太短" }, 400);
+        }
+        // 只有新库/重置密钥后的短窗口内接受自动注册；窗口内仍可能被抢注（残余风险），靠 IP 限流和失败锁定缓解
+        const open = this.one("SELECT v FROM meta WHERE k = 'reg_open_until'");
+        if (!open || Date.now() > Number(open.v)) {
+          this.regFailed(ip);
+          return json({ error: "不在注册时间内：要新服务器第一次启动或管理员点「重置服务器密钥」后 5 分钟内才能注册" }, 403);
+        }
+        const hash = await sha256(key);
+        // await 期间可能有并发注册：事务里再查一次，先到的写入，后到的明确拒绝
+        const reg = this.tx(() => {
+          if (this.one("SELECT v FROM meta WHERE k = 'server_key'")) return "taken";
+          const cur = this.one("SELECT v FROM meta WHERE k = 'reg_open_until'");
+          if (!cur || Date.now() > Number(cur.v)) return "closed";
+          this.run("INSERT INTO meta VALUES('server_key', ?)", hash);
+          this.run("DELETE FROM meta WHERE k = 'reg_open_until'");
+          return "ok";
+        });
+        if (reg !== "ok") {
+          this.regFailed(ip);
+          return json({ error: reg === "taken" ? "已经注册过服务器（网页管理页可以「重置服务器密钥」）" : "不在注册时间内：要新服务器第一次启动或管理员点「重置服务器密钥」后 5 分钟内才能注册" }, 403);
+        }
+        this.regBad.delete(ip);
         return json({ ok: true });
       }
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
@@ -603,7 +705,16 @@ export class Hub extends DurableObject {
           const onlineList = body.online || [];
           const onlineRows = new Map();
           for (const o of onlineList) onlineRows.set(o.uuid, this.ensurePlayer(o.uuid, o.name));
-          this.run("INSERT OR REPLACE INTO meta VALUES('last_sync', ?)", JSON.stringify({ t: Date.now(), online: onlineList.map((o) => o.name + (o.op ? "*" : "")), ops: (body.ops || []).length, v: body.ops ? 2 : 1 }));
+          // 每 5 秒同步时先更新内存里的 last_sync；在线名单/OP 状态变了或满 60 秒才写库，减少空闲写入
+          const nowSync = Date.now();
+          const syncSt = { t: nowSync, online: onlineList.map((o) => o.name + (o.op ? "*" : "")), ops: (body.ops || []).length, v: body.ops ? 2 : 1 };
+          const prevSync = this.lastSyncState();
+          const syncChanged = !prevSync || prevSync.ops !== syncSt.ops || prevSync.v !== syncSt.v || JSON.stringify(prevSync.online || []) !== JSON.stringify(syncSt.online);
+          if (syncChanged || nowSync - this._lastSyncFlush >= SYNC_FLUSH_MS) {
+            this.run("INSERT OR REPLACE INTO meta VALUES('last_sync', ?)", JSON.stringify(syncSt));
+            this._lastSyncFlush = nowSync;
+          }
+          this._lastSync = syncSt;
           // OP 列表（不在线也算）和管理模式（o.op）取并集：是其中之一的网页管理员
           if (Array.isArray(body.ops)) {
             const admins = new Set(body.ops);
@@ -687,7 +798,13 @@ export class Hub extends DurableObject {
           return json({ ok: true });
         });
       }
-      if (path === "/api/server/buy") return json(this.buy(uuid, body.item, body.count));
+      if (path === "/api/server/buy") {
+        const rid = parseRid(body.rid);
+        if (rid.error) return json({ error: rid.error }, 400);
+        const res = this.buy(uuid, body.item, body.count, rid.rid);
+        if (res.status) { const { status, ...out } = res; return json(out, status); }
+        return json(res);
+      }
       if (path === "/api/server/earn") { // 打怪掉金币，每天有上限；带 rid 时同一请求重试不重复加币
         const amount = Math.floor(Number(body.amount));
         if (!(amount > 0 && amount <= 5000)) return json({ error: "金额不对" }, 400);
@@ -746,35 +863,51 @@ export class Hub extends DurableObject {
       if (path === "/api/server/grant") { // 游戏里的道具发东西：飞行券、金币、称号
         const n = Math.floor(Number(body.amount));
         const reason = String(body.reason || "游戏道具").replace(/[^\p{L}\p{N} ×·（）()]/gu, "").slice(0, 30);
+        const rid = parseRid(body.rid);
+        if (rid.error) return json({ error: rid.error }, 400);
         if (body.kind === "fly_global" || body.kind === "fly_claim") {
           if (!(n > 0 && n <= 20)) return json({ error: "数量不对" }, 400);
-          this.tx(() => {
+          return this.tx(() => {
+            if (rid.rid) {
+              const seen = this.grantRid(rid.rid, uuid, body.kind, n, "");
+              if (seen?.conflict) return json({ error: "请求编号已被占用" }, 409);
+              if (seen) return json({ ok: true, rid: true, duplicate: true });
+            }
             this.run(`UPDATE players SET ${body.kind} = ${body.kind} + ? WHERE uuid = ?`, n, uuid);
             this.run("INSERT INTO ledger(uuid,delta,reason,created) VALUES(?,?,?,?)", uuid, 0, `${reason}：${body.kind === "fly_global" ? "全图" : "领地"}飞行券 +${n}`, Date.now());
+            if (rid.rid) this.saveGrantRid(rid.rid, uuid, body.kind, n, "");
+            return json(rid.rid ? { ok: true, rid: true } : { ok: true });
           });
-          return json({ ok: true });
         }
         if (body.kind === "coins") {
           if (!(n > 0 && n <= 100000)) return json({ error: "数量不对" }, 400);
-          const rid = parseRid(body.rid);
-          if (rid.error) return json({ error: rid.error }, 400);
           return this.tx(() => {
             const p = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
             if (!p) return json({ error: "没有这个玩家" }, 404);
             if (rid.rid) {
-              const prev = this.one("SELECT uuid, amount FROM granted_rid WHERE rid = ?", rid.rid);
-              if (prev) {
-                if (prev.uuid !== uuid || prev.amount !== n) return json({ error: "请求编号已被占用" }, 409);
-                return json({ ok: true, coins: p.coins, rid: true });
-              }
+              const seen = this.grantRid(rid.rid, uuid, "coins", n, "");
+              if (seen?.conflict) return json({ error: "请求编号已被占用" }, 409);
+              if (seen) return json({ ok: true, coins: p.coins, rid: true, duplicate: true });
             }
             this.coins(uuid, n, reason);
-            if (rid.rid) this.run("INSERT INTO granted_rid(rid, uuid, amount, created) VALUES(?,?,?,?)", rid.rid, uuid, n, Date.now());
+            if (rid.rid) this.saveGrantRid(rid.rid, uuid, "coins", n, "");
             const after = this.one("SELECT coins FROM players WHERE uuid = ?", uuid);
             return json({ ok: true, coins: after ? after.coins : p.coins + n, rid: !!rid.rid });
           });
         }
-        if (body.kind === "title") return json(this.setTitle(uuid, body.text, true));
+        if (body.kind === "title") {
+          if (!rid.rid) return json(this.setTitle(uuid, body.text, true));
+          const text = typeof body.text === "string" ? body.text : "";
+          return this.tx(() => {
+            const seen = this.grantRid(rid.rid, uuid, "title", 0, text);
+            if (seen?.conflict) return json({ error: "请求编号已被占用" }, 409);
+            if (seen) return json({ ok: true, rid: true, duplicate: true });
+            const res = this.setTitle(uuid, body.text, true);
+            if (res.error) return json(res);
+            this.saveGrantRid(rid.rid, uuid, "title", 0, text);
+            return json({ ...res, rid: true });
+          });
+        }
         return json({ error: "未知类型" }, 400);
       }
       if (path === "/api/server/fly") return json(this.useTicket(uuid, body.kind));
@@ -788,8 +921,7 @@ export class Hub extends DurableObject {
 
     if (path === "/api/board") return json(this.board());
     if (path === "/api/status") {
-      const m = this.one("SELECT v FROM meta WHERE k = 'last_sync'");
-      const st = m ? JSON.parse(m.v) : null;
+      const st = this.lastSyncState();
       return json({ registered: !!this.one("SELECT v FROM meta WHERE k = 'server_key'"), last_sync: st && st.t, ago_sec: st ? Math.round((Date.now() - st.t) / 1000) : null,
         online: st ? st.online.length : 0, ops: st && st.ops, plugin: st && st.v });
     }
@@ -810,7 +942,7 @@ export class Hub extends DurableObject {
         const bad = pwProblem(body.password);
         if (bad) return json({ error: bad });
         if (!p) return json({ error: "没找到这个玩家，先进一次服务器" });
-        const st = JSON.parse(this.one("SELECT v FROM meta WHERE k = 'last_sync'")?.v || "null");
+        const st = this.lastSyncState();
         const online = st && Date.now() - st.t < 60000 ? st.online.map((n) => n.replace(/\*$/, "").toLowerCase()) : [];
         if (!online.includes(p.name.toLowerCase())) return json({ error: "请先进服务器，注册要在游戏里点确认" });
         const hash = await pwHash(body.password);
@@ -863,8 +995,10 @@ export class Hub extends DurableObject {
     if (path.startsWith("/api/admin")) {
       const me = this.one("SELECT name, admin FROM players WHERE uuid = ?", uuid);
       if (!me || !(me.admin || this.isWebAdmin(me.name))) return json({ error: "不是管理员（要在 admins.txt 名单里，或开着管理模式/是 OP）" }, 403);
-      if (body.action === "resetkey") { // 服务器重装后密钥变了：清掉旧的，插件会自动重新注册
+      if (body.action === "resetkey") { // 服务器重装后密钥变了：清掉旧的，5 分钟内允许插件自动重新注册
         this.run("DELETE FROM meta WHERE k = 'server_key'");
+        this.run("INSERT OR REPLACE INTO meta VALUES('reg_open_until', ?)", String(Date.now() + REG_OPEN_MS));
+        this.regBad.clear();
         return json({ ok: true });
       }
       return json(this.admin(me.name, body));

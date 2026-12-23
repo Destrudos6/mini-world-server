@@ -127,7 +127,13 @@ let CFG = null, ME = null, BOARD = null, boardAt = 0, cat = null, page = "shop",
 async function api(path, body) {
   try {
     const r = await fetch(path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
-    return await r.json();
+    let data;
+    try { data = await r.json(); } catch { data = null; }
+    if (data && typeof data === "object") {
+      try { Object.defineProperty(data, "_status", { value: r.status }); } catch {}
+      return data;
+    }
+    return { error: "网络不通，稍后再试", _status: r.status, _notjson: true };
   } catch { // 断网/被墙时 fetch 会直接抛，别让它变成没人接的异常
     return { error: "网络不通，稍后再试" };
   }
@@ -369,6 +375,7 @@ async function load() {
 function render() {
   $("#who").innerHTML = ME ? `<span class="hide">${esc(ME.name)}</span><span><b>${ME.coins}</b> 金币</span><button class="link" onclick="logout()">退出</button>` : "";
   if (!ME) {
+    stopFinish(); releaseFocus();
     clearInterval(quoteT); quoteT = null;
     clearInterval(tick); tick = null;
     document.body.classList.remove("focusing");
@@ -387,6 +394,7 @@ function render() {
     return;
   }
   if (!CFG) { // 已登录但配置没加载出来：只显示失败提示和重试，不碰 CFG.*
+    if (!ME.running) { stopFinish(); releaseFocus(); }
     clearInterval(quoteT); quoteT = null;
     clearInterval(tick); tick = null;
     document.body.classList.remove("focusing");
@@ -394,6 +402,7 @@ function render() {
     $("#app").innerHTML = `<div class="hero"><h1>迷你世界</h1><p style="color:var(--bad)">配置加载失败，请检查网络后重试</p><button class="btn" onclick="load()">重试</button></div>`;
     return;
   }
+  if (!ME.running) { stopFinish(); releaseFocus(); }
   document.body.classList.toggle("focusing", !!ME.running);
   if (ME.running) { // 专注中：只留时间，别的都藏起来
     const run = ME.running;
@@ -480,7 +489,9 @@ async function renderPage() {
       + `<p class="note">本周</p><div class="list">${BOARD.week.length ? BOARD.week.map((r, i) => row(r, i, (r.minutes / 60).toFixed(1) + " 小时")).join("") : `<div class="empty">还没有人上榜</div>`}</div>`;
   } else if (page === "history") {
     el.innerHTML = `<div class="empty">加载中…</div>`;
-    const h = await api("/api/history"); if (h.error) { el.innerHTML = `<div class="empty">${esc(h.error)}</div>`; return; }
+    const h = await api("/api/history");
+    if (page !== "history") return; // 加载期间切走了就别覆盖别的页
+    if (h.error) { el.innerHTML = `<div class="empty">${esc(h.error)}</div>`; return; }
     const days = Array.isArray(h.days) ? h.days : [], ledger = Array.isArray(h.ledger) ? h.ledger : [];
     const focus = Array.isArray(h.focus) ? h.focus : [], tags = Array.isArray(h.tags) ? h.tags : [];
     const map = Object.fromEntries(days.map((d) => [d.day, d.focus_sec]));
@@ -504,7 +515,9 @@ async function renderPage() {
         return `<div class="row ${r.level === ME.level ? "cur" : ""} ${r.level < ME.level ? "got" : ""}"><span class="i">${r.level}</span><span>${esc(r.name)}</span>${mark}<span class="d">${r.hours} 小时</span><span class="grow" style="text-align:right">${esc(r.reward)}</span></div>`;
       }).join("")}</div>`;
   } else if (page === "admin") {
-    const r = await api("/api/admin", { action: "list" }); if (!CFG) return; if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
+    const r = await api("/api/admin", { action: "list" });
+    if (page !== "admin" || !CFG) return; // 加载期间切走了就别覆盖别的页
+    if (r.error) return (el.innerHTML = `<div class="empty">${esc(r.error)}</div>`);
     ADM = r.players;
     if (!ADM.find((p) => p.name === admWho)) admWho = ADM.find((p) => p.name === ME.name) ? ME.name : ADM[0]?.name;
     drawAdmin();
@@ -573,7 +586,7 @@ async function startFocus() {
   await load();
 }
 const QUOTES = [["不积跬步，无以至千里；不积小流，无以成江海。", "荀子《劝学》"], ["锲而舍之，朽木不折；锲而不舍，金石可镂。", "荀子《劝学》"], ["骐骥一跃，不能十步；驽马十驾，功在不舍。", "荀子《劝学》"], ["路漫漫其修远兮，吾将上下而求索。", "屈原《离骚》"], ["千里之行，始于足下。", "《老子》"], ["合抱之木，生于毫末；九层之台，起于累土。", "《老子》"], ["天下难事，必作于易；天下大事，必作于细。", "《老子》"], ["学而不思则罔，思而不学则殆。", "《论语》"], ["知之者不如好之者，好之者不如乐之者。", "《论语》"], ["士不可以不弘毅，任重而道远。", "《论语》"], ["业精于勤，荒于嬉；行成于思，毁于随。", "韩愈《进学解》"], ["书山有路勤为径，学海无涯苦作舟。", "韩愈（传）"], ["少壮不努力，老大徒伤悲。", "《长歌行》"], ["黑发不知勤学早，白首方悔读书迟。", "颜真卿《劝学》"], ["纸上得来终觉浅，绝知此事要躬行。", "陆游《冬夜读书示子聿》"], ["问渠那得清如许？为有源头活水来。", "朱熹《观书有感》"], ["长风破浪会有时，直挂云帆济沧海。", "李白《行路难》"], ["宝剑锋从磨砺出，梅花香自苦寒来。", "《警世贤文》"], ["古之立大事者，不惟有超世之才，亦必有坚忍不拔之志。", "苏轼《晁错论》"], ["博观而约取，厚积而薄发。", "苏轼《稼说送张琥》"], ["不经一番寒彻骨，怎得梅花扑鼻香。", "黄檗禅师"], ["咬定青山不放松，立根原在破岩中。", "郑燮《竹石》"], ["千磨万击还坚劲，任尔东西南北风。", "郑燮《竹石》"], ["天行健，君子以自强不息。", "《周易》"], ["苟日新，日日新，又日新。", "《礼记·大学》"], ["凡事豫则立，不豫则废。", "《礼记·中庸》"], ["人一能之，己百之；人十能之，己千之。", "《礼记·中庸》"], ["盛年不重来，一日难再晨。及时当勉励，岁月不待人。", "陶渊明《杂诗》"], ["莫等闲，白了少年头，空悲切。", "岳飞《满江红》"], ["会当凌绝顶，一览众山小。", "杜甫《望岳》"], ["沉舟侧畔千帆过，病树前头万木春。", "刘禹锡《酬乐天扬州初逢席上见赠》"], ["千淘万漉虽辛苦，吹尽狂沙始到金。", "刘禹锡《浪淘沙》"], ["世上无难事，只要肯登攀。", "毛泽东《水调歌头·重上井冈山》"], ["哪里有天才，我是把别人喝咖啡的工夫都用在工作上的。", "鲁迅"], ["君子博学而日参省乎己，则知明而行无过矣。", "荀子《劝学》"], ["青，取之于蓝，而青于蓝。", "荀子《劝学》"], ["吾尝终日而思矣，不如须臾之所学也。", "荀子《劝学》"], ["道虽迩，不行不至；事虽小，不为不成。", "荀子《修身》"], ["知人者智，自知者明；胜人者有力，自胜者强。", "《老子》"], ["温故而知新，可以为师矣。", "《论语》"], ["三人行，必有我师焉。", "《论语》"], ["知之为知之，不知为不知，是知也。", "《论语》"], ["逝者如斯夫，不舍昼夜。", "《论语》"], ["岁寒，然后知松柏之后凋也。", "《论语》"], ["工欲善其事，必先利其器。", "《论语》"], ["故天将降大任于是人也，必先苦其心志，劳其筋骨。", "《孟子》"], ["生于忧患，而死于安乐。", "《孟子》"], ["富贵不能淫，贫贱不能移，威武不能屈。", "《孟子》"], ["吾生也有涯，而知也无涯。", "《庄子》"], ["博学之，审问之，慎思之，明辨之，笃行之。", "《礼记·中庸》"], ["玉不琢，不成器；人不学，不知道。", "《礼记·学记》"], ["学然后知不足，教然后知困。", "《礼记·学记》"], ["读书破万卷，下笔如有神。", "杜甫《奉赠韦左丞丈二十二韵》"], ["天生我材必有用，千金散尽还复来。", "李白《将进酒》"], ["欲穷千里目，更上一层楼。", "王之涣《登鹳雀楼》"], ["海内存知己，天涯若比邻。", "王勃《送杜少府之任蜀州》"], ["穷且益坚，不坠青云之志。", "王勃《滕王阁序》"], ["老当益壮，宁移白首之心？", "王勃《滕王阁序》"], ["三更灯火五更鸡，正是男儿读书时。", "颜真卿《劝学》"], ["不畏浮云遮望眼，自缘身在最高层。", "王安石《登飞来峰》"], ["世之奇伟、瑰怪、非常之观，常在于险远。", "王安石《游褒禅山记》"], ["山重水复疑无路，柳暗花明又一村。", "陆游《游山西村》"], ["古人学问无遗力，少壮工夫老始成。", "陆游《冬夜读书示子聿》"], ["少年易老学难成，一寸光阴不可轻。", "朱熹（传）《偶成》"], ["半亩方塘一鉴开，天光云影共徘徊。", "朱熹《观书有感》"], ["竹杖芒鞋轻胜马，谁怕？一蓑烟雨任平生。", "苏轼《定风波》"], ["回首向来萧瑟处，归去，也无风雨也无晴。", "苏轼《定风波》"], ["旧书不厌百回读，熟读深思子自知。", "苏轼《送安惇秀才失解西归》"], ["衣带渐宽终不悔，为伊消得人憔悴。", "柳永《蝶恋花》"], ["众里寻他千百度，蓦然回首，那人却在，灯火阑珊处。", "辛弃疾《青玉案·元夕》"], ["粉骨碎身浑不怕，要留清白在人间。", "于谦《石灰吟》"], ["明日复明日，明日何其多。", "钱福《明日歌》"], ["有志者，事竟成，破釜沉舟，百二秦关终属楚。", "蒲松龄（自勉联）"], ["苦心人，天不负，卧薪尝胆，三千越甲可吞吴。", "蒲松龄（自勉联）"], ["知是行之始，行是知之成。", "王阳明《传习录》"], ["志不立，天下无可成之事。", "王阳明《教条示龙场诸生》"], ["读书须用意，一字值千金。", "《增广贤文》"], ["一年之计在于春，一日之计在于晨。", "《增广贤文》"], ["莫愁前路无知己，天下谁人不识君。", "高适《别董大》"], ["采得百花成蜜后，不知辛苦为谁甜。", "罗隐《蜂》"], ["十年磨一剑，霜刃未曾试。", "贾岛《剑客》"], ["横眉冷对千夫指，俯首甘为孺子牛。", "鲁迅《自嘲》"], ["其实地上本没有路，走的人多了，也便成了路。", "鲁迅《故乡》"], ["真的猛士，敢于直面惨淡的人生。", "鲁迅《记念刘和珍君》"], ["愿中国青年都摆脱冷气，只是向上走。", "鲁迅《热风》"], ["怕什么真理无穷，进一寸有一寸的欢喜。", "胡适"], ["天才就是百分之一的灵感加上百分之九十九的汗水。", "爱迪生"], ["我们必须知道，我们必将知道。", "希尔伯特"], ["如果说我看得比别人更远些，那是因为我站在巨人的肩膀上。", "牛顿"], ["知识就是力量。", "培根"], ["读史使人明智，读诗使人灵秀，数学使人周密。", "培根《论读书》"], ["在科学上没有平坦的大道，只有不畏劳苦沿着陡峭山路攀登的人，才有希望达到光辉的顶点。", "马克思"], ["凡是过去，皆为序章。", "莎士比亚《暴风雨》"], ["世界上只有一种真正的英雄主义，那就是认清生活的真相后依然热爱生活。", "罗曼·罗兰"], ["那些杀不死我的，使我更强大。", "尼采《偶像的黄昏》"], ["每一个不曾起舞的日子，都是对生命的辜负。", "尼采"], ["人只有献身于社会，才能找出那短暂而有风险的生命的意义。", "爱因斯坦"], ["我没有特别的天赋，我只是极度好奇。", "爱因斯坦"], ["我们是我们反复做的事。所以卓越不是一种行为，而是一种习惯。", "杜兰特（概括亚里士多德）"], ["成功是日复一日微小努力的总和。", "罗伯特·科利尔"], ["种一棵树最好的时间是十年前，其次是现在。", "谚语"], ["在事情做成之前，一切看起来都不可能。", "曼德拉"], ["好的开始是成功的一半。", "亚里士多德"]];
-let zenT, wake, giveT, quoteT;
+let zenT, wake, wakeSeq = 0, giveT, quoteT;
 function nextQuote() { // 每 5 分钟换一句，淡入淡出
   const el = $("#quote"); if (!el) return clearInterval(quoteT);
   el.style.opacity = 0;
@@ -583,27 +596,53 @@ function zenWake() { // 动一下鼠标才显示按钮，3 秒后自动隐去
   document.body.classList.remove("zidle"); clearTimeout(zenT);
   zenT = setTimeout(() => document.body.classList.add("zidle"), 3000);
 }
-function zenFull() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); }
-async function keepAwake() { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => (wake = null)); } } catch {} }
+async function zenFull() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen?.();
+    else await document.documentElement.requestFullscreen?.();
+  } catch {}
+}
+function releaseFocus() {
+  wakeSeq++;
+  try { if (document.fullscreenElement && document.exitFullscreen) Promise.resolve(document.exitFullscreen()).catch(() => {}); } catch {}
+  try { const w = wake; wake = null; if (w?.release) Promise.resolve(w.release()).catch(() => {}); } catch {}
+}
+async function keepAwake() {
+  try {
+    if (!wake && navigator.wakeLock) {
+      const seq = wakeSeq;
+      const w = await navigator.wakeLock.request("screen");
+      if (seq !== wakeSeq || !ME?.running) { try { await w.release(); } catch {} return; }
+      wake = w;
+      w.addEventListener("release", () => { if (wake === w) wake = null; });
+    }
+  } catch {}
+}
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && ME?.running) keepAwake(); });
 async function giveUp() { // 点两下才放弃，不弹窗
   const b = $("#giveup");
   if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "再点一次放弃，这段不算"; clearTimeout(giveT); giveT = setTimeout(() => { b.classList.remove("sure"); b.textContent = "放弃"; }, 4000); return; }
-  if (document.fullscreenElement) document.exitFullscreen();
-  wake?.release?.(); await api("/api/focus/cancel", {}); await load();
+  stopFinish(); releaseFocus();
+  await api("/api/focus/cancel", {}); await load();
 }
-async function cancelFocus() { if (!confirm("放弃后这段时间不算，确定吗？")) return; await api("/api/focus/cancel", {}); await load(); }
+async function cancelFocus() { if (!confirm("放弃后这段时间不算，确定吗？")) return; stopFinish(); await api("/api/focus/cancel", {}); await load(); }
 function levelupModal(ups) {
   if (!ups?.length) return;
   const last = ups[ups.length - 1];
   modal(`<div class="note">升级了</div><h3>Lv.${last.level} ${esc(last.name)}</h3><p class="note" style="margin:10px 0 18px">${ups.map((u) => `${esc(u.reward)}，+${u.coins} 金币`).join("<br>")}</p><button class="btn" onclick="closeModal()">好</button>`);
 }
-async function finishFocus(tries = 0) {
+let finishTimer = null, finishRun = 0;
+function stopFinish() { finishRun++; clearTimeout(finishTimer); finishTimer = null; }
+async function finishFocus(tries = 0, netTries = 0, run = finishRun) {
+  if (run !== finishRun) return;
   const beforeLv = ME?.level ?? 0;
   const r = await api("/api/focus/finish", {});
+  if (run !== finishRun) return;
   if (r.error) {
     // 插件看到倒计时归零也会替玩家结算，可能比网页早一步：刷新数据，按等级差补弹升级窗口
     if (r.error.includes("没有进行中")) {
+      stopFinish();
+      releaseFocus();
       await load();
       const ups = [];
       for (let lv = beforeLv + 1; lv <= (ME?.level ?? beforeLv); lv++) {
@@ -613,17 +652,30 @@ async function finishFocus(tries = 0) {
       if (ups.length) { beep(); levelupModal(ups); }
       return;
     }
-    const retry = tries < 12;
-    if (!retry || tries === 0) toast(r.error);
-    // 网络抖动、或本机时钟比服务器快时会「还没到时间」：按服务端给的剩余时间再提交，别把计时器停死
-    if (retry) setTimeout(() => finishFocus(tries + 1), Math.min(60000, Math.max(1500, (r.wait || 0) + 500)));
+    // 本机时钟比服务器快时会「还没到时间」：按服务端给的剩余时间再提交
+    if (r.wait > 0 || r.error.includes("还没到时间")) {
+      const retry = tries < 12;
+      if (!retry || tries === 0) toast(r.error);
+      if (retry) finishTimer = setTimeout(() => finishFocus(tries + 1, netTries, run), Math.min(60000, Math.max(1500, (r.wait || 0) + 500)));
+      return;
+    }
+    if (r._status === 401) { // 登录过期：重试没用，回登录页，重新登录后页面会再自动结算
+      stopFinish();
+      toast(r.error);
+      await load();
+      return;
+    }
+    // 断网/5xx/非 JSON 时可能已经结算成功，按指数退避（最长 30 秒）一直重试，不能静默停掉
+    const delay = Math.min(30000, 1000 * 2 ** Math.min(netTries, 5));
+    if (netTries === 0 || netTries % 5 === 0) toast(`${r.error}，正在重试结算…`);
+    finishTimer = setTimeout(() => finishFocus(tries, netTries + 1, run), delay);
     return;
   }
+  stopFinish();
   beep();
   const noteText = focusRewardNote(r);
   if ("Notification" in window && Notification.permission === "granted") new Notification("完成一个番茄", { body: `+${r.tomatoes} 个番茄、+${r.coins} 金币${noteText}` });
-  if (document.fullscreenElement) document.exitFullscreen();
-  wake?.release?.();
+  releaseFocus();
   await load();
   if (r.levelups?.length) levelupModal(r.levelups);
   else toast(`完成，获得 ${r.tomatoes} 个番茄、+${r.coins} 金币${noteText}`);
@@ -644,15 +696,26 @@ function startTick() {
   f(); tick = setInterval(f, 1000);
 }
 function buyDlg(key) {
-  const s = CFG?.shop?.find((x) => x.key === key); if (!s) return; let n = 1;
+  const s = CFG?.shop?.find((x) => x.key === key); if (!s) return; let n = 1, buying = false;
   const draw = () => modal(`${icon(s)}<h3>${esc(s.name)}</h3><div class="qty"><button onclick="_q(-1)">−</button><b>${n * s.amount}</b><button onclick="_q(1)">+</button></div>
     <p class="note" style="margin-bottom:16px">${price(s) * n} 金币 · 余额 ${ME.coins}</p><button class="btn" onclick="_buy()">购买</button>`);
   window._q = (d) => { n = Math.max(1, Math.min(64, n + d)); draw(); };
-  window._buy = async () => { const r = await api("/api/shop/buy", { item: key, count: n }); closeModal(); if (r.error) return toast(r.error); toast(s.id.startsWith("ticket:") ? "已买到飞行券" : "已下单，几秒内送到游戏背包"); await load(); };
+  window._buy = async () => {
+    if (buying) return;
+    buying = true;
+    const btn = $("#mbox .btn"); if (btn) btn.disabled = true;
+    try {
+      const r = await api("/api/shop/buy", { item: key, count: n });
+      closeModal();
+      if (r.error) return toast(r.error);
+      toast(s.id.startsWith("ticket:") ? "已买到飞行券" : "已下单，几秒内送到游戏背包");
+      await load();
+    } finally { buying = false; if (btn) btn.disabled = false; }
+  };
   draw();
 }
 async function fly(kind) { const r = await api("/api/fly", { kind }); if (r.error) return toast(r.error); toast(kind === "global" ? "全图飞行 1 小时，游戏里输入 /fly" : "领地飞行 1 小时，在自己领地里双击空格起飞"); await load(); }
-async function logout() { await api("/api/logout", {}); clearTimeout(shopT); ME = null; BOARD = null; boardAt = 0; view = "focus"; page = "shop"; shopQ = ""; if (location.hash) history.replaceState(null, "", location.pathname + location.search); render(); }
+async function logout() { stopFinish(); await api("/api/logout", {}); clearTimeout(shopT); ME = null; BOARD = null; boardAt = 0; view = "focus"; page = "shop"; shopQ = ""; if (location.hash) history.replaceState(null, "", location.pathname + location.search); render(); }
 load();
 setInterval(async () => {
   if (document.visibilityState !== "visible") return; // 后台标签页不拉排行榜

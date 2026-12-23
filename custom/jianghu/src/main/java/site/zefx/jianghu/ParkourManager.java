@@ -29,7 +29,9 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
@@ -39,9 +41,12 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.bukkit.util.Vector;
 
 import java.io.File;
@@ -65,6 +70,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.jar.JarFile;
 
@@ -147,6 +153,7 @@ final class ParkourManager implements Listener {
         final String name;
         boolean finished, failed, left;
         long finishMs;
+        double finishDist;
         int rank;
 
         Racer(Player p) {
@@ -168,7 +175,6 @@ final class ParkourManager implements Listener {
         long countdownStartMs;
         long startMs;
         int lastCount = -1;
-        int nextRank = 1;
         boolean ended;
 
         Race(int id, ParkourMap map, int[] origin, Player owner) {
@@ -221,7 +227,7 @@ final class ParkourManager implements Listener {
 
     // ---------- 地图加载 ----------
     private void loadMaps() {
-        Map<String, String> raw = new HashMap<>(); // 文件名 -> 内容
+        Map<String, String> raw = new TreeMap<>(); // 文件名 -> 内容（按文件名排序，重复 id 时取哪个是确定的）
         try {
             CodeSource cs = getClass().getProtectionDomain().getCodeSource();
             URL loc = cs == null ? null : cs.getLocation();
@@ -261,7 +267,13 @@ final class ParkourManager implements Listener {
             }
         }
         parsed.sort(Comparator.comparing(m -> m.id));
-        for (ParkourMap m : parsed) maps.put(m.id, m);
+        for (ParkourMap m : parsed) {
+            if (maps.containsKey(m.id)) {
+                plugin.getLogger().warning("跑酷地图 id 重复，跳过：" + m.id);
+                continue;
+            }
+            maps.put(m.id, m);
+        }
         plugin.getLogger().info("跑酷地图已加载：" + maps.size() + " 张");
     }
 
@@ -425,9 +437,7 @@ final class ParkourManager implements Listener {
         if (placedNow.contains(map.id)) return origins.get(map.id);
         int[] o = origins.get(map.id);
         if (o == null) {
-            int idx = new ArrayList<>(maps.keySet()).indexOf(map.id);
-            int col = 1 + idx % 5, row = idx / 5;
-            o = new int[]{128 + col * GRID, BASE_Y, row * GRID};
+            o = freeOrigin(map.id);
             origins.put(map.id, o);
         }
         place(w, map, o);
@@ -435,6 +445,24 @@ final class ParkourManager implements Listener {
         savePlaced();
         addMarkers(map, o);
         return o;
+    }
+
+    /** 按 id 排序序号起找第一个没被任何已有原点占用的网格位置；已有原点（含已删地图的）永远不挪 */
+    private int[] freeOrigin(String id) {
+        int idx = Math.max(0, new ArrayList<>(maps.keySet()).indexOf(id));
+        while (true) {
+            int col = 1 + idx % 5, row = idx / 5;
+            int[] o = new int[]{128 + col * GRID, BASE_Y, row * GRID};
+            boolean taken = false;
+            for (int[] e : origins.values()) {
+                if (e[0] == o[0] && e[1] == o[1] && e[2] == o[2]) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken) return o;
+            idx++;
+        }
     }
 
     private void place(World w, ParkourMap map, int[] o) {
@@ -516,17 +544,24 @@ final class ParkourManager implements Listener {
 
     private void particles() {
         World w = world;
-        if (w == null || w.getPlayers().isEmpty() || markers.isEmpty()) return;
-        for (Player p : w.getPlayers()) {
-            Location pl = p.getLocation();
-            for (Marker m : markers) {
+        if (w == null || markers.isEmpty()) return;
+        List<Player> players = w.getPlayers();
+        if (players.isEmpty()) return;
+        for (Marker m : markers) {
+            boolean near = false;
+            for (Player p : players) {
+                Location pl = p.getLocation();
                 double dx = pl.getX() - m.x(), dz = pl.getZ() - m.z();
-                if (dx * dx + dz * dz > 48 * 48) continue;
-                for (int i = 0; i < 8; i++) {
-                    double a = Math.PI * 2 * i / 8;
-                    w.spawnParticle(Particle.DUST, m.x() + Math.cos(a) * 0.7, m.y() + 0.15, m.z() + Math.sin(a) * 0.7,
-                            1, 0, 0, 0, 0, m.dust());
+                if (dx * dx + dz * dz <= 48 * 48) {
+                    near = true;
+                    break;
                 }
+            }
+            if (!near) continue;
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI * 2 * i / 8;
+                w.spawnParticle(Particle.DUST, m.x() + Math.cos(a) * 0.7, m.y() + 0.15, m.z() + Math.sin(a) * 0.7,
+                        1, 0, 0, 0, 0, m.dust());
             }
         }
     }
@@ -700,6 +735,23 @@ final class ParkourManager implements Listener {
         ticks++;
         long now = System.currentTimeMillis();
         tickRaces(now);
+        World pw = Bukkit.getWorld(WORLD);
+        if (pw != null) {
+            for (Player p : pw.getPlayers()) {
+                // 跑酷世界一律不许飞（浮空护腿等被动会把 allowFlight 打开）
+                if (p.isFlying()) p.setFlying(false);
+                if (p.getAllowFlight()) p.setAllowFlight(false);
+                // 外部传送进跑酷世界、没有会话的玩家掉下去：送回大厅，不要无限坠入虚空
+                if (!sessions.containsKey(p.getUniqueId()) && (p.getY() < BASE_Y - 12 || p.getY() < 40)) {
+                    Location lobby = lobbyLocation(pw);
+                    lobby.setYaw(p.getLocation().getYaw());
+                    lobby.setPitch(p.getLocation().getPitch());
+                    p.teleport(lobby);
+                    p.setFallDistance(0f);
+                    p.setVelocity(new Vector(0, 0, 0));
+                }
+            }
+        }
         for (Session s : new ArrayList<>(sessions.values())) {
             if (sessions.get(s.uuid) != s) continue;
             Player p = Bukkit.getPlayer(s.uuid);
@@ -873,8 +925,9 @@ final class ParkourManager implements Listener {
     private void pinStart(Player p, Session s) {
         Location st = s.startLoc;
         Location cur = p.getLocation();
+        float dyaw = ((cur.getYaw() - st.getYaw()) % 360f + 540f) % 360f - 180f;
         if (cur.getWorld() != st.getWorld() || cur.distanceSquared(st) > 0.0001
-                || Math.abs(cur.getYaw() - st.getYaw()) > 0.1f || Math.abs(cur.getPitch()) > 0.1f) {
+                || Math.abs(dyaw) > 0.1f || Math.abs(cur.getPitch() - st.getPitch()) > 0.1f) {
             p.teleport(st);
         }
         p.setVelocity(new Vector(0, 0, 0));
@@ -971,17 +1024,45 @@ final class ParkourManager implements Listener {
         leave(p, true);
     }
 
+    /** 竞速名次：先比用时，同 tick 到达再比离终点中心的水平距离，再按名字/UUID 兜底，保证确定 */
+    private static int compareFinish(Racer a, Racer b) {
+        int c = Long.compare(a.finishMs, b.finishMs);
+        if (c != 0) return c;
+        c = Double.compare(a.finishDist, b.finishDist);
+        if (c != 0) return c;
+        c = a.name.compareToIgnoreCase(b.name);
+        return c != 0 ? c : a.uuid.compareTo(b.uuid);
+    }
+
+    private void assignRanks(Race r) {
+        List<Racer> done = new ArrayList<>();
+        for (Racer x : r.racers.values()) if (x.finished) done.add(x);
+        done.sort(ParkourManager::compareFinish);
+        for (int i = 0; i < done.size(); i++) done.get(i).rank = i + 1;
+    }
+
     private void raceFinish(Session s, Player p, long ms) {
         Race r = s.race;
         Racer e = s.racer;
         if (r == null || e == null || r.ended) return;
         if (e.finished || e.failed || e.left) return;
+        Location l = p.getLocation();
         e.finished = true;
         e.finishMs = ms;
-        e.rank = r.nextRank++;
+        e.finishDist = Math.hypot(l.getX() - s.finishLoc.getX(), l.getZ() - s.finishLoc.getZ());
+        Map<UUID, Integer> before = new HashMap<>();
+        for (Racer x : r.racers.values()) if (x.finished && x != e && x.rank > 0) before.put(x.uuid, x.rank);
+        assignRanks(r);
         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1f);
         title(p, "完成 " + fmt(ms), e.rank == 1 ? "冠军!" : "第 " + e.rank + " 名", NamedTextColor.GOLD);
         broadcastRace(r, "&6" + p.getName() + " 第 " + e.rank + " 名 用时 " + fmt(ms) + (e.rank == 1 ? "，获得冠军！" : ""));
+        for (Racer x : r.racers.values()) {
+            if (!x.finished || x == e) continue;
+            Integer old = before.get(x.uuid);
+            if (old != null && old != x.rank) {
+                broadcastRace(r, "&6名次更正：" + x.name + " 第 " + x.rank + " 名 用时 " + fmt(x.finishMs));
+            }
+        }
         checkRaceEnd(r);
     }
 
@@ -1005,7 +1086,8 @@ final class ParkourManager implements Listener {
         for (Racer x : r.racers.values()) {
             if (x.finished) done.add(x); else rest.add(x);
         }
-        done.sort(Comparator.comparingInt(x -> x.rank));
+        assignRanks(r);
+        done.sort(ParkourManager::compareFinish);
         broadcastRace(r, "&6竞速结束「" + r.map.name + "」：");
         if (done.isEmpty()) broadcastRace(r, "&7没有人完成");
         for (Racer x : done) broadcastRace(r, "&a第 " + x.rank + " 名 " + x.name + " " + fmt(x.finishMs));
@@ -1357,6 +1439,35 @@ final class ParkourManager implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onCreatureSpawn(CreatureSpawnEvent e) {
         if (e.getLocation() != null && isParkour(e.getLocation().getWorld())) e.setCancelled(true);
+    }
+
+    /** 跑酷世界里禁止一切非 PHYSICAL 交互（右键道具/方块、左键等）；PHYSICAL 留给压力板之类 */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getAction() == Action.PHYSICAL) return;
+        if (isParkour(e.getPlayer().getWorld())) e.setCancelled(true);
+    }
+
+    /** 跑酷世界里禁止起飞/二段跳（浮空护腿等被动会打开 allowFlight） */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onToggleFlight(PlayerToggleFlightEvent e) {
+        Player p = e.getPlayer();
+        if (!isParkour(p.getWorld())) return;
+        e.setCancelled(true);
+        p.setFlying(false);
+        p.setAllowFlight(false);
+    }
+
+    /** 跑酷世界里禁止末影珍珠/紫颂果传送（跨世界或世界内都禁） */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void onTeleport(PlayerTeleportEvent e) {
+        PlayerTeleportEvent.TeleportCause cause = e.getCause();
+        boolean pearl = cause == PlayerTeleportEvent.TeleportCause.ENDER_PEARL;
+        boolean chorus = cause == PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
+                || cause == PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT; // 26.3 紫颂果走 CONSUMABLE_EFFECT
+        if (!pearl && !chorus) return;
+        Location to = e.getTo();
+        if (isParkour(e.getFrom().getWorld()) || (to != null && isParkour(to.getWorld()))) e.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)

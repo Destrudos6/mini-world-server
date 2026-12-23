@@ -171,11 +171,12 @@
 
 ## 2026-12-23
 
-新增「跑酷世界」：专用虚空世界、12 张原创跑酷地图、单人计时 / 练习 / 多人竞速；新增商店道具「建筑魔杖」。
+新增「跑酷世界」：专用虚空世界、20 张原创跑酷地图（后续补充 8 张）、单人计时 / 练习 / 多人竞速；新增商店道具「建筑魔杖」。
 
 | 提交 | 时间（北京时间） | 说明 |
 |---|---|---|
 | 待提交 | 2026-12-23 | 新增跑酷世界（`ParkourManager`、`ParkourMap`）：专用虚空世界 `parkour`（冒险模式、无伤害无怪物、不能破坏/放置、掉虚空回上一检查点、大厅）、12 张原创地图（`scripts/gen_parkour_maps.py` 生成 `parkour/maps/*.json` 并校验连通性，首次用到时按网格摆放）；单人计时与个人最佳、练习、多人竞速（开房、5 分钟无人开始解散、3 秒倒计时同时起跑、名次广播）；数据存 `parkour.yml` 和 `parkour-placed.yml`；主菜单「跑酷世界」（原生 Dialog 与箱子主菜单槽 44）、旧客户端聊天可点菜单、`/parkour`（别名 `/pk`）及 `list`/`play`/`race`/`start`/`leave`/`pb`/`top`/`info`/`coords` 子命令；`33-parkour` 剧本；文档 docs/02 第 23 节、docs/03、docs/04 第 10.8 节、docs/10、docs/parkour-maps.md |
+| 待提交（跑酷修复与新图） | 2026-12-23 | 跑酷审计 7 项修复 + 新增 8 张原创跑酷地图（分支 `feat/parkour-more-maps`）：`ParkourManager` 在跑酷世界取消非 PHYSICAL 交互（`PlayerInteractEvent` LOWEST）、禁止起飞/二段跳（`PlayerToggleFlightEvent` 取消并清飞行，tick 每 tick 清 `allowFlight`/`flying`）、禁止末影珍珠/紫颂果传送（`PlayerTeleportEvent` 取消 `ENDER_PEARL`/`CHORUS_FRUIT`/`CONSUMABLE_EFFECT`）；tick 把没有会话、掉出地图的玩家送回大厅；新增地图原点分配跳过已有/已删地图占用的网格位置（`freeOrigin`），已有原点永不挪动；竞速名次按用时→离终点水平距离→名字/UUID 确定（`compareFinish`/`assignRanks`，同 tick 名次变化补发「名次更正」）；粒子圈改为每个标记附近有玩家才画一次（多人不重复发）；`ParkourMap.parse` 校验 palette 单字符、size 上限与 layers 形状、坐标范围，`loadMaps` 跳过重复 id；倒计时 `pinStart` 的 yaw 差按 360° 归一化（支持 180°）。新增 8 张图（入门 `sakura_steps`/`deepslate_hall`，进阶 `amethyst_corners`/`frost_bridge`/`sakura_spire`，高手 `blackstone_gauntlet`/`sky_bridge_sprint`/`night_fortress`）：四格远跳、转角单格跳、2 格高矮回廊、梯子/脚手架、史莱姆/蜂蜜/冰面组合、多段检查点；`BLOCK_CHARS` 新增 6 种原版实心方块（cherry_planks/cherry_log/deepslate_bricks/blackstone_bricks/amethyst_block/sea_lantern）；校验器新增检查点按顺序可达校验；`33-parkour` 从仓库读全部地图并检查新图 info/coords；文档 docs/02 第 23 节、docs/03、docs/04 第 10.8 节、docs/10、docs/parkour-maps.md（含联网检索与来源说明） |
 | 待提交（PR #44） | 2026-12-23 | 新增商店道具「建筑魔杖」（`build_wand`，PR #44）：商店分类「工具功能」，1 个 100 金币，Lv0 可买；底层仍是火焰棒，资源包新增自绘 16×16 魔杖贴图（`scripts/gen_item_looks.py` 的 `draw("build_wand")`，CC0，`handheld` 模型，`custom_model_data` 切换；没装资源包仍是原版火焰棒）。用法改为两角铺面：右键实心方块面选两个斜对角落点（点击面外侧相邻一格），第一次提示「已选第一个角，再右键另一个角」并记下材质，第二次把两落点确定的平面（水平面、竖直墙、同轴直线）铺满，材质取先点的那种方块；一次最多 64 块（按所选矩形格数算，含已有方块），超过提示；两角须同世界、同平面且不同位置，否则提示；待选 30 秒过期，右键空气不处理；只替换空气/液体、不覆盖已有方块，跳过已有方块和领地拒绝；黑名单/重力/非实心方块和整个面没有空位时提示，后者不扣背包并重置冷却；生存按实际放置数扣背包（没有同种方块提示「背包里没有这种方块」），不够铺到用完为止，创造不消耗；每格发模拟 `BlockPlaceEvent` 走领地/放置权限检查；冷却 0.5 秒。购买链路：`give` 事件物品 `build_wand`，`JiangHu.give` 优先识别 `MoonItems.DEFS`（池 7 = 商店道具）并调 `MoonItems.give`，`ShopGui.iconOf` 用 `Def.mat()` 显示图标。34 号剧本重写（商店购买、两角水平面/竖直墙、材质取第一角、跳过障碍、背包不足、64 上限、面积超限拒绝、非共面拒绝、无方块/无空位提示）；12 号截图剧本新增 `c048-build-wand`，10 号剧本加入资源包内 build_wand 贴图/模型断言；因改资源包需跑 full 并看截图；文档 docs/02 第 24 节、docs/03、docs/04、docs/08、docs/10。 |
 
 ## 怎么更新这个文件

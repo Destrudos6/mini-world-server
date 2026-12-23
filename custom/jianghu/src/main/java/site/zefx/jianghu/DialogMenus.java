@@ -179,6 +179,9 @@ final class DialogMenus {
         if (plugin.villages != null) {
             buttons.add(button("文化村庄", "文化档案、村庄、捐赠和传送", NamedTextColor.GOLD, () -> plugin.villages.openHome(p)));
         }
+        if (plugin.parkour != null) {
+            buttons.add(button("跑酷世界", "单人计时、练习、竞速", NamedTextColor.GOLD, () -> plugin.parkour.openMenu(p)));
+        }
         buttons.add(button("我的家", "回家、新建家、改名、删除（可多个）", NamedTextColor.GREEN, () -> openHomes(p)));
         buttons.add(button("我的领地", "查看全部领地、信任、改名、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));
         buttons.add(button("在线玩家", "传送、叫人过来、私聊、信任", NamedTextColor.WHITE, () -> openPlayers(p)));

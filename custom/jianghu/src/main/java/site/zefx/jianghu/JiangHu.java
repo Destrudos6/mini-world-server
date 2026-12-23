@@ -170,6 +170,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     ReviveManager revives;
     ScoreboardHud hud;
     VillageManager villages;
+    ParkourManager parkour;
 
     /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
@@ -266,6 +267,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         militia = new MilitiaManager(this);
         siegeMobs = new SiegeMobs(this);
         revives = new ReviveManager(this);
+        parkour = new ParkourManager(this);
+        Bukkit.getPluginManager().registerEvents(parkour, this);
         hud = new ScoreboardHud(this);
         Bukkit.getPluginManager().registerEvents(hud, this);
         villages = new VillageManager(this);
@@ -324,6 +327,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
         if (revives != null) revives.shutdown();
+        if (parkour != null) parkour.shutdown();
         if (worldTune != null) worldTune.stop();
         if (spirits != null) spirits.shutdown();
         if (moonPowers != null) moonPowers.shutdown();
@@ -2186,6 +2190,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     // ---------- 命令 ----------
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("parkour")) return parkour != null && parkour.command(sender, args);
         if (!(sender instanceof Player p)) {
             if (command.getName().equals("jh") && args.length > 0) {
                 if (worldEvents != null && (args[0].equalsIgnoreCase("event") || args[0].equals("事件")))

@@ -149,9 +149,11 @@
 | `plugins/MiniWorld/twilight-state.yml` | 暮色世界全服解锁记录（谁、何时） | 删了就重新锁上 |
 | `plugins/MiniWorld/spirits.yml` | 精灵结契/召唤记录（每种精灵的抓宠球实体数据、名字、当前召唤） | 删了就清空所有精灵 |
 | `plugins/MiniWorld/revives.yml` | 每日复活状态（每人：日期、已用、今日番茄数、是否锁定） | 删了就清空当天复活记录 |
+| `plugins/MiniWorld/parkour.yml` | 跑酷个人最佳和通关次数（按玩家 UUID、地图 id） | 删了就清空跑酷成绩 |
+| `plugins/MiniWorld/parkour-placed.yml` | 每张跑酷地图在 `parkour` 世界的摆放原点（地图 id → `"x,y,z"`） | 删掉某行或整份后对应地图下次用到时重新摆放（见 docs/04 第 10.8 节） |
 | `.deploy/src/` | 本次拉下来的仓库 | 插件从 `.deploy/src/admins.txt` 读管理员名单 |
 | `.deploy/installed` | 已装插件记录 | 删掉会让所有插件重下一遍 |
 | `.deploy/uuid-sync.state` | 上次生效的 `online-mode`（`last_mode`）、权威的按名字记录 `pending_records=`（可附 `pending_write=` 写入前检查点），以及派生写回的按来源方向两组 pending（主组 `pending_source`/`pending_names`/`pending_rescue`/`pending_since`/`pending_continue_names`，另一方向 `pending_alt_source`/`pending_alt_names`/`pending_alt_rescue`/`pending_alt_since`/`pending_alt_continue_names`；旧版只有主组也能读）、已决定补救名单（`rescue_names`） | 完整切换在重 I/O 前先记旧侧标记、完成后才写新侧；pending 重试不改 `last_mode`，并按来源方向校验目标侧是否比 `pending_since`（或源侧）更新；确认继续复制前先写继续名单，中断后直接续完；反向切换目标侧=名单来源侧时跳过名单玩家并按原方向保留名单，新失败写入另一方向不混用 `pending_source`；补救先写 `rescue_names` 再复制，全部成功或确认无需同步才移除；删掉后正版模式首次开服只做安全补救（离线逐玩家数据更新/正版无数据才同步） |
 | `.deploy/uuid-sync-backup/<时间>/` | 切换 UUID 时覆盖/修改前的目标原文件备份（按相对路径，只备份原本存在的文件；数据库 `-wal`/`-shm`/`-journal`/`.wal` 若存在一并备份）+ 回滚状态快照 `uuid-sync.state.bak` | 恢复：停服后把除 `uuid-sync.state.bak` 外的文件按原相对路径拷回服务器根目录，手动清理同步新建、不在备份里的目标侧文件，再把 `uuid-sync.state.bak` 复制覆盖 `.deploy/uuid-sync.state`，然后重启；自动累积，确认无误后可手动清理 |
 | `whitelist.json`、`ops.json` | 原版白名单/OP | 线上正版模式是 Mojang 正版 UUID（旧离线 UUID 条目由 `WhitelistFix` 按名字改掉）；测试服离线模式是离线 UUID，见 docs/06 |
-| `world/`、`world_nether/`、`world_the_end/` | 世界存档；暮色世界在 `world/dimensions/minecraft/world_twilight` | 见 docs/04「删世界」 |
+| `world/`、`world_nether/`、`world_the_end/`、`parkour/` | 世界存档；暮色世界在 `world/dimensions/minecraft/world_twilight`，跑酷世界是服务器根目录的 `parkour/` | 见 docs/04「删世界」和第 10.8 节 |

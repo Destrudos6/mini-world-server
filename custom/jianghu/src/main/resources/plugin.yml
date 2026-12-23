@@ -19,6 +19,9 @@ commands:
   spirit:
     description: 精灵图鉴、结契与召唤
     aliases: [精灵]
+  parkour:
+    description: 跑酷世界菜单与游戏
+    aliases: [pk]
 permissions:
   jianghu.use:
     default: true

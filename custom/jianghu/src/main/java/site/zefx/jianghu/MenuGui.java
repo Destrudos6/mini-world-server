@@ -254,6 +254,10 @@ final class MenuGui implements Listener {
             set(g, 43, item(Material.VILLAGER_SPAWN_EGG, "文化村庄", NamedTextColor.GOLD, lore.toArray(new String[0])),
                     e -> plugin.villages.openHome(p));
         }
+        if (plugin.parkour != null) {
+            set(g, 44, item(Material.DIAMOND_BOOTS, "跑酷世界", NamedTextColor.GOLD, "单人计时、练习、竞速", "点一下打开跑酷菜单"),
+                    e -> { p.closeInventory(); plugin.parkour.openMenu(p); });
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());

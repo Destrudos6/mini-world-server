@@ -328,6 +328,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (spirits != null) spirits.shutdown();
         if (moonPowers != null) moonPowers.shutdown();
         if (twilightBoss != null) twilightBoss.shutdown();
+        if (militia != null) militia.shutdown();
         bars.forEach((u, b) -> {
             Player p = Bukkit.getPlayer(u);
             if (p != null) p.hideBossBar(b);

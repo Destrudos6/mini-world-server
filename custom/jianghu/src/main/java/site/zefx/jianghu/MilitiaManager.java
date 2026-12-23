@@ -1,5 +1,6 @@
 package site.zefx.jianghu;
 
+import io.papermc.paper.event.player.PlayerTrackEntityEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -19,6 +20,7 @@ import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
@@ -26,21 +28,28 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.MainHand;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
@@ -55,7 +64,8 @@ import java.util.UUID;
  *   <li>民兵只捡玩家主动丢出的武器和盔甲：弓/弩 → 弓箭手，剑/斧/三叉戟 → 战士；更好的盔甲会自动换上。</li>
  *   <li>空闲时围绕据点（附近钟/床，没有就原位置）按不同方位分散巡逻；发现怪物时优先工具怪和攻城苦力怕，
  *       同一目标最多同时由配置数量的民兵围攻，其余继续守外围。</li>
- *   <li>外观暂用原版村民 + 名字/装备（模型留待后续替换），不限制数量，靠徽章材料成本自然限制。</li>
+ *   <li>民兵本体仍是原版村民，负责 AI/战斗/拾取/掉落，但客户端看不到它（取消实体跟踪 + hideEntity）；
+ *       每只民兵跟一个玩家外观的 Mannequin（标记 militia_visual）显示铭牌、六格装备和武器，位置/朝向每 tick 同步。</li>
  * </ul>
  */
 final class MilitiaManager implements Listener {
@@ -85,10 +95,16 @@ final class MilitiaManager implements Listener {
     private final NamespacedKey recipeKey;
     private final NamespacedKey creeperKey;
     private final NamespacedKey toolKey;
+    private final NamespacedKey visualKey;
     private final Map<UUID, State> states = new HashMap<>();
+    private final Map<UUID, UUID> visualIds = new HashMap<>();
+    private BukkitTask aiTask;
+    private BukkitTask visualTask;
     private final Set<UUID> tracked = new HashSet<>();
     private long lastScan;
     private long tickCount;
+    private boolean descWarned;
+    private static final EquipmentSlot[] VISUAL_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.HAND, EquipmentSlot.OFF_HAND};
 
     MilitiaManager(JiangHu plugin) {
         this.plugin = plugin;
@@ -101,8 +117,10 @@ final class MilitiaManager implements Listener {
         this.creeperKey = new NamespacedKey(plugin, "siege_creeper");
         this.toolKey = new NamespacedKey(plugin, "siege_tool");
         this.spiritKey = new NamespacedKey(plugin, "spirit_owner");
+        this.visualKey = new NamespacedKey(plugin, "militia_visual");
         registerRecipe();
-        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
+        aiTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
+        visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 1L);
     }
 
     private boolean enabled() {
@@ -194,6 +212,7 @@ final class MilitiaManager implements Listener {
         states.put(st.id, st);
         tracked.add(st.id);
         refreshName(v, st);
+        ensureVisual(v);
         v.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, v.getLocation().add(0, 1, 0), 10, 0.4, 0.5, 0.4);
     }
 
@@ -260,7 +279,8 @@ final class MilitiaManager implements Listener {
         NamedTextColor c = st.role == Role.IDLE ? NamedTextColor.GRAY : st.role == Role.ARCHER ? NamedTextColor.AQUA : NamedTextColor.RED;
         v.customName(Component.text("民兵", NamedTextColor.GOLD).append(Component.text(" · " + role, c))
                 .decoration(TextDecoration.ITALIC, false));
-        v.setCustomNameVisible(true);
+        // 铭牌由跟随的 Mannequin 显示，村民本体不显示名字
+        v.setCustomNameVisible(false);
     }
 
     private void applyTraits(Villager v) {
@@ -408,9 +428,65 @@ final class MilitiaManager implements Listener {
     @EventHandler
     public void onDeath(EntityDeathEvent e) {
         if (isMilitia(e.getEntity())) {
-            states.remove(e.getEntity().getUniqueId());
-            tracked.remove(e.getEntity().getUniqueId());
+            UUID id = e.getEntity().getUniqueId();
+            states.remove(id);
+            tracked.remove(id);
+            removeVisual(id);
+        } else if (isVisualEntity(e.getEntity())) {
+            // 视觉载体绝不能再掉一份装备
+            e.getDrops().clear();
+            UUID owner = visualOwner(e.getEntity());
+            if (owner != null) visualIds.remove(owner, e.getEntity().getUniqueId());
         }
+    }
+
+    @EventHandler
+    public void onVisualHurt(EntityDamageEvent e) {
+        if (!isVisualEntity(e.getEntity())) return;
+        // 玩家模型自己绝不掉血/死亡，所有伤害都取消
+        e.setCancelled(true);
+        // 只有单体攻击（近战/弹射物）才把伤害转给后面的村民本体；
+        // 爆炸、火焰、摔落等范围/环境伤害会直接打到同位置的村民，转交会变成双倍
+        if (!(e instanceof EntityDamageByEntityEvent)) return;
+        EntityDamageEvent.DamageCause cause = e.getCause();
+        if (cause != EntityDamageEvent.DamageCause.ENTITY_ATTACK && cause != EntityDamageEvent.DamageCause.PROJECTILE) return;
+        if (e.getDamage() <= 0) return;
+        UUID ownerId = visualOwner(e.getEntity());
+        Entity o = ownerId == null ? null : Bukkit.getEntity(ownerId);
+        if (!(o instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) return;
+        var src = e.getDamageSource();
+        if (src == null) return;
+        Entity attacker = src.getCausingEntity();
+        if (attacker != null && (attacker.getUniqueId().equals(v.getUniqueId()) || attacker.getUniqueId().equals(e.getEntity().getUniqueId()))) return;
+        v.damage(e.getDamage(), src);
+    }
+
+    @EventHandler
+    public void onVisualInteract(PlayerInteractEntityEvent e) {
+        if (isVisualEntity(e.getRightClicked())) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onVisualInteractAt(PlayerInteractAtEntityEvent e) {
+        if (isVisualEntity(e.getRightClicked())) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onTrack(PlayerTrackEntityEvent e) {
+        // 村民本体只负责 AI，不让客户端看到它（隐形只隐藏身体，村民叠臂层仍会画出主手物品）
+        if (e.getEntity() instanceof Villager v && isMilitia(v)) e.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onVisualTarget(EntityTargetLivingEntityEvent e) {
+        if (isVisualEntity(e.getTarget())) e.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMilitiaHurt(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Villager v) || !isMilitia(v)) return;
+        Mannequin m = resolveVisual(v.getUniqueId());
+        if (m != null) m.playHurtAnimation(0f);
     }
 
     private void registerLoaded(Villager v) {
@@ -428,15 +504,30 @@ final class MilitiaManager implements Listener {
         Role r = hand == null || hand.getType().isAir() ? Role.IDLE : weaponRole(hand.getType());
         st.role = r == null ? Role.IDLE : r;
         refreshName(v, st);
+        ensureVisual(v);
     }
 
     private void scan() {
         for (World w : Bukkit.getWorlds()) {
-            // 只扫村民：不再遍历每个世界所有实体再 instanceof
+            // 只扫村民和 Mannequin：不再遍历每个世界所有实体再 instanceof
             for (Villager v : w.getEntitiesByClass(Villager.class)) {
-                if (isMilitia(v)) {
-                    if (!states.containsKey(v.getUniqueId())) registerLoaded(v);
-                    else tracked.add(v.getUniqueId());
+                if (!isMilitia(v)) continue;
+                if (!states.containsKey(v.getUniqueId())) registerLoaded(v);
+                else {
+                    tracked.add(v.getUniqueId());
+                    ensureVisual(v);
+                }
+            }
+            // 清理没有民兵主人的视觉 Mannequin；有效的重新挂回映射（区块重载后恢复）
+            for (Mannequin m : w.getEntitiesByClass(Mannequin.class)) {
+                if (!isVisualEntity(m)) continue;
+                UUID owner = visualOwner(m);
+                Entity o = owner == null ? null : Bukkit.getEntity(owner);
+                if (!(o instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
+                    discardVisual(m);
+                    if (owner != null) visualIds.remove(owner, m.getUniqueId());
+                } else {
+                    visualIds.put(owner, m.getUniqueId());
                 }
             }
         }
@@ -450,12 +541,13 @@ final class MilitiaManager implements Listener {
             lastScan = now;
             scan();
         }
-        // 单次遍历：失效的连状态一起按 id 清掉（区块卸载/死亡时 getEntity 为 null 也能清），活着的直接更新
+        // 单次遍历：失效的连状态和视觉实体一起按 id 清掉（区块卸载/死亡时 getEntity 为 null 也能清），活着的直接更新
         for (UUID id : new HashSet<>(tracked)) {
             Entity e = Bukkit.getEntity(id);
             if (!(e instanceof Villager v) || !v.isValid() || v.isDead()) {
                 tracked.remove(id);
                 states.remove(id);
+                removeVisual(id);
                 continue;
             }
             State st = states.get(id);
@@ -644,6 +736,8 @@ final class MilitiaManager implements Listener {
             try { arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED); } catch (Throwable ignored) {}
         } catch (Throwable ignored) {}
         v.swingHand(EquipmentSlot.HAND);
+        Mannequin vm = resolveVisual(v.getUniqueId());
+        if (vm != null) vm.swingMainHand();
         v.getWorld().playSound(v.getLocation(), Sound.ENTITY_ARROW_SHOOT, 1f, 1.1f);
     }
 
@@ -651,6 +745,8 @@ final class MilitiaManager implements Listener {
         ItemStack weapon = v.getEquipment() == null ? null : v.getEquipment().getItemInMainHand();
         double dmg = weaponDamage(weapon);
         v.swingHand(EquipmentSlot.HAND);
+        Mannequin vm = resolveVisual(v.getUniqueId());
+        if (vm != null) vm.swingMainHand();
         try { v.lookAt(target, 30, 30); } catch (Throwable ignored) {}
         target.damage(dmg, v);
         v.getWorld().playSound(v.getLocation(), Sound.ENTITY_PLAYER_ATTACK_SWEEP, 0.8f, 1.0f);
@@ -734,6 +830,175 @@ final class MilitiaManager implements Listener {
                     || v.getWorld().getBlockAt((int) Math.floor(st.home.getX()), (int) Math.floor(st.home.getY()) - 1, (int) Math.floor(st.home.getZ())).getType() == Material.BELL;
             v.getWorld().playSound(st.home, bell ? Sound.BLOCK_BELL_USE : Sound.BLOCK_NOTE_BLOCK_BELL, 1.2f, bell ? 0.9f : 1.4f);
         }
+    }
+
+    // ---------- 视觉 Mannequin：民兵本体是隐形村民，用跟随的玩家模型显示铭牌、装备和武器 ----------
+    void shutdown() {
+        if (aiTask != null) aiTask.cancel();
+        if (visualTask != null) visualTask.cancel();
+        aiTask = null;
+        visualTask = null;
+        for (World w : Bukkit.getWorlds()) {
+            for (Entity en : new ArrayList<>(w.getEntities())) {
+                if (isVisualEntity(en)) discardVisual(en);
+            }
+        }
+        visualIds.clear();
+        states.clear();
+        tracked.clear();
+    }
+
+    private boolean isVisualEntity(Entity e) {
+        return e instanceof Mannequin && e.getPersistentDataContainer().has(visualKey, PersistentDataType.STRING);
+    }
+
+    private UUID visualOwner(Entity e) {
+        String s = e.getPersistentDataContainer().get(visualKey, PersistentDataType.STRING);
+        if (s == null) return null;
+        try { return UUID.fromString(s); } catch (IllegalArgumentException ex) { return null; }
+    }
+
+    private void discardVisual(Entity e) {
+        if (e == null) return;
+        e.remove();
+    }
+
+    private void hideDescription(Mannequin m) {
+        // Paper API 没暴露 HideDescription；NMS 26.3 的 setHideDescription(true) 才会去掉名字下方的描述分隔线
+        try {
+            Object handle = m.getClass().getMethod("getHandle").invoke(m);
+            handle.getClass().getMethod("setHideDescription", boolean.class).invoke(handle, true);
+        } catch (Throwable t) {
+            if (!descWarned) {
+                descWarned = true;
+                plugin.getLogger().warning("无法隐藏 Mannequin 描述文字：" + t);
+            }
+        }
+    }
+
+    private void hideVillager(Villager v) {
+        v.setInvisible(true);
+        v.setCustomNameVisible(false);
+        for (Player p : v.getWorld().getPlayers()) {
+            if (p.canSee(v)) p.hideEntity(plugin, v);
+        }
+    }
+
+    private Mannequin resolveVisual(UUID villagerId) {
+        UUID sid = visualIds.get(villagerId);
+        if (sid == null) return null;
+        Entity e = Bukkit.getEntity(sid);
+        if (e instanceof Mannequin m && m.isValid() && !m.isDead() && villagerId.equals(visualOwner(m))) return m;
+        return null;
+    }
+
+    private void ensureVisual(Villager v) {
+        hideVillager(v);
+        Mannequin m = resolveVisual(v.getUniqueId());
+        if (m == null) {
+            // 复用已存在且标着同一 UUID 的 Mannequin（区块重载等情况）
+            for (Entity en : v.getNearbyEntities(2, 2, 2)) {
+                if (en instanceof Mannequin found && v.getUniqueId().equals(visualOwner(found))) {
+                    m = found;
+                    break;
+                }
+            }
+        }
+        if (m != null) {
+            visualIds.put(v.getUniqueId(), m.getUniqueId());
+            hideDescription(m);
+            syncVisual(v, m);
+            return;
+        }
+        final UUID owner = v.getUniqueId();
+        Mannequin spawned = v.getWorld().spawn(v.getLocation(), Mannequin.class, s -> {
+            s.setPersistent(false);
+            // 不能设 invulnerable：无敌实体在生存模式下连 EntityDamageEvent 都不触发，伤害转交会失效
+            s.setInvulnerable(false);
+            s.setCollidable(false);
+            s.setGravity(false);
+            s.setSilent(true);
+            s.setImmovable(true);
+            s.setMainHand(MainHand.RIGHT);
+            hideDescription(s);
+            s.customName(v.customName());
+            s.setCustomNameVisible(v.customName() != null);
+            s.getPersistentDataContainer().set(visualKey, PersistentDataType.STRING, owner.toString());
+        });
+        if (spawned == null) return;
+        visualIds.put(owner, spawned.getUniqueId());
+        syncVisual(v, spawned);
+    }
+
+    private void removeVisual(UUID villagerId) {
+        UUID sid = visualIds.remove(villagerId);
+        if (sid != null) {
+            Entity e = Bukkit.getEntity(sid);
+            if (e instanceof Mannequin m && villagerId.equals(visualOwner(m))) discardVisual(m);
+        }
+        for (World w : Bukkit.getWorlds()) {
+            for (Entity en : new ArrayList<>(w.getEntities())) {
+                if (en instanceof Mannequin m && villagerId.equals(visualOwner(m))) discardVisual(m);
+            }
+        }
+    }
+
+    private void tickVisuals() {
+        if (!enabled()) {
+            if (!visualIds.isEmpty()) {
+                for (UUID id : new ArrayList<>(visualIds.keySet())) removeVisual(id);
+            }
+            return;
+        }
+        for (UUID id : new ArrayList<>(visualIds.keySet())) {
+            Entity e = Bukkit.getEntity(id);
+            if (!(e instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
+                removeVisual(id);
+                continue;
+            }
+            hideVillager(v);
+            Mannequin m = resolveVisual(id);
+            if (m == null) {
+                ensureVisual(v);
+                m = resolveVisual(id);
+                if (m == null) continue;
+            }
+            syncVisual(v, m);
+        }
+    }
+
+    private void syncVisual(Villager v, Mannequin m) {
+        Location to = v.getLocation();
+        Location cur = m.getLocation();
+        if (!cur.getWorld().equals(to.getWorld())
+                || cur.distanceSquared(to) > 1e-6
+                || Math.abs(yawDelta(cur.getYaw(), to.getYaw())) > 0.5
+                || Math.abs(cur.getPitch() - to.getPitch()) > 0.5) {
+            m.teleport(to);
+        }
+        Component name = v.customName();
+        if (name != null && !name.equals(m.customName())) m.customName(name);
+        if (name != null && !m.isCustomNameVisible()) m.setCustomNameVisible(true);
+        EntityEquipment from = v.getEquipment();
+        EntityEquipment dest = m.getEquipment();
+        if (from == null || dest == null) return;
+        for (EquipmentSlot slot : VISUAL_SLOTS) {
+            ItemStack src = from.getItem(slot);
+            ItemStack dst = dest.getItem(slot);
+            boolean srcEmpty = emptyItem(src);
+            boolean dstEmpty = emptyItem(dst);
+            if (srcEmpty && dstEmpty) continue;
+            if (!srcEmpty && !dstEmpty && src.isSimilar(dst)) continue;
+            dest.setItem(slot, srcEmpty ? null : src.clone(), true);
+        }
+    }
+
+    private static boolean emptyItem(ItemStack it) {
+        return it == null || it.getType().isAir() || it.getAmount() <= 0;
+    }
+
+    private static double yawDelta(float a, float b) {
+        return ((a - b) % 360 + 540) % 360 - 180;
     }
 
     private String serializeLoc(Location l) {

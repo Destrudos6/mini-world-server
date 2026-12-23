@@ -167,6 +167,7 @@
 - 网页 `/api/server/grant` 支持可选 `rid` 幂等：新表 `granted_rid(rid PK, uuid, amount, created)` + 索引 `idx_granted_rid_created`，同事务写入；同 rid + uuid + amount 重放返回 `{ok:true, coins, rid:true}` 不再加币，同 rid 换玩家或金额 409，非法 rid 400，不带 rid 保持旧行为（`rid:false`）；7 天清理。插件出售/委托/守村战奖励先写 `pending-rewards` 再带 `rid` 发 grant，失败每 30 秒重试（最多 20 次）；旧 Worker 不返回 `rid` 时不自动重试并提示玩家核对。29 号剧本补 grant rid 验证（`71371997`）。
 - 自动测试：新增 `30-village-core`（放置、七文化外观与 `lint`、保护、发现、捐赠/投票/奇观、修复/重置/删除、传送）、`31-village-trade-quests`（商店、出售回购、行商、食物效果、声望上限、攻击惩罚、委托、编年史、文化档案）、`32-village-siege`（开战/胜利/失败扣进度/中止/自动预警/持久化/纯 Java `VillageCheck`）；`tests/server-overrides.txt` 把测试服 `warning-seconds` 缩到 2 秒，`resetWorld` 清村庄数据，`BASE_VERSION` 升到 5。文档 docs/02/03/06/08/09/10 和 AGENTS.md 同步。
 - **生效**：需要重启服务器 **1 次**；Worker 改动由 Actions 自动部署（没配 `CF_API_TOKEN` 时仍需手动部署，见 docs/09）。正式服建议先上新 Worker，或和插件一起上（新 Worker 向下兼容旧插件）。
+- 村民民兵装备显示改为「隐形村民 + 玩家外观 Mannequin」：民兵本体仍是原版村民负责 AI/战斗/拾取/掉落，但客户端取消对它的实体跟踪并用 `hideEntity` 隐藏（只 `setInvisible` 仍会露出叠臂层里的主手武器和铭牌），`refreshName` 不再显示村民名牌；每只民兵跟一个玩家外观的 `Mannequin`（PDC `miniworld:militia_visual` 存民兵 UUID），每 tick 同步位置/朝向、铭牌和六格装备（头/胸/腿/脚/主手/副手，变化才发包），攻击时同步挥手、村民受击时播 Mannequin 受伤动画；Mannequin 默认描述文字用 NMS 反射 `setHideDescription(true)` 隐藏；Mannequin 可见、不可碰撞、无重力、静音、静止、不持久化，非无敌（无敌实体在生存模式下不触发伤害事件），所有伤害事件取消并把玩家近战/弹射物的单点伤害转给后面的村民（爆炸/环境伤害不转交防双倍），交互、怪物索敌和掉落兜底；原版材质、附魔、纹饰自然显示，不需要资源包；转化、区块加载和重启扫描时恢复，死亡和插件停用时清理不掉第二份装备；26.3 真客户端截图确认铁甲+一把铁剑、钻甲+一把弓正常显示（玩家模型、无露出的村民/第二份装备/默认描述行），生存模式左键 Mannequin 伤害转给隐形村民；28 号剧本补 Mannequin 属性、铭牌/六格装备同步、受击转交和死亡清理断言，12 号剧本民兵截图段同步改为 Mannequin。
 
 ## 怎么更新这个文件
 

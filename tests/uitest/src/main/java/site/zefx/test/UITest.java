@@ -9,9 +9,12 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.ZombieVillager;
@@ -21,7 +24,12 @@ import org.bukkit.event.entity.EntityExhaustionEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * 只给自动测试服用的小插件。
@@ -53,7 +61,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>");
     }
 
     @Override
@@ -297,6 +305,109 @@ public final class UITest extends JavaPlugin {
             sender.sendMessage(String.format(Locale.ROOT,
                     "uitest mobflags type=%s scale=%.2f fuse=%d hand=%s off=%s head=%s chest=%s legs=%s feet=%s siege=%d tool=%d militia=%d home=%s",
                     e.getType(), scale, fuse, hand, off, head, chest, legs, feet, siege, tool, militia, home));
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("militiavisual")) {
+            if (args.length < 2) {
+                sender.sendMessage("用法：/uitest militiavisual <选择器|UUID>");
+                return true;
+            }
+            var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+            NamespacedKey vk = jh == null ? null : new NamespacedKey(jh, "militia_visual");
+            UUID owner = null;
+            if (args[1].matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+                try { owner = UUID.fromString(args[1]); } catch (Exception ignored) {}
+            }
+            if (owner == null) {
+                try {
+                    for (Entity x : Bukkit.selectEntities(sender, args[1])) { owner = x.getUniqueId(); break; }
+                } catch (Exception ex) {
+                    sender.sendMessage("uitest militiavisual 失败：" + ex);
+                    return true;
+                }
+            }
+            if (owner == null) { sender.sendMessage("uitest militiavisual none"); return true; }
+            List<Mannequin> mine = new ArrayList<>();
+            int total = 0;
+            if (vk != null) {
+                for (World w : Bukkit.getWorlds()) {
+                    for (Entity en : w.getEntities()) {
+                        if (!(en instanceof Mannequin m)) continue;
+                        String tag = m.getPersistentDataContainer().get(vk, PersistentDataType.STRING);
+                        if (tag == null) continue;
+                        total++;
+                        if (tag.equals(owner.toString())) mine.add(m);
+                    }
+                }
+            }
+            StringBuilder sb = new StringBuilder("uitest militiavisual owner=").append(owner)
+                    .append(" count=").append(mine.size()).append(" total=").append(total);
+            Entity ov = Bukkit.getEntity(owner);
+            if (ov != null) {
+                Location l = ov.getLocation();
+                sb.append(String.format(Locale.ROOT, " otype=%s ox=%.2f oy=%.2f oz=%.2f oyaw=%.1f oinvisible=%s onameVisible=%s",
+                        ov.getType(), l.getX(), l.getY(), l.getZ(), l.getYaw(), ov.isInvisible(), ov.isCustomNameVisible()));
+                String ohand = "-", ooff = "-";
+                if (ov instanceof LivingEntity le && le.getEquipment() != null) {
+                    ohand = le.getEquipment().getItemInMainHand().getType().name();
+                    ooff = le.getEquipment().getItemInOffHand().getType().name();
+                }
+                sb.append(" ohand=").append(ohand).append(" ooff=").append(ooff);
+            } else {
+                sb.append(" otype=none oinvisible=- onameVisible=- ohand=- ooff=-");
+            }
+            if (!mine.isEmpty()) {
+                Mannequin m = mine.get(0);
+                Location l = m.getLocation();
+                String hand = "-", off = "-", head = "-", chest = "-", legs = "-", feet = "-";
+                var eq = m.getEquipment();
+                if (eq != null) {
+                    hand = eq.getItemInMainHand().getType().name();
+                    off = eq.getItemInOffHand().getType().name();
+                    head = eq.getHelmet().getType().name();
+                    chest = eq.getChestplate().getType().name();
+                    legs = eq.getLeggings().getType().name();
+                    feet = eq.getBoots().getType().name();
+                }
+                String name = m.customName() == null ? "-" : PlainTextComponentSerializer.plainText().serialize(m.customName()).replaceAll("\\s+", "_");
+                String desc = m.getDescription() == null ? "-" : PlainTextComponentSerializer.plainText().serialize(m.getDescription()).replaceAll("\\s+", "_");
+                if (name.isEmpty()) name = "-";
+                if (desc.isEmpty()) desc = "-";
+                sb.append(String.format(Locale.ROOT,
+                        " vtype=%s x=%.2f y=%.2f z=%.2f yaw=%.1f pitch=%.1f hand=%s off=%s head=%s chest=%s legs=%s feet=%s name=%s desc=%s nameVisible=%s visible=%s collidable=%s silent=%s invuln=%s gravity=%s persistent=%s immovable=%s valid=%s",
+                        m.getType(), l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(),
+                        hand, off, head, chest, legs, feet, name, desc,
+                        m.isCustomNameVisible(), !m.isInvisible(), m.isCollidable(), m.isSilent(),
+                        m.isInvulnerable(), m.hasGravity(), m.isPersistent(), m.isImmovable(), m.isValid()));
+                if (ov != null) {
+                    Location o = ov.getLocation();
+                    double dyaw = Math.abs(((l.getYaw() - o.getYaw()) % 360 + 540) % 360 - 180);
+                    sb.append(String.format(Locale.ROOT, " dist=%.3f dyaw=%.1f", l.distance(o), dyaw));
+                }
+            }
+            sender.sendMessage(sb.toString());
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("itemcount")) {
+            if (args.length < 6) {
+                sender.sendMessage("用法：/uitest itemcount <x> <y> <z> <半径> <物品>");
+                return true;
+            }
+            try {
+                World w = worldOf("world");
+                if (w == null) { sender.sendMessage("世界不存在"); return true; }
+                Location c = new Location(w, Double.parseDouble(args[1]), Double.parseDouble(args[2]), Double.parseDouble(args[3]));
+                double r = Double.parseDouble(args[4]);
+                org.bukkit.Material mat = org.bukkit.Material.valueOf(args[5].toUpperCase(Locale.ROOT));
+                int n = 0;
+                for (Entity en : w.getNearbyEntities(c, r, r, r)) {
+                    if (!(en instanceof Item it)) continue;
+                    if (it.getItemStack().getType() == mat) n++;
+                }
+                sender.sendMessage("uitest itemcount material=" + mat + " count=" + n);
+            } catch (Exception ex) {
+                sender.sendMessage("uitest itemcount 失败：" + ex);
+            }
             return true;
         }
         if (args[0].equalsIgnoreCase("gpinfo")) {

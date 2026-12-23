@@ -16,7 +16,7 @@ plugins/veinminer.jar|https://cdn.modrinth.com/data/OhduvhIc/versions/br3NnBxO/v
 plugins/treetimber.jar|https://cdn.modrinth.com/data/52W2RPUh/versions/SDM4TbVq/timber-1.8.6.jar|e80255fa2c5758c7707670e9ac716ac1d3d382a805b1bc4def4982591cf5bdbb|1.8.6|release
 plugins/axgraves.jar|https://cdn.modrinth.com/data/Cz6msz34/versions/QWxqif3j/AxGraves-1.34.0.jar|d141e85bc3838bce7c6d52670c51f3209cc80f997c05cf8bd950229db6aa7320|1.34.0|release
 plugins/gsit.jar|https://cdn.modrinth.com/data/GOHbQGyX/versions/qANr4L2u/GSit-3.9.0.jar|6e27c8624c822fcb438757f6f7081161b650d823d4f227979287a9c1d2b16799|3.9.0|release
-plugins/magnetic.jar|https://cdn.modrinth.com/data/LLfA8jAD/versions/1KTgSna4/magnetic-3.17.0-26.1%2Bpaper.jar|d09fd49d7dcd5ccbe7b5a3c02b73a5d8fe6be40529189eab068e6d3e7f1f74d7|3.17.0-26.1+paper|release
+plugins/magnetic.jar|https://cdn.modrinth.com/data/LLfA8jAD/versions/1vKNNwPZ/magnetic-3.17.1-26.1%2Bpaper.jar|cac279adbdab37598492055743622a79a6d1cc9f5610e875e91956dfecde3ab4|3.17.1-26.1+paper|release
 plugins/simplebackpack.jar|https://cdn.modrinth.com/data/JhEogBVd/versions/ZsGYUThH/SimpleBackpack-7.3.1.jar|6436aeedfff15c8f7388e6adcf6ee93d051208339a88ff187d8999142014d616|7.3.1|release
 plugins/auraskills.jar|https://cdn.modrinth.com/data/uDdZAVls/versions/SBBKhB53/AuraSkills-2.4.2.jar|2d5095c64975567e6dd9e6c4ea25baae5c8ceaaf5a6fce89741fa39030c87c2d|2.4.2|release
 plugins/chestsort.jar|https://cdn.modrinth.com/data/LDkz4P10/versions/zcgLnb9L/ChestSort-1.3.jar|3ec03860cd3e4605be11c718514a82c9eb0b86036211eefa7cc74e92ce506109|1.3|release
@@ -29,6 +29,6 @@ plugins/armor-stand-arms.jar|https://cdn.modrinth.com/data/GWFnD2zx/versions/GxJ
 plugins/clickvillagers.jar|https://cdn.modrinth.com/data/BITzwT7B/versions/doOhiqAV/ClickVillagers-paper-1.6.4.jar|48590fb83d601ebe3abcd1cd6d5c24189e0a418b507b4bfb66e237d4801d610c|paper-1.6.4|release
 plugins/skippy-pearls.jar|https://cdn.modrinth.com/data/KM7gMSY1/versions/VnVKmHdg/SkippyPearls-1.1.0.0.jar|94aaaeb7e098fd6a49e60ad9101d19b199218d4b577dd56a5bda21b9723dd5e6|v1.3+plugin|release
 plugins/lmd.jar|https://cdn.modrinth.com/data/vE2FN5qn/versions/TQCJjueW/LetMeDespawn-1.26.10.3.jar|f3f1f8fe90aaa044299b046d38412a82ba80e66ead5b35cdae8980033c5309d1|1.26.10.3|release
-plugins/better-boat-movement.jar|https://cdn.modrinth.com/data/wTfH1dkt/versions/SG1DyMJk/better-boat-movement-3.2.0-26.1%2Bpaper.jar|9e03d9d893fcb34edbe2b09fc10c3931607dec867640263d776271f9aacc1907|3.2.0-26.1+paper|release
+plugins/better-boat-movement.jar|https://cdn.modrinth.com/data/wTfH1dkt/versions/6xLOmhJF/better-boat-movement-3.2.1-26.1%2Bpaper.jar|3c9bc00cf8164f27bf016074c4d60218661436ae6a9a79c3cb7325d0d6a0c3a8|3.2.1-26.1+paper|release
 plugins/bettermodel.jar|https://cdn.modrinth.com/data/4h8rX3rt/versions/50Z2mzEV/bettermodel-3.8.0-paper.jar|ea37fed0782ca94b4543ed0b59eadc285171b86b6d78119b17c8afa5ba2df670|3.8.0|release
-plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|9f6b3b983f6349f7eeea5e2c4e84e3a060a245bef4a42849af84f6c587557ddd|9f6b3b98|custom
+plugins/jianghu.jar|https://github.com/Destrudos6/mini-world-server/releases/download/custom-latest/jianghu.jar|d41dcfa0f577495e63383a58b287cb7bf9d3427923e612779e62809c0a727e2c|d41dcfa0|custom

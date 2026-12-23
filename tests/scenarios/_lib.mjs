@@ -66,11 +66,19 @@ export async function arena(t, x, y, z, r = 8, floor = "stone", height = 8) {
     if (/fill|blocks/i.test(line)) break;
     await sleep(500);
   }
-  const fill = () => Promise.all([
-    t.server.cmd(`minecraft:fill ${x - r} ${y - 2} ${z - r} ${x + r} ${y - 2} ${z + r} stone`),
-    t.server.cmd(`minecraft:fill ${x - r} ${y - 1} ${z - r} ${x + r} ${y - 1} ${z + r} ${floor}`),
-    t.server.cmd(`minecraft:fill ${x - r} ${y} ${z - r} ${x + r} ${y + height} ${z + r} air`),
-  ]);
+  // 原版 fill 一次最多改 32768 格：大场地（r=30、高 28）按层拆成几次清空气
+  const span = 2 * r + 1;
+  const layer = Math.max(1, Math.floor(30000 / (span * span)));
+  const fill = () => {
+    const ps = [
+      t.server.cmd(`minecraft:fill ${x - r} ${y - 2} ${z - r} ${x + r} ${y - 2} ${z + r} stone`),
+      t.server.cmd(`minecraft:fill ${x - r} ${y - 1} ${z - r} ${x + r} ${y - 1} ${z + r} ${floor}`),
+    ];
+    for (let yy = y; yy <= y + height; yy += layer) {
+      ps.push(t.server.cmd(`minecraft:fill ${x - r} ${yy} ${z - r} ${x + r} ${Math.min(y + height, yy + layer - 1)} ${z + r} air`));
+    }
+    return Promise.all(ps);
+  };
   for (let i = 0; i < 3; i++) {
     await fill();
     // 用 fill 检测：把中心方块替换成 floor 再查匹配数（fill ... replace 会返回替换了几个）
@@ -124,6 +132,8 @@ export async function resetWorld(t) {
   // 每日复活：19 号剧本会把人踢出去锁住、模拟跨日，剧本之间清回默认（今天、5 次）
   await S.cmd("jh revive day auto").catch(() => {});
   await S.cmd("jh revive reset all").catch(() => {});
+  // 文化村庄：清掉方块、实体、进度、玩家声望和存档（剧本之间从零开始）
+  await S.cmd("jh village removeall").catch(() => {});
   await S.cmd("minecraft:time set 1000").catch(() => {});
   await S.cmd("minecraft:weather clear").catch(() => {});
   // 主世界和暮色世界分开清：维度之间实体和 gamerule 都不共享
@@ -133,7 +143,7 @@ export async function resetWorld(t) {
   }
   await S.cmd("minecraft:forceload remove all").catch(() => {});
   // 暮色的全服解锁记录和建好的门（04 号会建；下一个剧本从「没解锁、没门」开始）
-  for (const f of ["plugins/MiniWorld/twilight-state.yml", "plugins/MiniWorld/twilight-portals.yml", "plugins/MiniWorld/world-events.yml"]) {
+  for (const f of ["plugins/MiniWorld/twilight-state.yml", "plugins/MiniWorld/twilight-portals.yml", "plugins/MiniWorld/world-events.yml", "plugins/MiniWorld/villages.yml", "plugins/MiniWorld/village-players.yml"]) {
     try { fs.rmSync(S.file(f), { force: true }); } catch {}
   }
 }

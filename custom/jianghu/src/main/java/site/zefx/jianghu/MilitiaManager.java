@@ -52,7 +52,6 @@ import org.bukkit.util.Vector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -510,53 +509,47 @@ final class MilitiaManager implements Listener {
 
     private void scan() {
         for (World w : Bukkit.getWorlds()) {
-            for (Entity en : w.getEntities()) {
-                if (en instanceof Villager v && isMilitia(v)) {
-                    if (!states.containsKey(en.getUniqueId())) registerLoaded(v);
-                    else {
-                        tracked.add(en.getUniqueId());
-                        ensureVisual(v);
-                    }
+            // 只扫村民和 Mannequin：不再遍历每个世界所有实体再 instanceof
+            for (Villager v : w.getEntitiesByClass(Villager.class)) {
+                if (!isMilitia(v)) continue;
+                if (!states.containsKey(v.getUniqueId())) registerLoaded(v);
+                else {
+                    tracked.add(v.getUniqueId());
+                    ensureVisual(v);
                 }
             }
-        }
-        // 清理没有民兵主人的视觉 Mannequin；有效的重新挂回映射（区块重载后恢复）
-        for (World w : Bukkit.getWorlds()) {
-            for (Entity en : new ArrayList<>(w.getEntities())) {
-                if (!isVisualEntity(en)) continue;
-                UUID owner = visualOwner(en);
+            // 清理没有民兵主人的视觉 Mannequin；有效的重新挂回映射（区块重载后恢复）
+            for (Mannequin m : w.getEntitiesByClass(Mannequin.class)) {
+                if (!isVisualEntity(m)) continue;
+                UUID owner = visualOwner(m);
                 Entity o = owner == null ? null : Bukkit.getEntity(owner);
                 if (!(o instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
-                    discardVisual(en);
-                    if (owner != null) visualIds.remove(owner, en.getUniqueId());
+                    discardVisual(m);
+                    if (owner != null) visualIds.remove(owner, m.getUniqueId());
                 } else {
-                    visualIds.put(owner, en.getUniqueId());
+                    visualIds.put(owner, m.getUniqueId());
                 }
             }
         }
     }
 
     private void tick() {
-        if (!enabled()) return;
+        if (!enabled() || Bukkit.getOnlinePlayers().isEmpty()) return; // 空服不用巡逻/战斗
         long now = System.currentTimeMillis();
         tickCount++;
         if (now - lastScan >= 2000) {
             lastScan = now;
             scan();
         }
-        Iterator<UUID> ti = tracked.iterator();
-        while (ti.hasNext()) {
-            UUID id = ti.next();
-            Entity e = Bukkit.getEntity(id);
-            if (!(e instanceof Villager v) || !v.isValid() || v.isDead()) {
-                ti.remove();
-                states.remove(id);
-                removeVisual(id);
-            }
-        }
+        // 单次遍历：失效的连状态和视觉实体一起按 id 清掉（区块卸载/死亡时 getEntity 为 null 也能清），活着的直接更新
         for (UUID id : new HashSet<>(tracked)) {
             Entity e = Bukkit.getEntity(id);
-            if (!(e instanceof Villager v) || !v.isValid() || v.isDead()) continue;
+            if (!(e instanceof Villager v) || !v.isValid() || v.isDead()) {
+                tracked.remove(id);
+                states.remove(id);
+                removeVisual(id);
+                continue;
+            }
             State st = states.get(id);
             if (st == null) {
                 registerLoaded(v);

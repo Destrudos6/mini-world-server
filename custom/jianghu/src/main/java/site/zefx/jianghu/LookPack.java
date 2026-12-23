@@ -54,6 +54,7 @@ final class LookPack implements Listener {
     private static final long FIXED_TIME = 946684800000L; // 2000-01-01：压缩包里的时间固定，内容不变哈希就不变
 
     private final JiangHu plugin;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final long started = System.currentTimeMillis();
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     private final Map<UUID, String> sent = new ConcurrentHashMap<>();
@@ -230,7 +231,6 @@ final class LookPack implements Listener {
         try {
             byte[] data = Files.readAllBytes(plugin.getDataFolder().toPath().resolve("pack.zip"));
             if (!sha1(data).equals(want)) return;
-            HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
             HttpResponse<String> cur = http.send(HttpRequest.newBuilder(URI.create(plugin.api.base() + "/pack.sha1")).timeout(Duration.ofSeconds(15))
                     .header("user-agent", "JiangHu-Bridge/1.0").build(), HttpResponse.BodyHandlers.ofString());
             if (!(cur.statusCode() == 200 && cur.body().trim().equals(want))) {

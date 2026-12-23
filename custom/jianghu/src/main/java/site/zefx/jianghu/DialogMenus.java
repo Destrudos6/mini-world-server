@@ -62,11 +62,11 @@ final class DialogMenus {
         return Component.text(s, color);
     }
 
-    private static DialogBody line(String s) {
+    static DialogBody line(String s) {
         return DialogBody.plainMessage(Component.text(s, NamedTextColor.GRAY));
     }
 
-    private ActionButton button(String label, String tip, NamedTextColor color, Runnable action) {
+    ActionButton button(String label, String tip, NamedTextColor color, Runnable action) {
         Component labelComponent = Component.text(label, color == null ? NamedTextColor.WHITE : color);
         Component tipComponent = tip == null ? null : Component.text(tip, NamedTextColor.GRAY);
         return ActionButton.create(labelComponent, tipComponent, 170, DialogAction.customClick((view, audience) -> {
@@ -78,7 +78,7 @@ final class DialogMenus {
         }, OPTS));
     }
 
-    private void later(Player p, Runnable r) {
+    void later(Player p, Runnable r) {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (p.isOnline()) r.run();
         }, 3L);
@@ -98,11 +98,11 @@ final class DialogMenus {
         later(p, reopen);
     }
 
-    private void chest(Player p, Consumer<Player> open) {
+    void chest(Player p, Consumer<Player> open) {
         later(p, () -> open.accept(p));
     }
 
-    private void show(Player p, String title, List<DialogBody> body, List<ActionButton> buttons) {
+    void show(Player p, String title, List<DialogBody> body, List<ActionButton> buttons) {
         Dialog dialog = Dialog.create(f -> f.empty()
                 .base(DialogBase.builder(text(title, NamedTextColor.YELLOW))
                         .canCloseWithEscape(true)
@@ -175,6 +175,9 @@ final class DialogMenus {
         }
         if (plugin.worldEvents != null) {
             buttons.add(button("世界事件", "当前事件和四个事件规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
+        }
+        if (plugin.villages != null) {
+            buttons.add(button("文化村庄", "文化档案、村庄、捐赠和传送", NamedTextColor.GOLD, () -> plugin.villages.openHome(p)));
         }
         buttons.add(button("我的家", "回家、新建家、改名、删除（可多个）", NamedTextColor.GREEN, () -> openHomes(p)));
         buttons.add(button("我的领地", "查看全部领地、信任、改名、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));

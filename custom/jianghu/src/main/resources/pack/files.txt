@@ -5,6 +5,7 @@ assets/jianghu/models/item/blood_magnet.json
 assets/jianghu/models/item/blood_mark.json
 assets/jianghu/models/item/blood_potion.json
 assets/jianghu/models/item/boomerang_axe.json
+assets/jianghu/models/item/build_wand.json
 assets/jianghu/models/item/carry_glove.json
 assets/jianghu/models/item/death_compass.json
 assets/jianghu/models/item/death_mark.json
@@ -79,6 +80,7 @@ assets/jianghu/textures/item/blood_magnet.png
 assets/jianghu/textures/item/blood_mark.png
 assets/jianghu/textures/item/blood_potion.png
 assets/jianghu/textures/item/boomerang_axe.png
+assets/jianghu/textures/item/build_wand.png
 assets/jianghu/textures/item/carry_glove.png
 assets/jianghu/textures/item/death_compass.png
 assets/jianghu/textures/item/death_mark.png

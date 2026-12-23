@@ -31,7 +31,7 @@ OUT = os.path.join(ROOT, "custom/jianghu/src/main/resources/pack")
 TF_COMMIT = "2479136accd8d7e486ca9849123b9ab32c1a26ac"  # 1.21.x 分支，带 ASSET_LICENSE（CC BY-NC-SA 4.0）
 TF_SRC = f"https://github.com/TeamTwilight/twilightforest/tree/{TF_COMMIT}/src/main/resources/assets/twilightforest/textures"
 
-HANDHELD = {"sword", "axe", "pickaxe", "hoe", "staff", "scythe", "hammer", "mace", "trident", "blade", "fang"}
+HANDHELD = {"sword", "axe", "pickaxe", "hoe", "staff", "scythe", "hammer", "mace", "trident", "blade", "fang", "wand"}
 
 # 道具 → 外观来源
 #   ("tf", 文件名)          暮色森林物品贴图，原样
@@ -112,6 +112,8 @@ LOOKS = {
     "hydra_fang": ("tf", "fiery_sword"),
     # 合成道具（外部开放许可素材，见 scripts/assets/）
     "militia_badge": ("copy", "assets/militia_badge.png"),
+    # 商店道具
+    "build_wand": ("draw", "build_wand"),
 }
 
 
@@ -237,6 +239,34 @@ def draw(name):
         put(im, [(7, 3), (8, 3), (2, 3), (13, 3)], (255, 235, 140))
         put(im, [(7, 10), (8, 10), (7, 11), (8, 11)], (150, 60, 200))  # 紫宝石
         put(im, [(4, 10), (11, 10)], (90, 200, 120))
+        return im
+    if name == "build_wand":
+        im = canvas()
+        # 斜向木柄（下侧深色）+ 金箍 + 青蓝水晶杖头
+        for i in range(1, 8):
+            put(im, [(i, 15 - i)], (128, 88, 48))
+            put(im, [(i + 1, 15 - i)], (88, 58, 32))
+        put(im, [(2, 13), (3, 12), (4, 11), (5, 10), (6, 9)], (156, 112, 64))
+        put(im, [(7, 7), (8, 6)], (255, 234, 146))  # 金箍高光
+        put(im, [(7, 8), (8, 7), (9, 6)], (246, 206, 74))
+        put(im, [(8, 8), (9, 7), (9, 5)], (178, 130, 36))
+        edge, deep, mid, lite, white = (22, 88, 126), (30, 128, 168), (54, 188, 220), (132, 233, 247), (236, 253, 255)
+        rows = {1: (11, 12), 2: (10, 13), 3: (9, 14), 4: (9, 14), 5: (10, 13), 6: (11, 12)}
+        for y, (a, b) in rows.items():
+            for x in range(a, b + 1):
+                if y in (1, 6) or x in (a, b):
+                    c = edge
+                elif x <= 11 and y <= 3:
+                    c = lite
+                elif x >= 12 and y >= 4:
+                    c = deep
+                else:
+                    c = mid
+                im.putpixel((x, y), c + (255,))
+        put(im, [(11, 2), (11, 3)], white)
+        put(im, [(10, 4), (10, 5)], lite)
+        put(im, [(14, 0), (15, 1)], (200, 247, 255))  # 杖头闪光
+        put(im, [(14, 1)], white)
         return im
     raise ValueError(name)
 

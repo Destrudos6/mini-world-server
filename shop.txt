@@ -88,6 +88,7 @@
 食物农牧|honey_bottle|8|8
 食物农牧|ink_sac|16|6
 
+工具功能|build_wand|1|100|0|建筑魔杖
 工具功能|torch|64|4
 工具功能|lantern|16|8
 工具功能|chest|16|6

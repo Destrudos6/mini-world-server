@@ -872,7 +872,7 @@ final class MenuGui implements Listener {
     void openAdminItems(Player p, boolean twilight, int page) {
         if (!AdminMode.active(p)) return;
         List<MoonItems.Def> defs = new ArrayList<>();
-        for (MoonItems.Def d : MoonItems.DEFS.values()) if ((d.pool() >= 5) == twilight) defs.add(d);
+        for (MoonItems.Def d : MoonItems.DEFS.values()) if ((d.pool() == 5 || d.pool() == 6) == twilight) defs.add(d);
         int pages = Math.max(1, (defs.size() + 42) / 43);
         int pg = Math.max(0, Math.min(pages - 1, page));
         String tab = twilight ? "twilight" : "moon";

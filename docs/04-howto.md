@@ -100,6 +100,7 @@ custom:jianghu            本仓库 custom/<模块名>/
    ```
 
    - 池：1 血月、2 黑月、3 死月（月相之夜随机掉）；4 死月凋零武器；5 暮色信物；6 暮色首领奖励。新开池子号要检查 `randomFrom(pool)` 的调用方和管理菜单（`MenuGui.openAdminItems` 把 ≥5 的都放「暮色道具」页）。
+   - 商店道具（池 7）：不参与掉落，如 `build_wand` 建筑魔杖；在 `shop.txt` 标记行以上手写一行（如 `工具功能|build_wand|1|100|0|建筑魔杖`）；外观在 `LOOKS` 里写，如 `("draw", "build_wand")` 用 `draw()` 自绘 16×16 贴图（`handheld` 模型，CC0），写好后按第 5 节重新生成 `pack/`（不想换就写 `None` 用原版外观）；玩家在 `/shop` 或网页商店买，管理员 `/jh give <玩家> <道具id> [数量]` 需先开管理模式。
    - 第 4 个参数：`null` = 用原版物品本身的样子；写一个原版物品名（如 `"lodestone"`）= 用 `PAPER` 当载体，`item_model` 指向那个原版物品（不能放置、不会被误用）。
    - 名字朴素、中文、直接说用途（用户反感花哨和怪名）。
 2. **效果**：在 `MoonPowers` 里按现有分段写（或新建类并在 `JiangHu.onEnable` 注册）。

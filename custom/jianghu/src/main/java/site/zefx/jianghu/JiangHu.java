@@ -1081,6 +1081,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
     /** 解析发货物品 ID；未知物品/附魔、格式不对、等级超范围都返回 null */
     static GiveSpec parseGive(String id) {
         if (id == null || id.isBlank()) return null;
+        if (MoonItems.DEFS.containsKey(id)) { // 自写道具（比如商店卖的 build_wand）
+            MoonItems.Def def = MoonItems.DEFS.get(id);
+            return new GiveSpec(def.mat(), null, 0);
+        }
         if (id.startsWith("book:")) { // 附魔书 book:<附魔>:<等级>
             String[] b = id.split(":", -1);
             if (b.length != 3 || b[1].isEmpty() || b[2].isEmpty()) return null;
@@ -1106,13 +1110,18 @@ public final class JiangHu extends JavaPlugin implements Listener {
     /** 背包能不能整份放下（在副本里试放）；未知物品/数量不对返回 false */
     boolean canFit(Player p, String id, int amount) {
         if (amount <= 0) return false;
-        GiveSpec spec = parseGive(id);
-        if (spec == null) return false;
         List<ItemStack> stacks = new ArrayList<>();
-        if (spec.enchant() != null) for (int i = 0; i < amount; i++) stacks.add(new ItemStack(Material.ENCHANTED_BOOK));
-        else {
-            Material m = spec.material();
-            for (int left = amount; left > 0; left -= m.getMaxStackSize()) stacks.add(new ItemStack(m, Math.min(m.getMaxStackSize(), left)));
+        if (MoonItems.DEFS.containsKey(id)) {
+            int stack = Math.max(1, MoonItems.DEFS.get(id).stack());
+            for (int left = amount; left > 0; left -= stack) stacks.add(moonItems.create(id, Math.min(stack, left)));
+        } else {
+            GiveSpec spec = parseGive(id);
+            if (spec == null) return false;
+            if (spec.enchant() != null) for (int i = 0; i < amount; i++) stacks.add(new ItemStack(Material.ENCHANTED_BOOK));
+            else {
+                Material m = spec.material();
+                for (int left = amount; left > 0; left -= m.getMaxStackSize()) stacks.add(new ItemStack(m, Math.min(m.getMaxStackSize(), left)));
+            }
         }
         org.bukkit.inventory.Inventory test = Bukkit.createInventory(null, 36);
         ItemStack[] cur = p.getInventory().getStorageContents();
@@ -1137,6 +1146,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 book.setItemMeta(meta);
                 for (ItemStack left : p.getInventory().addItem(book).values()) p.getWorld().dropItemNaturally(p.getLocation(), left);
             }
+            return true;
+        }
+        if (MoonItems.DEFS.containsKey(id)) {
+            if (moonItems == null) return false;
+            moonItems.give(p, id, amount);
             return true;
         }
         Material m = spec.material();

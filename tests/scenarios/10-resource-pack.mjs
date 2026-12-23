@@ -80,6 +80,12 @@ export default {
     t.check(!/菜单界面/.test(mcmeta), `pack.mcmeta 描述不再提菜单界面（实际：${mcmeta}）`);
     t.check(credits.includes("BetterModel"), "credits.txt 能解压读出来（不是空内容）");
     t.check(!/菜单界面/.test(credits), "包内署名不再写 MCGUI 菜单界面");
+    t.check(files.has("assets/jianghu/textures/item/build_wand.png"), "包里有建筑魔杖贴图 assets/jianghu/textures/item/build_wand.png");
+    t.check(files.has("assets/jianghu/models/item/build_wand.json"), "包里有建筑魔杖模型 assets/jianghu/models/item/build_wand.json");
+    const blazeItems = files.get("assets/minecraft/items/blaze_rod.json");
+    t.check(!!blazeItems, "包里有 assets/minecraft/items/blaze_rod.json（火焰棒物品定义）");
+    t.check(!!blazeItems && blazeItems.toString("utf8").includes("jianghu:build_wand"), "blaze_rod 物品定义把建筑魔杖指向 jianghu:build_wand 模型");
+    t.check(credits.includes("build_wand"), "credits.txt 里有 build_wand 的贴图来源");
 
     t.step("拒绝资源包的玩家也能正常进服、收到说明");
     const h = await t.bot("Hachimew", { acceptPack: false });

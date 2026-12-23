@@ -88,6 +88,7 @@ final class VillageQuests implements Listener {
 
     private final VillageManager manager;
     private final JiangHu plugin;
+    private long nextLostCheck;
 
     VillageQuests(VillageManager manager) {
         this.manager = manager;
@@ -398,6 +399,9 @@ final class VillageQuests implements Listener {
     void tick() {
         if (manager.broken()) return;
         long now = System.currentTimeMillis();
+        // 失物补刷不必每秒扫附近实体：每 5 秒检查一次
+        boolean lostCheck = now >= nextLostCheck;
+        if (lostCheck) nextLostCheck = now + 5000;
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerVillageData d = manager.dataOf(p.getUniqueId());
             if (d == null) continue;
@@ -420,7 +424,7 @@ final class VillageQuests implements Listener {
                     } else if (TYPE_VISIT.equals(q.type)) {
                         if (atTarget(p, q.target)) complete(p, v, pv, q);
                     } else if (TYPE_FETCH.equals(q.type)) {
-                        ensureLostItem(v, q, p.getUniqueId());
+                        if (lostCheck) ensureLostItem(v, q, p.getUniqueId());
                     }
                 }
             }

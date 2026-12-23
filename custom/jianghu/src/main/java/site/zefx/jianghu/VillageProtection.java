@@ -6,6 +6,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -27,9 +28,11 @@ import org.bukkit.event.player.PlayerBucketFillEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.block.SignChangeEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 import java.util.List;
+import java.util.UUID;
 
 /** 文化村庄保护区与交互：非管理员不能破坏/改动村庄，右键公告板/村长打开面板，攻击村长守卫有惩罚。 */
 final class VillageProtection implements Listener {
@@ -162,12 +165,26 @@ final class VillageProtection implements Listener {
         }, 3L);
     }
 
+    /** 村庄现存记录里的村长/守卫；村庄已删除或记录里没有的孤儿实体不再受保护 */
+    private boolean isGuardian(Entity e) {
+        String role = manager.roleOf(e);
+        if (!"elder".equals(role) && !"guard".equals(role)) return false;
+        Village v = manager.villageOfEntity(e);
+        if (v == null) return false;
+        UUID id = e.getUniqueId();
+        return "elder".equals(role) ? id.equals(v.elder) : v.guards.contains(id);
+    }
+
+    @EventHandler
+    public void onEntitiesLoad(EntitiesLoadEvent e) {
+        manager.pruneLoadedGuardians(e.getEntities());
+    }
+
     /** 村长无敌（setInvulnerable），普通攻击不会触发伤害事件；在挥拳时就拦下并记惩罚 */
     @EventHandler(ignoreCancelled = true)
     public void onPreAttack(PrePlayerAttackEntityEvent e) {
         Entity victim = e.getAttacked();
-        String role = manager.roleOf(victim);
-        if (!"elder".equals(role) && !"guard".equals(role)) return;
+        if (!isGuardian(victim)) return;
         Player p = e.getPlayer();
         if (admin(p)) return;
         e.setCancelled(true);
@@ -178,10 +195,12 @@ final class VillageProtection implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageByEntityEvent e) {
         Entity victim = e.getEntity();
-        String role = manager.roleOf(victim);
-        if (!"elder".equals(role) && !"guard".equals(role)) return;
+        if (!isGuardian(victim)) return;
+        Entity attacker = e.getDamager();
+        if (attacker instanceof Projectile proj && proj.getShooter() instanceof Entity shooter) attacker = shooter;
+        // 非玩家（如守村战盗匪）可以正常伤害守卫；玩家攻击仍取消并扣声望
+        if (!(attacker instanceof Player p)) return;
         e.setCancelled(true);
-        if (!(e.getDamager() instanceof Player p)) return;
         if (AdminMode.active(p)) return;
         Village v = manager.villageOfEntity(victim);
         if (v != null) manager.attackPenalty(v, p);

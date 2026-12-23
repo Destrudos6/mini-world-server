@@ -34,6 +34,15 @@ final class BuildWand {
 
     private BuildWand() {}
 
+    /** 玩家退出时清掉选了一半的角 */
+    static void clear(UUID u) {
+        PENDING.remove(u);
+    }
+
+    static void clearAll() {
+        PENDING.clear();
+    }
+
     static void use(JiangHu plugin, Player p, Block clicked, BlockFace face) {
         long now = System.currentTimeMillis();
         Pending first = PENDING.remove(p.getUniqueId());

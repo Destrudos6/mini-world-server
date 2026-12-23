@@ -587,7 +587,14 @@ class Gameplay implements Listener {
         Player p = e.getPlayer();
         if (p.getInventory().getItemInMainHand().getType() == Material.BONE_MEAL) return;
         BlockBreakEvent check = new BlockBreakEvent(b, p); // 让领地插件判断能不能动
-        Bukkit.getPluginManager().callEvent(check);
+        // 这是模拟事件，不当成玩家真的破坏方块（否则会触发自定义道具/月相效果）；领地保护照常检查
+        boolean prevChecking = MoonItems.checking;
+        MoonItems.checking = true;
+        try {
+            Bukkit.getPluginManager().callEvent(check);
+        } finally {
+            MoonItems.checking = prevChecking;
+        }
         if (check.isCancelled()) return;
         e.setCancelled(true);
         Collection<ItemStack> drops = b.getDrops(p.getInventory().getItemInMainHand(), p);

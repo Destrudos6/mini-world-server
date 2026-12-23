@@ -19,8 +19,11 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /** 箱子界面的商店：第一排分类，中间四排商品，最后一排翻页和余额 */
 final class ShopGui implements Listener {
@@ -28,6 +31,9 @@ final class ShopGui implements Listener {
     private static final int CATS_PER_PAGE = 9;
     private final JiangHu plugin;
     private final java.util.Map<java.util.UUID, String> searchQuery = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 正在下单的玩家：同一时间只允许一笔在途订单，防止连点重复扣款 */
+    private final Set<UUID> buying = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final int BUY_MAX_RETRIES = 2;
 
     ShopGui(JiangHu plugin) {
         this.plugin = plugin;
@@ -235,7 +241,7 @@ final class ShopGui implements Listener {
         double d = me == null ? 1 : me.get("discount").getAsDouble();
         long cost = Math.max(1, Math.round(it.get("price").getAsDouble() * d)) * count;
         plugin.menuGui.confirm(p, "花 " + cost + " 金币买 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * count + "？",
-                () -> buy(p, it, count, h.cat, h.page), () -> open(p, h.cat, h.page));
+                () -> buy(p, it, count, h.cat, h.page, true), () -> open(p, h.cat, h.page));
     }
 
     private static void click(Player p) {
@@ -244,23 +250,101 @@ final class ShopGui implements Listener {
 
     /** 下单；成功后刷新界面（金币数先用返回值顶上，下一次同步会再校准） */
     void buy(Player p, JsonObject it, int count, String cat, int page) {
-        plugin.api.post("/api/server/buy", Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(),
-                "item", it.get("key").getAsString(), "count", count)).thenAccept(r -> plugin.runMain(() -> {
-            if (!p.isOnline()) return;
-            if (r.has("error")) {
-                JiangHu.msg(p, "&c" + r.get("error").getAsString());
+        buy(p, it, count, cat, page, false);
+    }
+
+    void buy(Player p, JsonObject it, int count, String cat, int page, boolean reopen) {
+        UUID u = p.getUniqueId();
+        if (!buying.add(u)) {
+            JiangHu.msg(p, "&7正在下单，稍等…");
+            return;
+        }
+        // 同一个 rid 重试时网页按 rid 去重，不会重复扣款发货
+        String rid = "buy-" + UUID.randomUUID();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("uuid", u.toString());
+        body.put("name", p.getName());
+        body.put("item", it.get("key").getAsString());
+        body.put("count", count);
+        body.put("rid", rid);
+        sendBuy(p, it, count, cat, page, reopen, rid, body, 0);
+    }
+
+    private void sendBuy(Player p, JsonObject it, int count, String cat, int page, boolean reopen, String rid,
+                         Map<String, Object> body, int retries) {
+        try {
+            plugin.api.post("/api/server/buy", body).whenComplete((r, err) ->
+                    plugin.runMain(() -> buyResult(p, it, count, cat, page, reopen, rid, body, retries, r, err)));
+        } catch (RuntimeException ex) { // 构造请求失败，肯定没下单
+            plugin.runMain(() -> buyResult(p, it, count, cat, page, reopen, rid, body, retries, null, ex));
+        }
+    }
+
+    private void buyResult(Player p, JsonObject it, int count, String cat, int page, boolean reopen, String rid,
+                           Map<String, Object> body, int retries, JsonObject r, Throwable err) {
+        UUID u = p.getUniqueId();
+        if (!p.isOnline()) {
+            buying.remove(u);
+            return;
+        }
+        boolean success = err == null && r != null && !r.has("error") && !r.has("_not_json");
+        if (!success) {
+            boolean businessFail = false, definitelyNotSent = false;
+            if (err != null || r == null) {
+                definitelyNotSent = err != null && Api.notSent(err);
+            } else if (r.has("_not_sent") && r.get("_not_sent").isJsonPrimitive() && r.get("_not_sent").getAsBoolean()) {
+                definitelyNotSent = true;
+            } else if (!r.has("_not_json")) {
+                int st = r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+                // 2xx 业务错误（如金币不够、今日次数用完）或 4xx：网页明确回答，肯定没下单；0/5xx/非 JSON 不确定
+                businessFail = st > 0 && st < 500;
+            }
+            if (!businessFail && retries < BUY_MAX_RETRIES) {
+                try {
+                    Bukkit.getScheduler().runTaskLater(plugin,
+                            () -> sendBuy(p, it, count, cat, page, reopen, rid, body, retries + 1), 20L << retries);
+                    return;
+                } catch (RuntimeException ex) {
+                    // 调度失败按最终结果处理
+                }
+            }
+            buying.remove(u);
+            if (businessFail || definitelyNotSent) {
+                String error = r != null && r.has("error") && r.get("error").isJsonPrimitive() ? r.get("error").getAsString() : "下单失败";
+                JiangHu.msg(p, "&c" + error);
                 p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
-                return;
+            } else {
+                plugin.getLogger().warning("商店下单结果未知（rid=" + rid + " 玩家=" + p.getName() + " item=" + body.get("item") + " count=" + count + "）");
+                JiangHu.msg(p, "&e下单结果未知，请先不要重复购买，到网页「记录」里确认金币和次数");
+                plugin.requestSync();
             }
-            JsonObject me = plugin.cache.get(p.getUniqueId());
-            if (me != null && r.has("coins")) {
-                me.addProperty("coins", r.get("coins").getAsInt());
-                me.addProperty("orders", me.get("orders").getAsInt() + 1);
-            }
-            p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.2f);
-            JiangHu.msg(p, "&a已下单 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * count
-                    + "，花 " + r.get("price").getAsInt() + " 金币" + (it.get("id").getAsString().startsWith("ticket:") ? "（在菜单里使用）" : "，马上进背包"));
-            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Holder) open(p, cat, page);
-        }));
+            reopenShop(p, cat, page, reopen);
+            return;
+        }
+        buying.remove(u);
+        JsonObject me = plugin.cache.get(u);
+        if (me != null) {
+            if (r.has("coins") && r.get("coins").isJsonPrimitive()) me.addProperty("coins", r.get("coins").getAsInt());
+            else plugin.requestSync();
+            boolean duplicate = r.has("duplicate") && r.get("duplicate").isJsonPrimitive() && r.get("duplicate").getAsBoolean();
+            if (!duplicate) me.addProperty("orders", me.get("orders").getAsInt() + 1);
+        } else if (!(r.has("coins") && r.get("coins").isJsonPrimitive())) {
+            plugin.requestSync();
+        }
+        int price;
+        if (r.has("price") && r.get("price").isJsonPrimitive()) price = r.get("price").getAsInt();
+        else {
+            double d = me == null ? 1 : me.get("discount").getAsDouble();
+            price = Math.max(1, (int) Math.round(it.get("price").getAsInt() * d)) * count;
+        }
+        p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.2f);
+        JiangHu.msg(p, "&a已下单 " + it.get("name").getAsString() + " ×" + it.get("amount").getAsInt() * count
+                + "，花 " + price + " 金币" + (it.get("id").getAsString().startsWith("ticket:") ? "（在菜单里使用）" : "，马上进背包"));
+        reopenShop(p, cat, page, reopen);
+    }
+
+    private void reopenShop(Player p, String cat, int page, boolean reopen) {
+        if (!p.isOnline()) return;
+        if (reopen || p.getOpenInventory().getTopInventory().getHolder() instanceof Holder) open(p, cat, page);
     }
 }

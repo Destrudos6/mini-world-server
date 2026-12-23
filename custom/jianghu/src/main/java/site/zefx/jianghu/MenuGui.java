@@ -962,8 +962,19 @@ final class MenuGui implements Listener {
 
     private void openChestConfirm(Player p, String title, Runnable yes, Runnable no) {
         Gui g = create("confirm", 3, title);
-        set(g, 11, item(Material.LIME_WOOL, "确定", NamedTextColor.GREEN), e -> yes.run());
-        set(g, 15, item(Material.RED_WOOL, "取消", NamedTextColor.RED), e -> no.run());
+        // 点一次就清掉按钮并关界面，连点/双击不会把同一个操作执行两次
+        set(g, 11, item(Material.LIME_WOOL, "确定", NamedTextColor.GREEN), e -> {
+            if (g.actions.isEmpty()) return;
+            g.actions.clear();
+            p.closeInventory();
+            yes.run();
+        });
+        set(g, 15, item(Material.RED_WOOL, "取消", NamedTextColor.RED), e -> {
+            if (g.actions.isEmpty()) return;
+            g.actions.clear();
+            p.closeInventory();
+            no.run();
+        });
         p.openInventory(g.inv);
     }
 
@@ -991,8 +1002,13 @@ final class MenuGui implements Listener {
             if (t != null) plugin.requestSync();
             JiangHu.msg(p, "&a" + pl.get("name").getAsString() + "：Lv." + pl.get("level").getAsInt() + " · " + pl.get("hours").getAsDouble()
                     + " 小时 · " + pl.get("coins").getAsInt() + " 金币");
-            if (p.getOpenInventory().getTopInventory().getHolder() instanceof Gui g && (g.kind.startsWith("admin") || g.kind.equals("confirm")))
+            InventoryHolder top = p.getOpenInventory().getTopInventory().getHolder();
+            if (top instanceof Gui g) {
+                if (g.kind.startsWith("admin") || g.kind.equals("confirm")) openAdminPlayer(p, name);
+            } else if (!(top instanceof ShopGui.Holder) && !(top instanceof VillageGui.Holder)) {
+                // 确认界面点确定后已关闭：没有开着别的菜单就回到这个玩家的管理面板
                 openAdminPlayer(p, name);
+            }
         }));
     }
 }

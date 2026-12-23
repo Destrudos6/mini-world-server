@@ -601,6 +601,7 @@ final class MoonPowers implements Listener {
     // =====================================================================
     @EventHandler(priority = EventPriority.HIGH)
     public void onUse(PlayerInteractEvent e) {
+        if (e.isCancelled()) return; // 被更低优先级取消的交互（如跑酷世界）不触发道具
         if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
         EquipmentSlot hand = e.getHand();
         if (hand == null) return;
@@ -779,9 +780,22 @@ final class MoonPowers implements Listener {
                 e.setCancelled(true);
                 MoonItems.consume(p, hand);
                 int n = (int) cfg("fly-pack-tickets", 3);
-                mi.grant(p, "fly_global", n, "", ok -> {
-                    if (ok) JiangHu.msg(p, "&b获得 " + n + " 张全图飞行券，菜单里点「全图飞行」使用");
-                    else mi.give(p, "fly_pack", 1);
+                // 同一个 rid 重试：结果不确定时网页会去重，不会多给；只有确定没发出去才退道具
+                String rid = "fly-" + UUID.randomUUID();
+                mi.grantRetry(p, "fly_global", n, "", rid, res -> {
+                    if (res == MoonItems.GrantResult.OK) {
+                        if (p.isOnline()) JiangHu.msg(p, "&b获得 " + n + " 张全图飞行券，菜单里点「全图飞行」使用");
+                    } else if (res == MoonItems.GrantResult.FAILED) {
+                        if (p.isOnline()) {
+                            mi.give(p, "fly_pack", 1);
+                            JiangHu.msg(p, "&e飞行券包已退回");
+                        } else {
+                            plugin.getLogger().warning("飞行券包发放失败但玩家已离线，未退回：" + p.getName() + " rid=" + rid);
+                        }
+                    } else {
+                        plugin.getLogger().warning("飞行券发放结果未知（rid=" + rid + " 玩家=" + p.getName() + " 张数=" + n + "）");
+                        if (p.isOnline()) JiangHu.msg(p, "&e飞行券发放结果未知，请稍后到菜单看全图飞行券，没有的话找管理员（别重复用飞行券包）");
+                    }
                 });
             }
             case "blood_mark", "black_mark", "death_mark" -> {
@@ -1576,6 +1590,13 @@ final class MoonPowers implements Listener {
 
     private void jumpLegs(Player p) {
         UUID u = p.getUniqueId();
+        // 跑酷世界不给二段跳/飞行，防止用靴子作弊
+        if (plugin.parkour != null && plugin.parkour.isParkour(p.getWorld())) {
+            dj.remove(u);
+            p.setAllowFlight(false);
+            p.setFlying(false);
+            return;
+        }
         boolean wear = mi.is(p.getInventory().getLeggings(), "jump_legs") && MoonItems.survival(p);
         if (wear && !dj.contains(u) && flyPerm(p)) return; // 有飞行权限的不接管
         if (wear) {

@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 
 /** 月相道具：定义、发放、掉落，以及领地/伤害检查这些公用的小工具 */
 final class MoonItems implements Listener {
@@ -138,8 +139,10 @@ final class MoonItems implements Listener {
     static final Set<EntityType> BOSSES = Set.of(EntityType.ELDER_GUARDIAN, EntityType.WARDEN, EntityType.WITHER, EntityType.ENDER_DRAGON);
 
     final JiangHu plugin;
-    final NamespacedKey itemKey, bloodKey;
+    final NamespacedKey itemKey, bloodKey, markCoinsKey, markTitleKey;
     private final Random rnd = new Random();
+    /** 正在兑换月相印记的玩家（防止连点重复走流程） */
+    private final Set<UUID> redeeming = new java.util.HashSet<>();
     /** 我们自己发出的检查事件，自己的监听器要跳过 */
     static boolean checking = false;
 
@@ -147,6 +150,8 @@ final class MoonItems implements Listener {
         this.plugin = plugin;
         itemKey = JiangHu.key("jh_item");
         bloodKey = JiangHu.key("blood");
+        markCoinsKey = JiangHu.key("mark_coins");
+        markTitleKey = JiangHu.key("mark_title");
     }
 
     NamespacedKey key(String k) {
@@ -218,8 +223,18 @@ final class MoonItems implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoinLooks(org.bukkit.event.player.PlayerJoinEvent e) {
-        refreshLooks(e.getPlayer().getInventory());
-        refreshLooks(e.getPlayer().getEnderChest());
+        Player p = e.getPlayer();
+        refreshLooks(p.getInventory());
+        refreshLooks(p.getEnderChest());
+        // 上次印记兑换没发完（断网/关服/退出）：带着原来的请求编号接着办，不会重复发
+        if (marksPending(p) && has(p, "blood_mark") && has(p, "black_mark") && has(p, "death_mark"))
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) redeemMarks(p); }, 40L);
+    }
+
+    private boolean marksPending(Player p) {
+        var pdc = p.getPersistentDataContainer();
+        return pdc.get(markCoinsKey, PersistentDataType.STRING) != null
+                || pdc.get(markTitleKey, PersistentDataType.STRING) != null;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -240,7 +255,9 @@ final class MoonItems implements Listener {
     }
 
     boolean is(ItemStack it, String id) {
-        return id.equals(id(it));
+        Def d = DEFS.get(id);
+        if (d == null || it == null || it.getType() != d.mat() || !it.hasItemMeta()) return false;
+        return id.equals(it.getItemMeta().getPersistentDataContainer().get(itemKey, PersistentDataType.STRING));
     }
 
     /** 改道具 lore 里以某个前缀开头的那一行（没有就加在最前） */
@@ -475,49 +492,197 @@ final class MoonItems implements Listener {
     }
 
     // ---------- 月相印记：三枚齐了换称号和金币 ----------
+    enum GrantResult { OK, FAILED, UNCERTAIN }
+
     void redeemMarks(Player p) {
         if (!has(p, "blood_mark") || !has(p, "black_mark") || !has(p, "death_mark")) {
             bar(p, "要血月、黑月、死月三枚印记都在背包里才能兑换", NamedTextColor.YELLOW);
             return;
         }
-        takeOne(p, "blood_mark");
-        takeOne(p, "black_mark");
-        takeOne(p, "death_mark");
-        int coins = (int) cfg("moon-mark-coins", 3000);
-        grant(p, "coins", coins, "", ok -> {
-            if (!ok) JiangHu.msg(p, "&c金币没发出去，请截图找管理员补发 " + coins + " 金币");
-        });
-        grant(p, "title", 0, "月相猎人", ok -> {});
+        UUID u = p.getUniqueId();
+        if (!redeeming.add(u)) {
+            bar(p, "正在兑换，稍等一下", NamedTextColor.GRAY);
+            return;
+        }
+        redeemNext(p, u);
+    }
+
+    /** 先发金币再发称号；每个阶段的 rid 记在玩家 PDC 里（done 表示已确认），印记等两样都成功后才扣 */
+    private void redeemNext(Player p, UUID u) {
+        if (!p.isOnline()) {
+            redeeming.remove(u);
+            return;
+        }
+        var pdc = p.getPersistentDataContainer();
+        String coinsRid = pdc.get(markCoinsKey, PersistentDataType.STRING);
+        if (!"done".equals(coinsRid)) {
+            String rid = coinsRid != null ? coinsRid : "markc-" + UUID.randomUUID();
+            if (coinsRid == null) pdc.set(markCoinsKey, PersistentDataType.STRING, rid);
+            int coins = (int) cfg("moon-mark-coins", 3000);
+            grantRetry(p, "coins", coins, "", rid, res -> {
+                if (!p.isOnline()) {
+                    redeeming.remove(u);
+                    return;
+                }
+                if (res == GrantResult.OK) {
+                    p.getPersistentDataContainer().set(markCoinsKey, PersistentDataType.STRING, "done");
+                    redeemNext(p, u);
+                } else if (res == GrantResult.FAILED) {
+                    p.getPersistentDataContainer().remove(markCoinsKey);
+                    redeeming.remove(u);
+                    JiangHu.msg(p, "&c金币没发出去，印记还在，稍后再试");
+                } else {
+                    redeeming.remove(u);
+                    JiangHu.msg(p, "&e金币发放结果还没确认，稍后再右键印记继续（不会重复发）");
+                }
+            });
+            return;
+        }
+        String titleRid = pdc.get(markTitleKey, PersistentDataType.STRING);
+        if (!"done".equals(titleRid)) {
+            String rid = titleRid != null ? titleRid : "markt-" + UUID.randomUUID();
+            if (titleRid == null) pdc.set(markTitleKey, PersistentDataType.STRING, rid);
+            grantRetry(p, "title", 0, "月相猎人", rid, res -> {
+                if (!p.isOnline()) {
+                    redeeming.remove(u);
+                    return;
+                }
+                if (res == GrantResult.OK) {
+                    p.getPersistentDataContainer().set(markTitleKey, PersistentDataType.STRING, "done");
+                    redeemNext(p, u);
+                } else if (res == GrantResult.FAILED) {
+                    p.getPersistentDataContainer().remove(markTitleKey);
+                    redeeming.remove(u);
+                    JiangHu.msg(p, "&e称号没设置成功，金币已到账，稍后再右键印记领称号");
+                } else {
+                    redeeming.remove(u);
+                    JiangHu.msg(p, "&e称号发放结果还没确认，稍后再右键印记继续（不会重复发）");
+                }
+            });
+            return;
+        }
+        finishMarks(p, u);
+    }
+
+    private void finishMarks(Player p, UUID u) {
+        redeeming.remove(u);
+        if (!p.isOnline()) return;
+        boolean a = takeOne(p, "blood_mark");
+        boolean b = takeOne(p, "black_mark");
+        boolean c = takeOne(p, "death_mark");
+        if (!a || !b || !c) plugin.getLogger().warning("月相印记兑换完成但背包里没集齐三枚印记：" + p.getName());
+        p.getPersistentDataContainer().remove(markCoinsKey);
+        p.getPersistentDataContainer().remove(markTitleKey);
         Bukkit.broadcast(JiangHu.PREFIX.append(Component.text(p.getName() + " 集齐了三枚月相印记，成为「月相猎人」！", NamedTextColor.GOLD)));
         p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
     }
 
-    /** 让网页发东西：fly_global（张数）、coins（金币）、title（称号）。网页还没更新时退回旧接口 */
-    void grant(Player p, String kind, int amount, String text, java.util.function.Consumer<Boolean> done) {
-        Map<String, Object> body = Map.of("uuid", p.getUniqueId().toString(), "name", p.getName(), "kind", kind, "amount", amount, "text", text, "reason", "月相道具");
-        plugin.api.post("/api/server/grant", body).thenAccept(r -> plugin.runMain(() -> {
-            if (!r.has("error")) {
-                done.accept(true);
+    /** 发放；结果不确定时用同一个 rid 最多再试 2 次（1 秒、2 秒后），重试完仍不确定才回调 UNCERTAIN */
+    void grantRetry(Player p, String kind, int amount, String text, String rid, java.util.function.Consumer<GrantResult> done) {
+        grantRetry(p, kind, amount, text, rid, done, 0);
+    }
+
+    private void grantRetry(Player p, String kind, int amount, String text, String rid, java.util.function.Consumer<GrantResult> done, int retries) {
+        grant(p, kind, amount, text, rid, res -> {
+            if (res != GrantResult.UNCERTAIN || retries >= 2 || !p.isOnline()) {
+                done.accept(res);
                 return;
             }
-            int st = r.has("_status") ? r.get("_status").getAsInt() : 0;
-            if (st != 404) {
-                JiangHu.msg(p, "&c" + r.get("error").getAsString());
-                done.accept(false);
-                return;
+            try {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> grantRetry(p, kind, amount, text, rid, done, retries + 1), 20L << retries);
+            } catch (RuntimeException ex) {
+                done.accept(res);
             }
-            // 网页还是旧版：用管理接口 / 直接设后缀
-            if (kind.equals("title")) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + p.getUniqueId() + " meta removesuffix 50");
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + p.getUniqueId() + " meta setsuffix 50 \" &7「" + text + "」\"");
-                JiangHu.msg(p, "&a称号已设置为「" + text + "」");
-                done.accept(true);
-                return;
-            }
-            String act = kind.equals("coins") ? "coins" : "fly_global";
+        });
+    }
+
+    /** 让网页发东西：fly_global（张数）、coins（金币）、title（称号）。带 rid 时网页按 rid 去重；网页还没更新时退回旧接口 */
+    void grant(Player p, String kind, int amount, String text, String rid, java.util.function.Consumer<GrantResult> done) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("uuid", p.getUniqueId().toString());
+        body.put("name", p.getName());
+        body.put("kind", kind);
+        body.put("amount", amount);
+        body.put("text", text);
+        body.put("reason", "月相道具");
+        if (rid != null) body.put("rid", rid);
+        try {
+            plugin.api.post("/api/server/grant", body).whenComplete((r, err) -> {
+                if (!plugin.runMain(() -> grantResult(p, kind, amount, text, rid, r, err, done)))
+                    plugin.getLogger().warning("发放回调未执行（插件已停用）：" + kind + " " + rid);
+            });
+        } catch (RuntimeException ex) { // 请求还没发出去，肯定没发
+            done.accept(GrantResult.FAILED);
+        }
+    }
+
+    private void grantResult(Player p, String kind, int amount, String text, String rid, JsonObject r, Throwable err,
+                             java.util.function.Consumer<GrantResult> done) {
+        if (err != null || r == null) {
+            done.accept(err != null && Api.notSent(err) ? GrantResult.FAILED : GrantResult.UNCERTAIN);
+            return;
+        }
+        if (r.has("_not_sent")) {
+            boolean notSent = r.get("_not_sent").isJsonPrimitive() && r.get("_not_sent").getAsBoolean();
+            done.accept(notSent ? GrantResult.FAILED : GrantResult.UNCERTAIN);
+            return;
+        }
+        int st = r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+        if (!r.has("error")) {
+            done.accept(GrantResult.OK);
+            return;
+        }
+        if (st == 404) {
+            legacyGrant(p, kind, amount, text, done);
+            return;
+        }
+        boolean notJson = r.has("_not_json");
+        if (notJson || st <= 0 || st >= 500) {
+            done.accept(GrantResult.UNCERTAIN);
+            return;
+        }
+        if (p.isOnline()) JiangHu.msg(p, "&c" + r.get("error").getAsString());
+        done.accept(GrantResult.FAILED);
+    }
+
+    /** 旧版网页还不认 /api/server/grant 时退回管理接口 / 直接设后缀 */
+    private void legacyGrant(Player p, String kind, int amount, String text, java.util.function.Consumer<GrantResult> done) {
+        if (kind.equals("title")) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + p.getUniqueId() + " meta removesuffix 50");
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "lp user " + p.getUniqueId() + " meta setsuffix 50 \" &7「" + text + "」\"");
+            if (p.isOnline()) JiangHu.msg(p, "&a称号已设置为「" + text + "」");
+            done.accept(GrantResult.OK);
+            return;
+        }
+        String act = kind.equals("coins") ? "coins" : "fly_global";
+        try {
             plugin.api.post("/api/server/admin", Map.of("by", "月相道具", "action", act, "target", p.getName(), "amount", amount, "mode", "add", "rewards", false))
-                    .thenAccept(r2 -> plugin.runMain(() -> done.accept(!r2.has("error"))));
-        }));
+                    .whenComplete((r2, err2) -> {
+                        if (!plugin.runMain(() -> legacyGrantResult(p, r2, err2, done)))
+                            plugin.getLogger().warning("旧版网页发放回调未执行（插件已停用）：" + kind + " " + p.getName());
+                    });
+        } catch (RuntimeException ex) {
+            done.accept(GrantResult.FAILED);
+        }
+    }
+
+    private void legacyGrantResult(Player p, JsonObject r, Throwable err, java.util.function.Consumer<GrantResult> done) {
+        if (err != null || r == null) {
+            done.accept(err != null && Api.notSent(err) ? GrantResult.FAILED : GrantResult.UNCERTAIN);
+            return;
+        }
+        if (r.has("_not_sent")) {
+            boolean notSent = r.get("_not_sent").isJsonPrimitive() && r.get("_not_sent").getAsBoolean();
+            done.accept(notSent ? GrantResult.FAILED : GrantResult.UNCERTAIN);
+            return;
+        }
+        if (!r.has("error")) {
+            done.accept(GrantResult.OK);
+            return;
+        }
+        int st = r.has("_status") && r.get("_status").isJsonPrimitive() ? r.get("_status").getAsInt() : 0;
+        boolean notJson = r.has("_not_json");
+        done.accept(notJson || st <= 0 || st >= 500 ? GrantResult.UNCERTAIN : GrantResult.FAILED);
     }
 
     // ---------- 管理员 ----------

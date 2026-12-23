@@ -716,6 +716,7 @@ final class MenuGui implements Listener {
                 set(g, 12, item(Material.LIGHT_BLUE_DYE, "晴天", NamedTextColor.WHITE, "全服"), e -> confirm(p, "把全服改成晴天？", () -> { p.closeInventory(); plugin.run(p, "weather clear"); }, () -> openAdmin(p, tab)));
                 set(g, 13, item(Material.WATER_BUCKET, "下雨", NamedTextColor.WHITE, "全服"), e -> confirm(p, "让全服下雨？", () -> { p.closeInventory(); plugin.run(p, "weather rain"); }, () -> openAdmin(p, tab)));
                 set(g, 15, item(Material.HOPPER, "清掉落物", NamedTextColor.WHITE, "附近 100 格"), e -> confirm(p, "清掉附近 100 格的掉落物？", () -> { p.closeInventory(); plugin.run(p, "remove drops 100"); }, () -> openAdmin(p, tab)));
+                set(g, 16, item(Material.DIAMOND_BOOTS, "跑酷地图…", NamedTextColor.GOLD, "导入链接、设置起终点、删除导入地图", "点一下打开跑酷地图管理"), e -> openAdminParkour(p, 0));
             }
             case "events" -> {
                 WorldEvents we = plugin.worldEvents;
@@ -866,6 +867,185 @@ final class MenuGui implements Listener {
         }
         set(g, 53, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
+    }
+
+    // ---------- 跑酷地图管理（世界 → 跑酷地图…） ----------
+    private static final int PARKOUR_PAGE = 43;
+
+    private static String locText(int[] p) {
+        return p == null ? "未设" : p[0] + "," + p[1] + "," + p[2];
+    }
+
+    private static String truncate(String s, int max) {
+        if (s == null) return "";
+        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    }
+
+    void openAdminParkour(Player p, int page) {
+        if (!AdminMode.active(p)) return;
+        if (plugin.parkour == null) {
+            Gui g = create("admin-world:parkour", 3, "跑酷地图管理");
+            set(g, 13, item(Material.BARRIER, "跑酷世界没有启用", NamedTextColor.GRAY), null);
+            set(g, 22, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdmin(p, "world"));
+            p.openInventory(g.inv);
+            return;
+        }
+        ParkourImporter imp = plugin.parkour.importer();
+        List<ItemStack> icons = new ArrayList<>();
+        List<Consumer<InventoryClickEvent>> acts = new ArrayList<>();
+        for (ParkourImporter.Draft d : imp.drafts()) {
+            List<String> lore = new ArrayList<>();
+            lore.add("草稿 id：" + d.id + " · " + d.difficulty + " · " + d.sx + "×" + d.sy + "×" + d.sz);
+            lore.add("起点：" + locText(d.start) + " · 检查点 " + d.checkpoints.size() + " 个");
+            lore.add("终点：" + locText(d.finish));
+            if (d.format != null) lore.add("格式：" + d.format);
+            if (d.warning != null) lore.add(d.warning);
+            lore.add("点一下管理（开始设置起终点 / 取消导入）");
+            icons.add(item(Material.PAPER, "草稿：" + d.name, NamedTextColor.YELLOW, lore.toArray(new String[0])));
+            String did = d.id;
+            acts.add(e -> openAdminParkourDraft(p, did));
+        }
+        for (ParkourMap m : plugin.parkour.importedMaps()) {
+            int sx = m.layers.get(0).get(0).length(), sy = m.layers.size(), sz = m.layers.get(0).size();
+            List<String> lore = new ArrayList<>();
+            lore.add("地图 id：" + m.id + " · " + m.difficulty + " · " + sx + "×" + sy + "×" + sz);
+            lore.add("起点：" + locText(m.start) + " · 检查点 " + m.checkpoints.size() + " 个 · 终点：" + locText(m.finish));
+            lore.add("点一下管理（重新设置起终点 / 删除地图）");
+            icons.add(item(Material.FILLED_MAP, "导入地图：" + m.name, NamedTextColor.GREEN, lore.toArray(new String[0])));
+            String mid = m.id;
+            acts.add(e -> openAdminParkourMap(p, mid));
+        }
+        for (ParkourImporter.LinkStatus s : imp.linkStatuses()) {
+            Material mat = switch (s.status) {
+                case "done" -> Material.LIME_DYE;
+                case "draft" -> Material.YELLOW_DYE;
+                case "error" -> Material.RED_DYE;
+                case "pending", "new" -> Material.GRAY_DYE;
+                default -> Material.PAPER;
+            };
+            NamedTextColor col = switch (s.status) {
+                case "done" -> NamedTextColor.GREEN;
+                case "draft" -> NamedTextColor.YELLOW;
+                case "error" -> NamedTextColor.RED;
+                default -> NamedTextColor.GRAY;
+            };
+            List<String> lore = new ArrayList<>();
+            lore.add("第 " + s.lineNo + " 行 · 难度 " + s.difficulty);
+            lore.add(truncate(s.url, 48));
+            lore.add("状态：" + s.statusText);
+            if (s.warning != null) lore.add(s.warning);
+            if ("error".equals(s.status) && s.retryable) lore.add("点一下重试这一行");
+            else if ("error".equals(s.status)) lore.add("请修改 links.txt 里的这一行");
+            icons.add(item(mat, "链接：" + s.name, col, lore.toArray(new String[0])));
+            if (s.retryable) {
+                String hash = s.hash;
+                acts.add(e -> {
+                    imp.retryLine(p, hash);
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (p.isOnline() && AdminMode.active(p)) openAdminParkour(p, 0);
+                    }, 2L);
+                });
+            } else {
+                acts.add(null);
+            }
+        }
+        int pages = Math.max(1, (icons.size() + PARKOUR_PAGE - 1) / PARKOUR_PAGE);
+        int pg = Math.max(0, Math.min(pages - 1, page));
+        Gui g = create("admin-world:parkour", 6, "跑酷地图管理" + (pages > 1 ? "（" + (pg + 1) + "/" + pages + "）" : ""));
+        int from = pg * PARKOUR_PAGE;
+        for (int i = from; i < Math.min(icons.size(), from + PARKOUR_PAGE); i++) {
+            set(g, i - from, icons.get(i), acts.get(i));
+        }
+        if (icons.isEmpty()) {
+            set(g, 22, item(Material.PAPER, "还没有导入的地图或链接", NamedTextColor.GRAY,
+                    "在面板里编辑 plugins/MiniWorld/parkour/links.txt", "每行填一个地图文件的直接下载链接"), null);
+        }
+        if (pg > 0) set(g, 43, item(Material.ARROW, "上一页", NamedTextColor.WHITE), e -> openAdminParkour(p, pg - 1));
+        if (pg + 1 < pages) set(g, 44, item(Material.ARROW, "下一页", NamedTextColor.WHITE), e -> openAdminParkour(p, pg + 1));
+        set(g, 49, item(Material.CLOCK, "重新检查链接文件", NamedTextColor.AQUA, "马上检查 links.txt 并重试失败的链接"), e -> {
+            imp.rescanNow(p);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline() && AdminMode.active(p)) openAdminParkour(p, 0);
+            }, 3L);
+        });
+        set(g, 53, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdmin(p, "world"));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    void openAdminParkourDraft(Player p, String id) {
+        if (!AdminMode.active(p)) return;
+        ParkourImporter.Draft d = plugin.parkour == null ? null : plugin.parkour.importer().draft(id);
+        if (d == null) {
+            JiangHu.msg(p, "&7草稿已经不存在了");
+            openAdminParkour(p, 0);
+            return;
+        }
+        Gui g = create("admin-world:parkour-draft", 3, "草稿 · " + d.name);
+        List<String> lore = new ArrayList<>();
+        lore.add("草稿 id：" + d.id);
+        lore.add("尺寸：" + d.sx + "×" + d.sy + "×" + d.sz + " · 难度：" + d.difficulty);
+        lore.add("起点：" + locText(d.start) + " · 检查点 " + d.checkpoints.size() + " 个");
+        lore.add("终点：" + locText(d.finish));
+        if (d.origin != null) lore.add("原点：" + d.origin[0] + "," + d.origin[1] + "," + d.origin[2]);
+        if (d.format != null) lore.add("格式：" + d.format);
+        if (d.sourceUrl != null && !d.sourceUrl.isEmpty()) lore.add(truncate(d.sourceUrl, 48));
+        if (d.warning != null) lore.add(d.warning);
+        set(g, 4, item(Material.PAPER, d.name, NamedTextColor.YELLOW, lore.toArray(new String[0])), null);
+        set(g, 11, item(Material.LIME_DYE, "开始设置起终点", NamedTextColor.GREEN,
+                "传送到草稿上方，快捷栏换成设置工具", "右键脚下的方块设起点/检查点/终点，保存后立刻可玩"), e -> {
+            p.closeInventory();
+            if (!plugin.parkour.editor().startEdit(p, d.id)) {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (p.isOnline() && AdminMode.active(p)) openAdminParkourDraft(p, d.id);
+                }, 2L);
+            }
+        });
+        set(g, 15, item(Material.BARRIER, "取消导入", NamedTextColor.RED,
+                "清除已经放好的方块并删除草稿", "点一下还要确认"), e -> confirm(p, "取消导入「" + d.name + "」并清除已放的方块？", () -> {
+            plugin.parkour.editor().cancelDraft(p, d.id);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline() && AdminMode.active(p)) openAdminParkour(p, 0);
+            }, 1L);
+        }, () -> openAdminParkourDraft(p, d.id)));
+        set(g, 22, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdminParkour(p, 0));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    void openAdminParkourMap(Player p, String id) {
+        if (!AdminMode.active(p)) return;
+        ParkourMap m = plugin.parkour == null ? null : plugin.parkour.mapById(id);
+        if (m == null || !plugin.parkour.isImportedMap(m.id)) {
+            JiangHu.msg(p, "&7这张导入地图已经不存在了");
+            openAdminParkour(p, 0);
+            return;
+        }
+        Gui g = create("admin-world:parkour-map", 3, "导入地图 · " + m.name);
+        int sx = m.layers.get(0).get(0).length(), sy = m.layers.size(), sz = m.layers.get(0).size();
+        List<String> lore = new ArrayList<>();
+        lore.add("地图 id：" + m.id + " · " + m.difficulty + " · " + sx + "×" + sy + "×" + sz);
+        lore.add("起点：" + locText(m.start) + " · 检查点 " + m.checkpoints.size() + " 个 · 终点：" + locText(m.finish));
+        if (m.description != null && !m.description.isEmpty()) lore.add(truncate(m.description, 40));
+        set(g, 4, item(Material.FILLED_MAP, m.name, NamedTextColor.GREEN, lore.toArray(new String[0])), null);
+        set(g, 11, item(Material.LIME_DYE, "重新设置起终点", NamedTextColor.GREEN, "进入编辑模式，保存后更新这张图"), e -> {
+            p.closeInventory();
+            if (!plugin.parkour.editor().startEdit(p, m.id)) {
+                Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    if (p.isOnline() && AdminMode.active(p)) openAdminParkourMap(p, m.id);
+                }, 2L);
+            }
+        });
+        set(g, 15, item(Material.BARRIER, "删除地图", NamedTextColor.RED, "清除方块、地图文件和成绩记录", "点一下还要确认"),
+                e -> confirm(p, "删除导入地图「" + m.name + "」？方块和成绩都会清除", () -> {
+                    plugin.parkour.editor().deleteImportedMap(p, m.id);
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (p.isOnline() && AdminMode.active(p)) openAdminParkour(p, 0);
+                    }, 1L);
+                }, () -> openAdminParkourMap(p, m.id)));
+        set(g, 22, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> openAdminParkour(p, 0));
+        bottomBar(g);
+        p.openInventory(g.inv);
     }
 
     /** 月相 / 暮色道具列表，点一下给自己一份；一页 43 个（44、45 留给翻页，最后一行是管理员标签栏） */

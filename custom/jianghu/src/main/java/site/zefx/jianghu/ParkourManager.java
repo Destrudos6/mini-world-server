@@ -186,10 +186,14 @@ final class ParkourManager implements Listener {
         }
     }
 
-    private final JiangHu plugin;
+    final JiangHu plugin;
     private final File dataFile;
     private final File placedFile;
     private final Map<String, ParkourMap> maps = new LinkedHashMap<>();
+    private final Set<String> importedIds = new java.util.LinkedHashSet<>();
+    private final Map<String, File> importedFiles = new LinkedHashMap<>();
+    private ParkourImporter importer;
+    private ParkourEditor editor;
     private final Map<UUID, PlayerRecord> records = new HashMap<>();
     private final Map<String, int[]> origins = new LinkedHashMap<>(); // mapId -> 绝对原点
     private final Set<String> placedNow = new HashSet<>();            // 当前世界里已经放好的图
@@ -210,6 +214,10 @@ final class ParkourManager implements Listener {
         loadMaps();
         loadData();
         loadPlaced();
+        importer = new ParkourImporter(this);
+        editor = new ParkourEditor(this);
+        Bukkit.getPluginManager().registerEvents(editor, plugin);
+        importer.start();
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 1L).getTaskId();
         particleTask = Bukkit.getScheduler().runTaskTimer(plugin, this::particles, 40L, 10L).getTaskId();
     }
@@ -218,7 +226,17 @@ final class ParkourManager implements Listener {
         if (tickTask != -1) Bukkit.getScheduler().cancelTask(tickTask);
         if (particleTask != -1) Bukkit.getScheduler().cancelTask(particleTask);
         tickTask = particleTask = -1;
+        if (importer != null) importer.shutdown();
+        if (editor != null) editor.shutdown();
         saveData();
+    }
+
+    ParkourImporter importer() {
+        return importer;
+    }
+
+    ParkourEditor editor() {
+        return editor;
     }
 
     boolean isParkour(World w) {
@@ -261,7 +279,7 @@ final class ParkourManager implements Listener {
         List<ParkourMap> parsed = new ArrayList<>();
         for (String fn : raw.keySet()) {
             try {
-                parsed.add(ParkourMap.parse(raw.get(fn)));
+                parsed.add(ParkourMap.parseBuiltin(raw.get(fn)));
             } catch (Throwable t) {
                 plugin.getLogger().warning("跑酷地图 " + fn + " 解析失败，跳过：" + t.getMessage());
             }
@@ -274,7 +292,34 @@ final class ParkourManager implements Listener {
             }
             maps.put(m.id, m);
         }
-        plugin.getLogger().info("跑酷地图已加载：" + maps.size() + " 张");
+        int builtin = maps.size();
+        // 服务器导入的地图（内置地图优先；重复 id / 无效文件跳过并记日志）
+        File extDir = new File(new File(plugin.getDataFolder(), "parkour"), "maps");
+        if (extDir.isDirectory()) {
+            File[] files = extDir.listFiles((d, n) -> n.endsWith(".json"));
+            if (files != null) {
+                java.util.Arrays.sort(files, Comparator.comparing(File::getName));
+                for (File f : files) {
+                    String fn = f.getName();
+                    String fid = fn.substring(0, fn.length() - 5);
+                    if (maps.containsKey(fid)) {
+                        plugin.getLogger().warning("导入地图文件 " + fn + " 和已有地图 id 重复，跳过");
+                        continue;
+                    }
+                    try {
+                        ParkourMap m = ParkourMap.parse(Files.readString(f.toPath(), StandardCharsets.UTF_8));
+                        if (!m.id.equals(fid))
+                            throw new IllegalArgumentException("文件名和 id 不一致（" + m.id + "）");
+                        maps.put(m.id, m);
+                        importedIds.add(m.id);
+                        importedFiles.put(m.id, f);
+                    } catch (Throwable t) {
+                        plugin.getLogger().warning("导入地图 " + fn + " 无效，跳过：" + t.getMessage());
+                    }
+                }
+            }
+        }
+        plugin.getLogger().info("跑酷地图已加载：" + maps.size() + " 张（内置 " + builtin + "，导入 " + importedIds.size() + "）");
     }
 
     // ---------- parkour.yml ----------
@@ -370,7 +415,7 @@ final class ParkourManager implements Listener {
     }
 
     // ---------- 世界 ----------
-    private World world() {
+    World world() {
         if (world != null) return world;
         World w = Bukkit.getWorld(WORLD);
         boolean fresh = false;
@@ -391,12 +436,18 @@ final class ParkourManager implements Listener {
         if (fresh) { // 世界被删重建过：旧的放置记录还在，但方块要重放
             placedNow.clear();
             markers.clear();
+            if (importer != null) importer.placeDraftsOnFreshWorld(w);
         } else if (placedNow.isEmpty()) {
             for (String id : origins.keySet()) if (maps.containsKey(id)) placedNow.add(id);
             rebuildMarkers();
         }
         plugin.getLogger().info("跑酷世界已加载（" + WORLD + "）");
         return w;
+    }
+
+    World worldIfLoaded() {
+        if (world != null) return world;
+        return Bukkit.getWorld(WORLD);
     }
 
     private void setupRules(World w) {
@@ -431,7 +482,7 @@ final class ParkourManager implements Listener {
     }
 
     // ---------- 地图放置 ----------
-    private int[] ensurePlaced(ParkourMap map) {
+    int[] ensurePlaced(ParkourMap map) {
         World w = world();
         if (w == null) return null;
         if (placedNow.contains(map.id)) return origins.get(map.id);
@@ -466,10 +517,16 @@ final class ParkourManager implements Listener {
     }
 
     private void place(World w, ParkourMap map, int[] o) {
+        placeLayers(w, map.palette, map.layers, o);
+    }
+
+    /** 按 palette 和 layers 放方块；palette 支持带状态的方块字符串（如 minecraft:oak_stairs[facing=east,half=bottom]） */
+    void placeLayers(World w, Map<Character, String> palette, List<List<String>> layers, int[] o) {
         Map<Character, BlockData> cache = new HashMap<>();
         Set<Character> warned = new HashSet<>();
-        for (int y = 0; y < map.layers.size(); y++) {
-            List<String> layer = map.layers.get(y);
+        Set<Character> explicit = new HashSet<>();
+        for (int y = 0; y < layers.size(); y++) {
+            List<String> layer = layers.get(y);
             for (int z = 0; z < layer.size(); z++) {
                 String row = layer.get(z);
                 for (int x = 0; x < row.length(); x++) {
@@ -478,28 +535,30 @@ final class ParkourManager implements Listener {
                     BlockData bd = cache.get(c);
                     if (bd == null) {
                         if (warned.contains(c)) continue;
-                        String bid = map.palette.get(c);
-                        Material m = bid == null ? null : Material.matchMaterial(bid);
-                        if (m == null || !m.isBlock()) {
-                            plugin.getLogger().warning("跑酷地图 " + map.id + " 的字符 '" + c + "' 找不到方块（" + bid + "），跳过");
+                        String bid = palette.get(c);
+                        try {
+                            bd = ParkourMap.blockData(bid);
+                        } catch (RuntimeException ex) {
+                            plugin.getLogger().warning("跑酷方块字符 '" + c + "' 找不到方块（" + bid + "）：" + ex.getMessage() + "，跳过");
                             warned.add(c);
                             continue;
                         }
-                        bd = m.createBlockData();
                         cache.put(c, bd);
+                        if (bid != null && bid.indexOf('[') >= 0) explicit.add(c);
                     }
                     w.getBlockAt(o[0] + x, o[1] + y, o[2] + z).setBlockData(bd, false);
                 }
             }
         }
-        // 梯子朝向 / 脚手架 bottom 需要按周围方块补一遍，默认 BlockData 会贴错面或挡路
-        for (int y = 0; y < map.layers.size(); y++) {
-            List<String> layer = map.layers.get(y);
+        // 梯子朝向 / 脚手架 bottom 需要按周围方块补一遍，默认 BlockData 会贴错面或挡路；
+        // palette 里明确写了状态的（带 [...]）保留原状态，不覆盖
+        for (int y = 0; y < layers.size(); y++) {
+            List<String> layer = layers.get(y);
             for (int z = 0; z < layer.size(); z++) {
                 String row = layer.get(z);
                 for (int x = 0; x < row.length(); x++) {
                     char c = row.charAt(x);
-                    if (c == '.' || c == ' ') continue;
+                    if (c == '.' || c == ' ' || explicit.contains(c)) continue;
                     int bx = o[0] + x, by = o[1] + y, bz = o[2] + z;
                     Block b = w.getBlockAt(bx, by, bz);
                     if (b.getBlockData() instanceof Ladder ladder) {
@@ -521,6 +580,107 @@ final class ParkourManager implements Listener {
                 }
             }
         }
+    }
+
+    void clearBox(World w, int[] o, int sx, int sy, int sz) {
+        BlockData air = Material.AIR.createBlockData();
+        for (int y = 0; y < sy; y++)
+            for (int z = 0; z < sz; z++)
+                for (int x = 0; x < sx; x++) {
+                    Block b = w.getBlockAt(o[0] + x, o[1] + y, o[2] + z);
+                    if (!b.getType().isAir()) b.setBlockData(air, false);
+                }
+    }
+
+    // ---------- 导入地图 / 草稿共享的存储操作 ----------
+    ParkourMap mapById(String id) {
+        return map(id);
+    }
+
+    boolean hasMap(String id) {
+        return id != null && maps.containsKey(id);
+    }
+
+    boolean isImportedMap(String id) {
+        return id != null && importedIds.contains(id);
+    }
+
+    File importedFile(String id) {
+        return importedFiles.get(id);
+    }
+
+    List<ParkourMap> importedMaps() {
+        List<ParkourMap> out = new ArrayList<>();
+        for (String id : importedIds) {
+            ParkourMap m = maps.get(id);
+            if (m != null) out.add(m);
+        }
+        return out;
+    }
+
+    int[] originOf(String id) {
+        return origins.get(id);
+    }
+
+    int[] allocateOrigin(String id) {
+        int[] o = freeOrigin(id);
+        origins.put(id, o);
+        savePlaced();
+        return o;
+    }
+
+    void setOrigin(String id, int[] o) {
+        origins.put(id, o.clone());
+        savePlaced();
+    }
+
+    void removeOrigin(String id) {
+        origins.remove(id);
+        placedNow.remove(id);
+        savePlaced();
+    }
+
+    void registerImportedMap(ParkourMap m, File file) {
+        maps.put(m.id, m);
+        importedIds.add(m.id);
+        importedFiles.put(m.id, file);
+    }
+
+    void replaceImportedMap(ParkourMap m) {
+        maps.put(m.id, m);
+    }
+
+    void removeImportedMapMemory(String id) {
+        maps.remove(id);
+        importedIds.remove(id);
+        importedFiles.remove(id);
+        placedNow.remove(id);
+    }
+
+    void markPlaced(String id) {
+        placedNow.add(id);
+    }
+
+    void rebuildMarkersNow() {
+        if (world != null) rebuildMarkers();
+    }
+
+    void removeRecordsForMap(String id) {
+        synchronized (this) {
+            boolean changed = false;
+            for (PlayerRecord r : records.values()) {
+                if (r.maps.remove(id) != null) changed = true;
+            }
+            if (changed) saveData();
+        }
+    }
+
+    boolean mapInUse(String id) {
+        for (Session s : sessions.values()) {
+            if (s.map.id.equals(id)) return true;
+        }
+        Race r = rooms.get(id);
+        return r != null && !r.ended;
     }
 
     private void addMarkers(ParkourMap map, int[] o) {
@@ -737,7 +897,15 @@ final class ParkourManager implements Listener {
         tickRaces(now);
         World pw = Bukkit.getWorld(WORLD);
         if (pw != null) {
-            for (Player p : pw.getPlayers()) {
+            for (Player p : new ArrayList<>(pw.getPlayers())) {
+                if (editor != null && editor.isEditing(p.getUniqueId())) {
+                    if (!AdminMode.active(p)) {
+                        editor.endEditing(p, true, false, "&c管理模式已关闭，已退出地图编辑并恢复");
+                        continue;
+                    }
+                    if (p.getY() < BASE_Y - 12 || p.getY() < 40) editor.teleportToEditSpot(p);
+                    continue;
+                }
                 // 跑酷世界一律不许飞（浮空护腿等被动会把 allowFlight 打开）
                 if (p.isFlying()) p.setFlying(false);
                 if (p.getAllowFlight()) p.setAllowFlight(false);
@@ -1135,6 +1303,12 @@ final class ParkourManager implements Listener {
         return false;
     }
 
+    private boolean requireAdmin(CommandSender sender) {
+        if (sender instanceof Player p && AdminMode.active(p)) return true;
+        JiangHu.msg(sender, "&c这个命令只有管理员能用（先在菜单里开启管理模式）");
+        return false;
+    }
+
     // ---------- 命令 ----------
     boolean command(CommandSender sender, String[] args) {
         String sub = args.length > 0 ? args[0].toLowerCase(Locale.ROOT) : "";
@@ -1202,6 +1376,43 @@ final class ParkourManager implements Listener {
                 ParkourMap m = map(args[1]);
                 if (m == null) { unknown(sender, args[1]); return true; }
                 coords(sender, m);
+            }
+            case "linkscan", "扫描链接" -> {
+                if (!requireAdmin(sender)) return true;
+                importer.rescanNow(sender);
+            }
+            case "mapedit", "编辑地图" -> {
+                if (!requireAdmin(sender)) return true;
+                if (!requirePlayer(sender)) return true;
+                if (args.length < 2) { JiangHu.msg(p, "&e/parkour mapedit <草稿id 或 导入地图id>"); return true; }
+                editor.startEdit(p, args[1]);
+            }
+            case "mapset", "设置标记" -> {
+                if (!requireAdmin(sender)) return true;
+                if (!requirePlayer(sender)) return true;
+                if (args.length < 2) { JiangHu.msg(p, "&e/parkour mapset start|cp|finish"); return true; }
+                editor.setMarker(p, args[1]);
+            }
+            case "mapsave", "保存地图" -> {
+                if (!requireAdmin(sender)) return true;
+                if (!requirePlayer(sender)) return true;
+                editor.save(p);
+            }
+            case "mapcancel", "取消导入" -> {
+                if (!requireAdmin(sender)) return true;
+                if (!requirePlayer(sender)) return true;
+                boolean confirm = args.length >= 2 && (args[1].equalsIgnoreCase("confirm") || args[1].equals("确认"));
+                editor.commandCancel(p, confirm);
+            }
+            case "mapdelete", "删除地图" -> {
+                if (!requireAdmin(sender)) return true;
+                if (args.length < 2) { JiangHu.msg(sender, "&e/parkour mapdelete <地图id>"); return true; }
+                editor.deleteImportedMap(sender, args[1]);
+            }
+            case "mapretry", "重试链接" -> {
+                if (!requireAdmin(sender)) return true;
+                if (args.length < 2) { JiangHu.msg(sender, "&e/parkour mapretry <行号 或 完整链接>"); return true; }
+                importer.retryArg(sender, args[1]);
             }
             default -> help(sender);
         }
@@ -1313,6 +1524,7 @@ final class ParkourManager implements Listener {
         JiangHu.msg(sender, "&f/parkour play <id> [solo|practice] &7单人计时或练习（默认 solo）");
         JiangHu.msg(sender, "&f/parkour race <id> &7开竞速房或加入等待中的房间；/parkour start 房主开始");
         JiangHu.msg(sender, "&f/parkour leave &7退出跑酷；/parkour pb 个人最佳；/parkour top <id> 排行；/parkour info <id> 地图详情");
+        JiangHu.msg(sender, "&7管理员：/parkour linkscan 检查链接；/parkour mapedit <id> 编辑起终点；/parkour mapset start|cp|finish；/parkour mapsave；/parkour mapcancel；/parkour mapdelete <id>；/parkour mapretry <行号或链接>");
     }
 
     void openMenu(Player p) {
@@ -1445,14 +1657,22 @@ final class ParkourManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onInteract(PlayerInteractEvent e) {
         if (e.getAction() == Action.PHYSICAL) return;
-        if (isParkour(e.getPlayer().getWorld())) e.setCancelled(true);
+        Player p = e.getPlayer();
+        if (!isParkour(p.getWorld())) return;
+        e.setCancelled(true);
+        if (editor != null && editor.isEditing(p.getUniqueId())
+                && (e.getAction() == Action.RIGHT_CLICK_AIR || e.getAction() == Action.RIGHT_CLICK_BLOCK)
+                && e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND) {
+            editor.onRightClick(p);
+        }
     }
 
-    /** 跑酷世界里禁止起飞/二段跳（浮空护腿等被动会打开 allowFlight） */
+    /** 跑酷世界里禁止起飞/二段跳（浮空护腿等被动会打开 allowFlight）；地图编辑期间允许临时飞行 */
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void onToggleFlight(PlayerToggleFlightEvent e) {
         Player p = e.getPlayer();
         if (!isParkour(p.getWorld())) return;
+        if (editor != null && editor.isEditing(p.getUniqueId())) return;
         e.setCancelled(true);
         p.setFlying(false);
         p.setAllowFlight(false);
@@ -1484,6 +1704,14 @@ final class ParkourManager implements Listener {
         Player p = e.getPlayer();
         boolean fromParkour = isParkour(e.getFrom());
         boolean toParkour = isParkour(p.getWorld());
+        if (editor != null && editor.isEditing(p.getUniqueId())) {
+            if (toParkour) {
+                if (p.getGameMode() != GameMode.ADVENTURE) p.setGameMode(GameMode.ADVENTURE);
+                p.setPlayerTime(6000, false);
+                return;
+            }
+            if (fromParkour) editor.endEditing(p, false, false, "&7离开了跑酷世界，已退出地图编辑");
+        }
         if (fromParkour && !toParkour) {
             // 玩家自己用别的方式离开跑酷世界：清理会话和原位置记录
             Session s = sessions.remove(p.getUniqueId());
@@ -1536,6 +1764,7 @@ final class ParkourManager implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
+        if (editor != null) editor.onQuit(p);
         Session s = sessions.remove(p.getUniqueId());
         if (s != null && s.mode == Mode.RACE) dropFromRace(s, p, true);
         if (savedOrigin.containsKey(p.getUniqueId())) saveReturn(p.getUniqueId());

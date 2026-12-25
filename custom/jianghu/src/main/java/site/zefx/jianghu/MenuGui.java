@@ -228,11 +228,14 @@ final class MenuGui implements Listener {
         feature(g, 32, p, "essentials.repair", Material.DAMAGED_ANVIL, "修手上的东西", plugin.utilityHint(p, "repair"), "repair");
         feature(g, 33, p, "essentials.feed", Material.COOKED_BEEF, "吃饱", plugin.utilityHint(p, "feed"), "feed");
         feature(g, 34, p, "essentials.heal", Material.GOLDEN_APPLE, "回满血", plugin.utilityHint(p, "heal"), "heal");
-
+        if (plugin.militia != null) set(g, 35, item(Material.GOAT_HORN, "民兵号令", NamedTextColor.GOLD,
+                "驻守、两点巡逻、集结跟随与号令号角", "点一下打开民兵指挥菜单"), e -> openMilitiaHub(p));
         // 第五排：动作
         feature(g, 37, p, "GSit.Sit", Material.OAK_STAIRS, "坐下", "", "sit");
         feature(g, 38, p, "GSit.Lay", Material.CYAN_BED, "躺下", "", "lay");
         feature(g, 39, p, "GSit.Crawl", Material.LEATHER_BOOTS, "爬行", "", "crawl");
+        if (plugin.rumors != null) set(g, 36, item(Material.FILLED_MAP, "传闻奇遇", NamedTextColor.GOLD,
+                "绿宝石向行商买传闻纸条，去主世界找小营地", "点一下打开传闻奇遇页"), e -> openRumors(p));
         if (plugin.twilight != null) {
             List<String> lore = new ArrayList<>(plugin.twilight.guide());
             lore.add("点一下把说明发到聊天栏");
@@ -560,6 +563,95 @@ final class MenuGui implements Listener {
             set(g, slots[i], item(mats[i], ev.name + (cur == ev ? "（进行中）" : ""), cols[i], lore.toArray(new String[0])), null);
         }
         set(g, 49, item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> open(p));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    // ---------- 民兵号令与单兵指令（没有原生 Dialog 时的箱子界面） ----------
+    void openMilitiaHub(Player p) {
+        Gui g = create("militiahub", 4, "民兵号令");
+        List<String> lore = new ArrayList<>();
+        int loaded = plugin.militia == null ? 0 : plugin.militia.countOwnedLoaded(p.getUniqueId());
+        int rallying = plugin.militia == null ? 0 : plugin.militia.countRallyingOwned(p.getUniqueId());
+        lore.add("你的民兵（已加载）" + loaded + " 名 · 集结中 " + rallying + " 名");
+        if (plugin.militia != null) lore.add("背包里号令号角：" + plugin.militia.countLoadedHorns(p) + " 把");
+        lore.add("右键民兵单独下令；潜行右键驻守到脚下");
+        lore.add("下面列出附近同世界的民兵，点一个直接指挥");
+        set(g, 4, item(Material.GOAT_HORN, "民兵号令总览", NamedTextColor.GOLD, lore.toArray(new String[0])), null);
+        if (plugin.militia != null) {
+            set(g, 10, item(Material.BELL, "全体远程集结", NamedTextColor.GOLD,
+                    "当前世界里你所有已加载的民兵都向你靠拢护卫，不限距离"), e -> { plugin.militia.rallyRemote(p); openMilitiaHub(p); });
+            set(g, 12, item(Material.BELL, "吹响归位号", NamedTextColor.AQUA,
+                    "所有正在集结跟随你的民兵各归各位，恢复原来的岗位"), e -> { plugin.militia.menuEndRally(p); openMilitiaHub(p); });
+            set(g, 14, item(Material.GOAT_HORN, "购买号令号角（" + plugin.militia.hornEmeraldPrice() + " 绿宝石）", NamedTextColor.GREEN,
+                    "也可以用皮革×2 + 铁锭×1 + 绿宝石×1 合成",
+                    "右键号角：吹集结/归位广播；右键民兵：单独下令"), e -> { plugin.militia.buyHorn(p); openMilitiaHub(p); });
+            List<java.util.UUID> ids = plugin.militia.nearbyOwnedMilitia(p, 9);
+            for (int i = 0; i < ids.size(); i++) {
+                java.util.UUID id = ids.get(i);
+                String summary = plugin.militia.militiaSummaryLine(p, id);
+                Material icon = summary.startsWith("弓箭手") ? Material.BOW : summary.startsWith("战士") ? Material.IRON_SWORD : Material.EMERALD;
+                set(g, 18 + i, item(icon, "我的民兵：" + summary, NamedTextColor.WHITE, plugin.militia.militiaInfoLines(p, id).toArray(new String[0])),
+                        e -> openMilitia(p, id));
+            }
+        }
+        set(g, 31, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    void openMilitia(Player p, java.util.UUID id) {
+        if (plugin.militia == null || !plugin.militia.militiaExists(id)) {
+            openMilitiaHub(p);
+            return;
+        }
+        Gui g = create("militiaorder", 4, "民兵指令");
+        set(g, 4, item(Material.BOOK, "民兵当前状态", NamedTextColor.GOLD,
+                plugin.militia.militiaInfoLines(p, id).toArray(new String[0])), null);
+        set(g, 10, item(Material.SHIELD, "驻守在他当前位置", NamedTextColor.GREEN,
+                "弓箭手站在墙上/塔楼放箭不挪窝；近战只守岗位周边"),
+                e -> { plugin.militia.militiaOrder(p, id, "stand_here"); openMilitia(p, id); });
+        set(g, 11, item(Material.SHIELD, "驻守到我脚下", NamedTextColor.GREEN,
+                "驻守点设在你现在的位置，他自己走回这个岗位"),
+                e -> { plugin.militia.militiaOrder(p, id, "stand_at_player"); openMilitia(p, id); });
+        set(g, 12, item(Material.LEATHER_BOOTS, "巡逻：从他这到你脚下", NamedTextColor.AQUA,
+                "民兵当前位置 ↔ 你脚下两点之间往返（至少隔 4 格）", "遇敌迎击后回到巡逻路线，走不通自动换方向"),
+                e -> { plugin.militia.militiaOrder(p, id, "patrol_here"); openMilitia(p, id); });
+        set(g, 13, item(Material.COMPASS, "跟随我（集结护卫）", NamedTextColor.GOLD,
+                "只把这一名民兵集结到身边环形散开跟随"),
+                e -> { plugin.militia.militiaOrder(p, id, "follow"); openMilitia(p, id); });
+        set(g, 14, item(Material.BELL, "结束集结 / 归位", NamedTextColor.WHITE,
+                "结束跟随，恢复之前的驻守/巡逻/常态守卫"),
+                e -> { plugin.militia.militiaOrder(p, id, "unrally"); openMilitia(p, id); });
+        set(g, 15, item(Material.VILLAGER_SPAWN_EGG, "恢复常态守卫", NamedTextColor.WHITE,
+                "围绕据点分散巡逻，发现怪物自动迎击"),
+                e -> { plugin.militia.militiaOrder(p, id, "guard"); openMilitia(p, id); });
+        set(g, 16, item(Material.RED_BED, "把据点设在我脚下", NamedTextColor.YELLOW,
+                "把这里设成他新的家/据点，之后常态守卫围绕这里"),
+                e -> { plugin.militia.militiaOrder(p, id, "set_home"); openMilitia(p, id); });
+        set(g, 22, item(Material.ARROW, "返回民兵列表", NamedTextColor.WHITE), e -> openMilitiaHub(p));
+        set(g, 31, item(Material.BARRIER, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
+        bottomBar(g);
+        p.openInventory(g.inv);
+    }
+
+    // ---------- 传闻奇遇（旧客户端箱子界面） ----------
+    void openRumors(Player p) {
+        Gui g = create("rumors", 3, "传闻奇遇");
+        if (plugin.rumors != null) {
+            String[] info = plugin.rumors.rumorInfoLines(p).toArray(new String[0]);
+            set(g, 4, item(Material.FILLED_MAP, "传闻纸条（" + plugin.rumors.priceEmeralds() + " 颗绿宝石 / 张）", NamedTextColor.GOLD, info), null);
+            set(g, 11, item(Material.PAPER, "购买传闻纸条", NamedTextColor.GREEN,
+                    "花 " + plugin.rumors.priceEmeralds() + " 颗绿宝石买一张传闻纸条",
+                    "行商给你一处营地的模糊方位与距离区间，右键纸条随时再看"),
+                    e -> { plugin.rumors.buyNote(p); openRumors(p); });
+        } else {
+            set(g, 4, item(Material.BARRIER, "传闻奇遇没有启用", NamedTextColor.GRAY), null);
+        }
+        set(g, 13, item(Material.COMPASS, "阅读背包里的传闻纸条", NamedTextColor.AQUA,
+                "关掉菜单，在聊天栏和行动栏告诉你：", "从当前位置出发的大方向、距离区间、往左转还是往右转"),
+                e -> { p.closeInventory(); if (plugin.rumors != null) plugin.rumors.readFirstNote(p); });
+        set(g, 22, item(Material.ARROW, "返回菜单", NamedTextColor.WHITE), e -> plugin.openMenu(p, "menu"));
         bottomBar(g);
         p.openInventory(g.inv);
     }

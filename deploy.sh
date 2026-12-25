@@ -20,7 +20,8 @@ GH_PREFIXES=" https://ghfast.top/ https://gh-proxy.com/"
 
 fetch() {  # fetch URL 输出文件
   if command -v curl >/dev/null 2>&1; then
-    curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 900 --retry-max-time 1200 -A "$UA" -o "$2" "$1"
+    # 连续 25s 低于 20KB/s 视为慢流卡死立即断开换源；单源重试总预算 6 分钟（保留 --max-time 900 给大文件单次下载兜底）
+    curl -sfL --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 900 --retry-max-time 360 --speed-limit 20480 --speed-time 25 -A "$UA" -o "$2" "$1"
   else
     # wget 的 -T 只是读写不活动超时，没有总超时；面板一般自带 curl
     wget -q -t 3 -T 30 -U "$UA" -O "$2" "$1"

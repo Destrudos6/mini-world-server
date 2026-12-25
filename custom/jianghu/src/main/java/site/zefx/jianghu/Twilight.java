@@ -53,6 +53,7 @@ import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.generator.BiomeParameterPoint;
 import org.bukkit.generator.BiomeProvider;
@@ -497,6 +498,14 @@ final class Twilight implements Listener {
         if (near(e.getFrom()) != null) e.setCancelled(true);
     }
 
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) {
+        UUID u = e.getPlayer().getUniqueId();
+        lastUse.remove(u);
+        lastWarn.remove(u);
+        pending.remove(u); // 掉线时清掉开门等待标记，重进后不被 pending 卡住
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityPortalEnter(EntityPortalEnterEvent e) {
         if (portalAt(e.getLocation().getBlock()) != null) e.setCancelled(true);
@@ -519,16 +528,21 @@ final class Twilight implements Listener {
             }
             pending.add(p.getUniqueId());
             MoonItems.bar(p, "正在打开通往暮色世界的路…", NamedTextColor.DARK_GREEN);
-            makeOtherSide(po).whenComplete((loc, err) -> plugin.runMain(() -> {
-                pending.remove(p.getUniqueId());
-                lastUse.put(p.getUniqueId(), System.currentTimeMillis());
-                if (err != null || loc == null) {
-                    plugin.getLogger().warning("生成回程门失败：" + err);
-                    JiangHu.msg(p, "&c暮色世界那头的门没生成出来，请找管理员看看");
-                    return;
-                }
-                if (p.isOnline()) go(p, stand(po.b), true);
-            }));
+            try {
+                makeOtherSide(po).whenComplete((loc, err) -> plugin.runMain(() -> {
+                    pending.remove(p.getUniqueId());
+                    lastUse.put(p.getUniqueId(), System.currentTimeMillis());
+                    if (err != null || loc == null) {
+                        plugin.getLogger().warning("生成回程门失败：" + err);
+                        if (p.isOnline()) JiangHu.msg(p, "&c暮色世界那头的门没生成出来，请找管理员看看");
+                        return;
+                    }
+                    if (p.isOnline()) go(p, stand(po.b), true);
+                }));
+            } catch (RuntimeException ex) {
+                pending.remove(p.getUniqueId()); // 同步抛异常也不能把 pending 留在玩家头上
+                throw ex;
+            }
         } else {
             go(p, po.a == null ? Bukkit.getWorlds().get(0).getSpawnLocation() : stand(po.a), false);
         }

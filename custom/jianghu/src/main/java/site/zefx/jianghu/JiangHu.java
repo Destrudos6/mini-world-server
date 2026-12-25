@@ -173,6 +173,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     WorldEvents worldEvents;
     SiegeMobs siegeMobs;
     MilitiaManager militia;
+    RumorManager rumors;
     ReviveManager revives;
     ScoreboardHud hud;
     VillageManager villages;
@@ -192,6 +193,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
             else menuGui.openRevive(p);
         } else if (page.startsWith("village")) {
             if (villages != null) villages.openHome(p);
+        } else if (page.startsWith("militia")) {
+            if (militia != null) militia.openHubUi(p);
+        } else if (page.startsWith("rumor")) {
+            if (rumors != null) rumors.openRumorsUi(p);
         } else if (dialogMenus != null && dialogMenus.supported(p)) {
             dialogMenus.openMain(p);
         } else {
@@ -206,6 +211,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "guide", "新手指南" -> "guide";
             case "revive", "复活" -> "revive";
             case "village", "villages", "村庄", "文化村" -> "village";
+            case "militia", "民兵", "号令" -> "militia";
+            case "rumor", "传闻", "奇遇" -> "rumor";
             default -> "menu";
         };
     }
@@ -274,6 +281,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         worldTune.start();
         worldEvents = new WorldEvents(this);
         militia = new MilitiaManager(this);
+        rumors = new RumorManager(this);
+        rumors.enable();
         siegeMobs = new SiegeMobs(this);
         revives = new ReviveManager(this);
         parkour = new ParkourManager(this);
@@ -303,6 +312,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(worldEvents, this);
         Bukkit.getPluginManager().registerEvents(siegeMobs, this);
         Bukkit.getPluginManager().registerEvents(militia, this);
+        if (rumors != null) Bukkit.getPluginManager().registerEvents(rumors, this);
         Bukkit.getPluginManager().registerEvents(revives, this);
         WhitelistFix wlFix = new WhitelistFix(this);
         Bukkit.getPluginManager().registerEvents(wlFix, this);
@@ -343,6 +353,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (moonPowers != null) moonPowers.shutdown();
         if (twilightBoss != null) twilightBoss.shutdown();
         if (militia != null) militia.shutdown();
+        if (rumors != null) rumors.shutdown();
         bars.forEach((u, b) -> {
             Player p = Bukkit.getPlayer(u);
             if (p != null) p.hideBossBar(b);
@@ -2311,6 +2322,12 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 if (villages != null && (args[0].equalsIgnoreCase("village") || args[0].equalsIgnoreCase("villages")
                         || args[0].equals("村庄") || args[0].equals("文化村")))
                     return villages.command(sender, args);
+                if (militia != null && (args[0].equalsIgnoreCase("militia") || args[0].equalsIgnoreCase("militias")
+                        || args[0].equals("民兵") || args[0].equals("号令")))
+                    return militia.command(sender, args);
+                if (rumors != null && (args[0].equalsIgnoreCase("rumor") || args[0].equalsIgnoreCase("rumors")
+                        || args[0].equals("传闻")))
+                    return rumors.command(sender, args);
             }
             sender.sendMessage("只能在游戏里用");
             return true;
@@ -2451,10 +2468,17 @@ public final class JiangHu extends JavaPlugin implements Listener {
             case "village", "villages", "村庄", "文化村" -> {
                 if (villages != null) villages.command(p, args);
             }
+            case "militia", "militias", "民兵", "号令" -> {
+                if (militia != null) militia.command(p, args);
+            }
+            case "rumor", "rumors", "传闻" -> {
+                if (rumors != null) rumors.command(p, args);
+            }
             case "help" -> {
                 msg(p, "&e/menu &7打开菜单（大部分功能都在里面）");
                 msg(p, "&e/menu guide &7新手指南；&e/menu revive &7今日复活");
                 msg(p, "&e/jh village &7文化村庄菜单（文化档案、村庄、捐赠与传送）");
+                msg(p, "&e/jh militia &7民兵号令（驻守/巡逻/跟随与号令号角）；&e/jh rumor &7传闻奇遇（绿宝石买纸条找营地）");
                 msg(p, "&e/web &7网页登录链接");
                 msg(p, "&e/shop &7商店");
                 msg(p, "&7专注计时只能在网页上开（/web），游戏里会显示进度条");

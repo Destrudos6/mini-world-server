@@ -461,8 +461,171 @@ public final class UITest extends JavaPlugin {
             }
             return true;
         }
+        if (args[0].equalsIgnoreCase("militia")) {
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) { sender.sendMessage("MiniWorld 未加载"); return true; }
+                var f = jh.getClass().getDeclaredField("militia");
+                f.setAccessible(true);
+                Object mm = f.get(jh);
+                String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (sub) {
+                    case "info" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest militia info <选择器|UUID>"); return true; }
+                        Entity target = findFirst(sender, args[2]);
+                        if (target == null) { sender.sendMessage("uitest militia info none"); return true; }
+                        sender.sendMessage("uitest militia info " + str(mm, "debugInfo", new Class<?>[]{UUID.class}, target.getUniqueId()));
+                    }
+                    case "rclick" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest militia rclick <玩家> <选择器|UUID> [sneak 1]"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        Entity target = findFirst(sender, args[3]);
+                        if (pl == null || !(target instanceof LivingEntity)) { sender.sendMessage("玩家或目标不存在"); return true; }
+                        Entity clicked = target;
+                        String kind = "villager";
+                        if (target instanceof org.bukkit.entity.Villager) {
+                            NamespacedKey vk = new NamespacedKey(jh, "militia_visual");
+                            for (Entity en : target.getWorld().getEntities()) {
+                                if (!(en instanceof Mannequin m) || !m.isValid()) continue;
+                                String tag = m.getPersistentDataContainer().get(vk, PersistentDataType.STRING);
+                                if (target.getUniqueId().toString().equals(tag)) { clicked = m; kind = "mannequin"; break; }
+                            }
+                        }
+                        boolean sneak = args.length > 4 && ("1".equals(args[4]) || "true".equalsIgnoreCase(args[4]));
+                        try {
+                            pl.setSneaking(sneak);
+                            var ev = new org.bukkit.event.player.PlayerInteractAtEntityEvent(pl, clicked,
+                                    new org.bukkit.util.Vector(0, 1, 0), org.bukkit.inventory.EquipmentSlot.HAND);
+                            Bukkit.getPluginManager().callEvent(ev);
+                            String title = pl.getOpenInventory() != null
+                                    ? PlainTextComponentSerializer.plainText().serialize(pl.getOpenInventory().title()).replaceAll("\\s+", "_")
+                                    : "none";
+                            sender.sendMessage("uitest militia rclick target=" + kind + " cancelled=" + (ev.isCancelled() ? 1 : 0) + " window=" + title);
+                        } finally {
+                            pl.setSneaking(false);
+                        }
+                    }
+                    case "blow" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest militia blow <玩家>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(mm, "blowHorn", new Class<?>[]{Player.class}, pl);
+                        sender.sendMessage("uitest militia blow done");
+                    }
+                    case "blowitem" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest militia blowitem <玩家>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        org.bukkit.inventory.ItemStack horn = null;
+                        if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, pl.getInventory().getItemInMainHand()))
+                            horn = pl.getInventory().getItemInMainHand();
+                        if (horn == null) for (org.bukkit.inventory.ItemStack it : pl.getInventory().getStorageContents()) {
+                            if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, it)) { horn = it; break; }
+                        }
+                        if (horn == null) { sender.sendMessage("uitest militia blowitem nohorn"); return true; }
+                        var ev = new org.bukkit.event.player.PlayerInteractEvent(pl, org.bukkit.event.block.Action.RIGHT_CLICK_AIR,
+                                horn, null, org.bukkit.block.BlockFace.SELF, org.bukkit.inventory.EquipmentSlot.HAND);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        sender.sendMessage("uitest militia blowitem cancelled=" + (ev.isCancelled() ? 1 : 0));
+                    }
+                    default -> sender.sendMessage("用法：/uitest militia info|rclick|blow ...");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest militia 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("rumor")) {
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) { sender.sendMessage("MiniWorld 未加载"); return true; }
+                var f = jh.getClass().getDeclaredField("rumors");
+                f.setAccessible(true);
+                Object rm = f.get(jh);
+                if (rm == null) { sender.sendMessage("RUMOR missing=1"); return true; }
+                String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (sub) {
+                    case "info" -> sender.sendMessage("uitest rumor info " + str(rm, "debugSummary", new Class<?>[]{}));
+                    case "camp" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest rumor camp <id>"); return true; }
+                        sender.sendMessage("uitest rumor camp " + str(rm, "debugCamp", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "loot" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest rumor loot <id>"); return true; }
+                        sender.sendMessage("uitest rumor loot " + str(rm, "debugLoot", new Class<?>[]{String.class}, args[2]));
+                    }
+                    case "open" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest rumor open <玩家> <id>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        boolean ok = (boolean) call(rm, "debugOpenChest", new Class<?>[]{Player.class, String.class}, pl, args[3]);
+                        sender.sendMessage("uitest rumor open ok=" + (ok ? 1 : 0));
+                    }
+                    case "usenote" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest rumor usenote <玩家>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(rm, "readNote", new Class<?>[]{Player.class}, pl);
+                        sender.sendMessage("uitest rumor usenote done");
+                    }
+                    case "tick" -> sender.sendMessage("uitest rumor tick " + str(rm, "debugScheduledRun", new Class<?>[]{boolean.class}, true));
+                    case "notecamp" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest rumor notecamp <玩家>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        sender.sendMessage("uitest rumor notecamp " + str(rm, "debugHeldNoteCamp", new Class<?>[]{Player.class}, pl));
+                    }
+                    default -> sender.sendMessage("用法：/uitest rumor info|camp|loot|open|usenote|tick ...");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest rumor 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("inv")) {
+            Player pl = Bukkit.getPlayerExact(args.length > 1 ? args[1] : "");
+            if (pl == null) { sender.sendMessage("uitest inv none"); return true; }
+            StringBuilder sb = new StringBuilder("uitest inv");
+            int n = 0;
+            for (int i = 0; i < pl.getInventory().getSize(); i++) {
+                org.bukkit.inventory.ItemStack it = pl.getInventory().getItem(i);
+                if (it == null || it.getType().isAir()) continue;
+                String name = it.getType().name();
+                String lore = "";
+                org.bukkit.inventory.meta.ItemMeta meta = it.getItemMeta();
+                if (meta != null) {
+                    net.kyori.adventure.text.Component comp = meta.customName() != null ? meta.customName()
+                            : (meta.hasDisplayName() ? meta.displayName() : null);
+                    if (comp != null) name = PlainTextComponentSerializer.plainText().serialize(comp);
+                    if (meta.lore() != null) {
+                        StringBuilder lb = new StringBuilder();
+                        for (net.kyori.adventure.text.Component lc : meta.lore()) {
+                            if (lb.length() > 0) lb.append(" / ");
+                            lb.append(PlainTextComponentSerializer.plainText().serialize(lc));
+                        }
+                        lore = lb.toString();
+                    }
+                }
+                n++;
+                String b64n = java.util.Base64.getEncoder().encodeToString(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                String b64l = java.util.Base64.getEncoder().encodeToString(lore.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                sb.append(' ').append(i).append('#').append(it.getType().name()).append('#').append(it.getAmount()).append('#').append(b64n).append('#').append(b64l);
+            }
+            sender.sendMessage(sb.toString() + " count=" + n);
+            return true;
+        }
         usage(sender);
         return true;
+    }
+
+    private static Entity findFirst(CommandSender sender, String sel) {
+        try {
+            UUID u = UUID.fromString(sel);
+            return Bukkit.getEntity(u);
+        } catch (IllegalArgumentException ignored) {}
+        try {
+            for (Entity e : Bukkit.selectEntities(sender, sel)) return e;
+        } catch (IllegalArgumentException ignored) {}
+        return null;
     }
 
     private static Object call(Object target, String name, Class<?>[] types, Object... args) throws Exception {

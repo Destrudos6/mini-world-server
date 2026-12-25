@@ -274,6 +274,11 @@ final class VillageDialogs {
         List<ActionButton> b = new ArrayList<>();
         b.add(d.button("购买特产", "打开行商箱子界面（点特产买 1）", NamedTextColor.GREEN,
                 () -> d.chest(p, x -> manager.openHawkerChest(x))));
+        if (manager.plugin.rumors != null) {
+            b.add(d.button("传闻纸条（绿宝石×" + manager.plugin.rumors.priceEmeralds() + "）",
+                    "固定出售：花绿宝石买一张主世界营地传闻线索（不占特产库存）",
+                    NamedTextColor.GOLD, () -> manager.plugin.rumors.buyNote(p)));
+        }
         b.add(d.button("返回", null, NamedTextColor.GRAY, () -> openHome(p)));
         d.show(p, "行商", body, b);
     }

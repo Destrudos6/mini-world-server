@@ -25,3 +25,12 @@ plugins/MiniWorld/config.yml|teleport-cooldown: 10|teleport-cooldown: 5
 plugins/MiniWorld/config.yml|  creeper-chance: 0.22 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）|  creeper-chance: 1.0 # 主世界自然刷新的苦力怕有多少概率变成攻城苦力怕（0 = 关闭）
 # 32-village-siege：守村战预警默认 10 秒等待太慢，测试服覆盖为 2 秒（不改进正式服默认配置）
 plugins/MiniWorld/config.yml|    warning-seconds: 10 # 预警倒计时|    warning-seconds: 2 # 预警倒计时（测试加速）
+# 36-militia-orders：吹号冷却默认 2 秒，测试缩到 0.4 秒方便连吹两次验证集结→归位
+plugins/MiniWorld/config.yml|  horn-cooldown-seconds: 2.0|  horn-cooldown-seconds: 0.4
+# 37-rumor-expedition：测试里关后台自动随机刷营地（用 uitest rumor tick 手动触发测周期逻辑），不干扰精确计数
+plugins/MiniWorld/config.yml|  auto-spawn-enabled: true|  auto-spawn-enabled: false
+# 37-rumor-expedition：营地搜索环带缩小到已加载原野内、允许同测试服多刷几处，加快测试并避免跨剧本撞上限
+plugins/MiniWorld/config.yml|  min-distance: 450|  min-distance: 120
+plugins/MiniWorld/config.yml|  max-distance: 1050|  max-distance: 280
+plugins/MiniWorld/config.yml|  min-camp-spacing: 180|  min-camp-spacing: 90
+plugins/MiniWorld/config.yml|  max-active-camps: 4|  max-active-camps: 12

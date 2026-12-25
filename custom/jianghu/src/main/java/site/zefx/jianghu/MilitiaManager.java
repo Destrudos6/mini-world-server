@@ -53,6 +53,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -66,7 +67,7 @@ import java.util.UUID;
  *   <li>空闲时围绕据点（附近钟/床，没有就原位置）按不同方位分散巡逻；发现怪物时优先工具怪和攻城苦力怕，
  *       同一目标最多同时由配置数量的民兵围攻，其余继续守外围。</li>
  *   <li>民兵本体仍是原版村民，负责 AI/战斗/拾取/掉落，但客户端看不到它（取消实体跟踪 + hideEntity）；
- *       每只民兵跟一个玩家外观的 Mannequin（标记 militia_visual）显示铭牌、六格装备和武器，位置/朝向定时同步。</li>
+ *       每只民兵跟一个玩家外观的 Mannequin（标记 militia_visual）显示铭牌、六格装备和武器，位置/朝向每 tick 同步（铭牌/装备每 4 tick 检查）。</li>
  * </ul>
  */
 final class MilitiaManager implements Listener {
@@ -83,6 +84,8 @@ final class MilitiaManager implements Listener {
         long nextMelee;
         long lastAlarm;
         boolean hadTarget;
+        Location patrolTarget;
+        int patrolFails;
         Role role = Role.IDLE;
         ItemStack weapon;
     }
@@ -128,7 +131,8 @@ final class MilitiaManager implements Listener {
         this.weaponKey = new NamespacedKey(plugin, "militia_weapon");
         registerRecipe();
         aiTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20L, 10L);
-        visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 5L);
+        // 位置和朝向必须每 tick 跟随，否则 Mannequin 每 0.25 秒瞬移一次，走路看起来一顿一顿的
+        visualTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickVisuals, 1L, 1L);
     }
 
     private boolean enabled() {
@@ -303,6 +307,7 @@ final class MilitiaManager implements Listener {
 
     private void applyTraits(Villager v) {
         v.setCanPickupItems(true);
+        try { v.getPathfinder().setCanOpenDoors(true); v.getPathfinder().setCanPassDoors(true); } catch (Throwable ignored) {}
         try { v.setBreed(false); } catch (Throwable ignored) {}
         v.setPersistent(true);
         v.setRemoveWhenFarAway(false);
@@ -713,6 +718,8 @@ final class MilitiaManager implements Listener {
             idlePatrol(v, st, now);
             return;
         }
+        st.patrolTarget = null;
+        st.patrolFails = 0;
         double dist = v.getLocation().distance(target.getLocation());
         double eyeDist = v.getEyeLocation().distance(target.getEyeLocation());
         boolean los = safeLos(v, target);
@@ -896,21 +903,49 @@ final class MilitiaManager implements Listener {
     // ---------- 分散巡逻与警报 ----------
     private void idlePatrol(Villager v, State st, long now) {
         if (now < st.nextPath) return;
-        st.nextPath = now + 1500;
         Location home = st.home;
-        if (home == null || !home.getWorld().equals(v.getWorld())) return;
+        if (home == null || !home.getWorld().equals(v.getWorld())) {
+            st.nextPath = now + 2000;
+            return;
+        }
         double radius = Math.max(2.0, cfg("patrol-radius", 7.0));
         double angle = Math.toRadians((st.slot % 32) * 137.508);
         double r = radius * (0.55 + 0.45 * ((st.slot * 37 % 100) / 100.0));
         Location post = home.clone().add(Math.cos(angle) * r, 0, Math.sin(angle) * r);
         post = groundNear(post);
-        if (v.getLocation().distanceSquared(post) > 2.2 * 2.2) {
-            try {
-                if (!v.getPathfinder().moveTo(post, 0.55)) {
-                    // 路径走不通就回据点附近
-                    if (v.getLocation().distanceSquared(home) > 4 * 4) v.getPathfinder().moveTo(home, 0.55);
+        if (v.getLocation().distanceSquared(post) <= 2.2 * 2.2) {
+            // 已经到岗位附近：不重复 moveTo 打断走路，歇一会儿再检查
+            st.patrolTarget = null;
+            st.patrolFails = 0;
+            st.nextPath = now + 2500;
+            return;
+        }
+        // 正在走向同一岗位且路径有效时不重算路径（频繁 moveTo 会让寻路每 1.5 秒重启一次，走起来一顿一顿）
+        boolean sameTarget = st.patrolTarget != null && st.patrolTarget.distanceSquared(post) < 1.0;
+        if (sameTarget && v.getPathfinder().hasPath()) {
+            st.nextPath = now + 2000;
+            return;
+        }
+        try {
+            boolean ok = v.getPathfinder().moveTo(post, 0.55);
+            if (ok) {
+                st.patrolTarget = post;
+                st.patrolFails = 0;
+                st.nextPath = now + 2000;
+            } else {
+                // 单次 moveTo 失败不立刻改走 home（避免在岗位和据点之间来回折返）；连续 3 次走不通才退回据点方向
+                st.patrolTarget = null;
+                st.patrolFails++;
+                if (st.patrolFails >= 3 && v.getLocation().distanceSquared(home) > 4 * 4) {
+                    v.getPathfinder().moveTo(home, 0.55);
+                    st.patrolFails = 0;
+                    st.nextPath = now + 3000;
+                } else {
+                    st.nextPath = now + 1200;
                 }
-            } catch (Throwable ignored) {}
+            }
+        } catch (Throwable ignored) {
+            st.nextPath = now + 2000;
         }
     }
 
@@ -1052,7 +1087,8 @@ final class MilitiaManager implements Listener {
         if (m != null) {
             visualIds.put(v.getUniqueId(), m.getUniqueId());
             hideDescription(m);
-            syncVisual(v, m);
+            syncVisualPos(v, m, true);
+            syncVisualMeta(v, m);
             return;
         }
         final UUID owner = v.getUniqueId();
@@ -1072,7 +1108,8 @@ final class MilitiaManager implements Listener {
         });
         if (spawned == null) return;
         visualIds.put(owner, spawned.getUniqueId());
-        syncVisual(v, spawned);
+        syncVisualPos(v, spawned, true);
+        syncVisualMeta(v, spawned);
     }
 
     private void removeVisual(UUID villagerId) {
@@ -1092,35 +1129,51 @@ final class MilitiaManager implements Listener {
         }
         if (Bukkit.getOnlinePlayers().isEmpty()) return;
         visualTick++;
-        boolean rehide = (visualTick & 3) == 0; // 每 4 次（20 tick）重新隐藏一次本体
-        for (UUID id : new ArrayList<>(visualIds.keySet())) {
+        boolean metaTick = (visualTick & 3) == 0;   // 铭牌/装备每 4 tick 检查一次（unchanged 不发包）
+        boolean rehide = (visualTick % 20L) == 0;   // 每 20 tick 补一次隐藏本体
+        Iterator<Map.Entry<UUID, UUID>> it = visualIds.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<UUID, UUID> entry = it.next();
+            UUID id = entry.getKey();
+            UUID mid = entry.getValue();
             Entity e = Bukkit.getEntity(id);
             if (!(e instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
-                removeVisual(id);
+                Entity me = Bukkit.getEntity(mid);
+                if (me instanceof Mannequin m && id.equals(visualOwner(m))) discardVisual(m);
+                it.remove();
                 continue;
             }
             if (v.getWorld().getPlayers().isEmpty()) continue;
             if (rehide) hideVillager(v);
-            Mannequin m = resolveVisual(id);
+            Mannequin m = mid == null ? null : resolveVisualById(mid, id);
             if (m == null) {
                 ensureVisual(v);
-                m = resolveVisual(id);
-                if (m == null) continue;
+                continue; // ensureVisual 内已做完整同步
             }
-            syncVisual(v, m);
+            syncVisualPos(v, m, false);
+            if (metaTick) syncVisualMeta(v, m);
         }
     }
 
-    private void syncVisual(Villager v, Mannequin m) {
-        Location to = v.getLocation();
-        Location cur = m.getLocation();
-        // 移动超过 0.2 格或朝向变化明显才传送，装备/铭牌每次仍同步
-        if (!cur.getWorld().equals(to.getWorld())
-                || cur.distanceSquared(to) > 0.04
-                || Math.abs(yawDelta(cur.getYaw(), to.getYaw())) > 5.0
-                || Math.abs(cur.getPitch() - to.getPitch()) > 5.0) {
-            m.teleport(to);
+    private Mannequin resolveVisualById(UUID mannequinId, UUID ownerId) {
+        Entity e = Bukkit.getEntity(mannequinId);
+        if (e instanceof Mannequin m && m.isValid() && !m.isDead() && ownerId.equals(visualOwner(m))) return m;
+        return null;
+    }
+
+    /** 每 tick 的位置/朝向跟随：直接读坐标不分配 Location，动过才 teleport，保证客户端 3 tick 插值连续不断 */
+    private void syncVisualPos(Villager v, Mannequin m, boolean force) {
+        double dx = m.getX() - v.getX(), dy = m.getY() - v.getY(), dz = m.getZ() - v.getZ();
+        if (force || !m.getWorld().equals(v.getWorld())
+                || dx * dx + dy * dy + dz * dz > 1e-4
+                || Math.abs(yawDelta(m.getYaw(), v.getYaw())) > 0.5f
+                || Math.abs(m.getPitch() - v.getPitch()) > 0.5f) {
+            m.teleport(v.getLocation());
         }
+    }
+
+    /** 低频外观数据同步：只在内容变化时发包 */
+    private void syncVisualMeta(Villager v, Mannequin m) {
         Component name = v.customName();
         if (name != null && !name.equals(m.customName())) m.customName(name);
         if (name != null && !m.isCustomNameVisible()) m.setCustomNameVisible(true);

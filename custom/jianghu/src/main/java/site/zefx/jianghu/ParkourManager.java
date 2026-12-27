@@ -710,8 +710,7 @@ final class ParkourManager implements Listener {
         for (Marker m : markers) {
             boolean near = false;
             for (Player p : players) {
-                Location pl = p.getLocation();
-                double dx = pl.getX() - m.x(), dz = pl.getZ() - m.z();
+                double dx = p.getX() - m.x(), dz = p.getZ() - m.z();
                 if (dx * dx + dz * dz <= 48 * 48) {
                     near = true;
                     break;
@@ -896,8 +895,9 @@ final class ParkourManager implements Listener {
         long now = System.currentTimeMillis();
         tickRaces(now);
         World pw = Bukkit.getWorld(WORLD);
-        if (pw != null) {
-            for (Player p : new ArrayList<>(pw.getPlayers())) {
+        List<Player> wp = pw == null ? List.of() : pw.getPlayers();
+        if (!wp.isEmpty()) {
+            for (Player p : new ArrayList<>(wp)) {
                 if (editor != null && editor.isEditing(p.getUniqueId())) {
                     if (!AdminMode.active(p)) {
                         editor.endEditing(p, true, false, "&c管理模式已关闭，已退出地图编辑并恢复");
@@ -920,7 +920,7 @@ final class ParkourManager implements Listener {
                 }
             }
         }
-        for (Session s : new ArrayList<>(sessions.values())) {
+        for (Session s : sessions.isEmpty() ? List.<Session>of() : new ArrayList<>(sessions.values())) {
             if (sessions.get(s.uuid) != s) continue;
             Player p = Bukkit.getPlayer(s.uuid);
             if (p == null) continue;

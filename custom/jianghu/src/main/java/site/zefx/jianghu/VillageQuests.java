@@ -404,11 +404,17 @@ final class VillageQuests implements Listener {
         if (lostCheck) nextLostCheck = now + 5000;
         for (Player p : Bukkit.getOnlinePlayers()) {
             PlayerVillageData d = manager.dataOf(p.getUniqueId());
-            if (d == null) continue;
+            if (d == null || d.villages.isEmpty()) continue;
+            boolean anyActive = false; // 没有进行中任务就不分配快照、也不逐个查村庄
+            for (PlayerVillage pv0 : d.villages.values()) {
+                if (pv0 != null && pv0.active != null && !pv0.active.isEmpty()) { anyActive = true; break; }
+            }
+            if (!anyActive) continue;
             for (Map.Entry<String, PlayerVillage> e : new ArrayList<>(d.villages.entrySet())) {
-                Village v = manager.village(e.getKey());
                 PlayerVillage pv = e.getValue();
-                if (v == null || pv == null || pv.active == null || pv.active.isEmpty()) continue;
+                if (pv == null || pv.active == null || pv.active.isEmpty()) continue;
+                Village v = manager.village(e.getKey());
+                if (v == null) continue;
                 for (QuestState q : new ArrayList<>(pv.active)) {
                     if (!isActive(pv, q.id)) continue;
                     if (now > q.deadline) {
@@ -433,10 +439,9 @@ final class VillageQuests implements Listener {
 
     boolean atTarget(Player p, int[] target) {
         if (p == null || target == null || target.length < 3) return false;
-        Location l = p.getLocation();
-        double dx = l.getX() - (target[0] + 0.5);
-        double dy = l.getY() - target[1];
-        double dz = l.getZ() - (target[2] + 0.5);
+        double dx = p.getX() - (target[0] + 0.5);
+        double dy = p.getY() - target[1];
+        double dz = p.getZ() - (target[2] + 0.5);
         double r = arriveRadius();
         return dx * dx + dy * dy + dz * dz <= r * r;
     }

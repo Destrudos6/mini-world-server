@@ -213,8 +213,10 @@ export class Hub extends DurableObject {
   // 清理过期数据（最多每小时一次）：已确认事件、过期幂等编号、过期的登录失败/会话/注册确认
   maintain() {
     const now = Date.now();
+    if (this._maintainedAt && now - this._maintainedAt < MAINTAIN_EVERY_MS) return;
     const m = this.one("SELECT v FROM meta WHERE k = 'maintained'");
-    if (m && now - Number(m.v) < MAINTAIN_EVERY_MS) return;
+    if (m) this._maintainedAt = Number(m.v) || 0;
+    if (this._maintainedAt && now - this._maintainedAt < MAINTAIN_EVERY_MS) return;
     this.tx(() => {
       this.run("DELETE FROM events WHERE acked = 1 AND created < ?", now - EVENT_KEEP_MS);
       this.run("DELETE FROM earned_rid WHERE created < ?", now - RID_KEEP_MS);
@@ -225,7 +227,19 @@ export class Hub extends DurableObject {
       this.run("DELETE FROM sessions WHERE expires < ?", now);
       this.run("DELETE FROM pw_pending WHERE expires < ?", now);
       this.run("INSERT OR REPLACE INTO meta VALUES('maintained', ?)", String(now));
+      this._maintainedAt = now;
     });
+  }
+
+  // 批量确认事件：去重、过滤非法 id，用 json_each 一条 UPDATE 代替逐条 UPDATE（sync 每 5 秒都会带一批）
+  ackEvents(rawIds) {
+    const ids = [...new Set(Array.isArray(rawIds) ? rawIds.filter((id) => Number.isSafeInteger(id) && id > 0) : [])];
+    if (ids.length) this.tx(() => {
+      for (let i = 0; i < ids.length; i += 500) {
+        this.run("UPDATE events SET acked = 1 WHERE acked != 1 AND id IN (SELECT value FROM json_each(?))", JSON.stringify(ids.slice(i, i + 500)));
+      }
+    });
+    return ids.length;
   }
 
   // 每个 IP 每分钟最多 30 次登录/注册尝试（内存计数，DO 重启后清零，够挡脚本刷）
@@ -300,11 +314,16 @@ export class Hub extends DurableObject {
   // ---------- 管理员（服务器 OP 和 admins.txt 里的人） ----------
   // admins.txt 名单由插件同步到 meta 'admins'；还没同步过（旧插件）才退回构建时打包的 DATA.admins
   admins() {
+    // 名单只在 /api/server/sync 里写（写入处同步刷新 _adminsRaw）；实例内缓存，省掉 profile 每次查 meta
+    if (this._adminsVal !== undefined) return this._adminsVal;
     const row = this.one("SELECT v FROM meta WHERE k = 'admins'");
-    if (row) {
-      try { const a = JSON.parse(row.v); if (Array.isArray(a)) return a; } catch (e) {}
+    const raw = row ? row.v : null;
+    this._adminsRaw = raw;
+    if (raw !== null) {
+      try { const a = JSON.parse(raw); if (Array.isArray(a)) { this._adminsVal = a; return a; } } catch (e) {}
     }
-    return DATA.admins || [];
+    this._adminsVal = DATA.admins || [];
+    return this._adminsVal;
   }
   isWebAdmin(name) {
     return this.admins().includes((name || "").toLowerCase());
@@ -430,14 +449,18 @@ export class Hub extends DurableObject {
     return this.one("SELECT * FROM players WHERE uuid = ?", uuid);
   }
 
-  profile(uuid, withClaim, p) {
+  profile(uuid, withClaim, p, pre) {
     p = p || this.one("SELECT * FROM players WHERE uuid = ?", uuid);
     if (!p) return null;
     const hours = p.focus_sec / 3600;
     const cur = DATA.ranks[p.level] || DATA.ranks[0];
     const next = DATA.ranks[p.level + 1] || null;
-    const today = this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, day()) || { focus_sec: 0, orders: 0, sessions: 0 };
-    const running = this.one("SELECT id,start,minutes,label FROM focus WHERE uuid = ? AND status = 'running'", uuid);
+    const today = pre !== undefined
+      ? (pre.today || { focus_sec: 0, orders: 0, sessions: 0 })
+      : (this.one("SELECT * FROM daily WHERE uuid = ? AND day = ?", uuid, day()) || { focus_sec: 0, orders: 0, sessions: 0 });
+    const running = pre !== undefined
+      ? (pre.running || null)
+      : this.one("SELECT id,start,minutes,label FROM focus WHERE uuid = ? AND status = 'running'", uuid);
     const pk = perks(p.level);
     const streakDays = effectiveStreak(p);
     const out = {
@@ -678,11 +701,7 @@ export class Hub extends DurableObject {
       if (!saved || saved.v !== (await sha256(key))) return json({ error: "服务器密钥不对" }, 403);
 
       if (path === "/api/server/ack") { // 插件处理完事件后立即确认，不用等下一轮 sync；同 id 重复确认幂等
-        const ids = [...new Set(Array.isArray(body.acks) ? body.acks.filter((id) => Number.isSafeInteger(id) && id > 0) : [])];
-        this.tx(() => {
-          for (const id of ids) this.run("UPDATE events SET acked = 1 WHERE id = ? AND acked != 1", id);
-        });
-        return json({ ok: true, acked: ids.length });
+        return json({ ok: true, acked: this.ackEvents(body.acks) });
       }
 
       if (path === "/api/server/pack") {
@@ -716,16 +735,26 @@ export class Hub extends DurableObject {
           }
           this._lastSync = syncSt;
           // OP 列表（不在线也算）和管理模式（o.op）取并集：是其中之一的网页管理员
+          // admin 列只在这里改：目标集合没变就不重复全表 UPDATE，DO 实例刚启动（_lastOpsSig 为空）会先对齐一次
+          let opsSig;
           if (Array.isArray(body.ops)) {
             const admins = new Set(body.ops);
             for (const o of onlineList) if (o.op) admins.add(o.uuid);
-            const ids = JSON.stringify([...admins]);
-            this.run("UPDATE players SET admin = 1 WHERE COALESCE(admin, 0) != 1 AND uuid IN (SELECT value FROM json_each(?))", ids);
-            this.run("UPDATE players SET admin = 0 WHERE COALESCE(admin, 0) != 0 AND uuid NOT IN (SELECT value FROM json_each(?))", ids);
+            opsSig = JSON.stringify(["set", [...admins].map(String).sort()]);
+            if (opsSig !== this._lastOpsSig) {
+              const ids = JSON.stringify([...admins]);
+              this.run("UPDATE players SET admin = 1 WHERE COALESCE(admin, 0) != 1 AND uuid IN (SELECT value FROM json_each(?))", ids);
+              this.run("UPDATE players SET admin = 0 WHERE COALESCE(admin, 0) != 0 AND uuid NOT IN (SELECT value FROM json_each(?))", ids);
+              this._lastOpsSig = opsSig;
+            }
           } else {
-            for (const o of onlineList) if (o.op !== undefined) {
-              const want = o.op ? 1 : 0;
-              this.run("UPDATE players SET admin = ? WHERE uuid = ? AND COALESCE(admin, 0) != ?", want, o.uuid, want);
+            const pairs = onlineList.filter((o) => o.op !== undefined).map((o) => [o.uuid, o.op ? 1 : 0]);
+            opsSig = JSON.stringify(["each", pairs]);
+            if (opsSig !== this._lastOpsSig) {
+              for (const [u, want] of pairs) {
+                this.run("UPDATE players SET admin = ? WHERE uuid = ? AND COALESCE(admin, 0) != ?", want, u, want);
+              }
+              this._lastOpsSig = opsSig;
             }
           }
           // admins.txt 名单：插件每轮同步都带（改名单重启服务器后几秒生效）；空数组也覆盖（名单可以清空）；没变不写
@@ -738,18 +767,31 @@ export class Hub extends DurableObject {
               if (clean.length >= 200) break;
             }
             const v = JSON.stringify(clean);
-            const cur = this.one("SELECT v FROM meta WHERE k = 'admins'");
-            if (!cur || cur.v !== v) this.run("INSERT OR REPLACE INTO meta VALUES('admins', ?)", v);
+            if (v !== this._adminsRaw) {
+              const cur = this.one("SELECT v FROM meta WHERE k = 'admins'");
+              if (!cur || cur.v !== v) this.run("INSERT OR REPLACE INTO meta VALUES('admins', ?)", v);
+              this._adminsRaw = v;
+              this._adminsVal = clean;
+            }
           }
-          for (const id of body.acks || []) this.run("UPDATE events SET acked = 1 WHERE id = ? AND acked != 1", id);
+          this.ackEvents(body.acks);
           const online = new Set(onlineList.map((o) => o.uuid));
+          const onlineIds = JSON.stringify([...online]);
+          // 在线玩家的今日统计、进行中番茄批量预取（各 1 条 SQL），避免 profile 每人各查一遍
+          const todayMap = new Map(), runningMap = new Map();
+          if (online.size) {
+            for (const r of this.all("SELECT * FROM daily WHERE day = ? AND uuid IN (SELECT value FROM json_each(?))", day(), onlineIds)) todayMap.set(r.uuid, r);
+            for (const r of this.all("SELECT uuid,id,start,minutes,label FROM focus WHERE status = 'running' AND uuid IN (SELECT value FROM json_each(?)) ORDER BY id", onlineIds)) {
+              if (!runningMap.has(r.uuid)) runningMap.set(r.uuid, r);
+            }
+          }
           const players = {};
           for (const u of online) {
             // 给每个在线玩家补齐等级（比如改了门槛）；复用 sync 开头 ensurePlayer 查到的玩家行，不再多查一遍
             let row = onlineRows.get(u) || this.one("SELECT * FROM players WHERE uuid = ?", u);
             if (!row) continue;
             if (this.checkLevel(u, row).length) row = null; // 升级改过数据，profile 重新读
-            const pr = this.profile(u, true, row);
+            const pr = this.profile(u, true, row, { today: todayMap.get(u) || null, running: runningMap.get(u) || null });
             if (pr) players[u] = { coins: pr.coins, level: pr.level, hours: pr.hours, today: pr.today.minutes, today_tomatoes: pr.today.sessions, streak: pr.streak,
               streak_days: pr.streak_days, streak_mult: pr.streak_mult, streak_next: pr.streak_next, next_unlock: pr.next_unlock,
               fly_claim: pr.fly_claim, fly_global: pr.fly_global, running: pr.running ? pr.running.start + pr.running.minutes * 60000 : 0, running_total: pr.running ? pr.running.minutes * 60000 : 0,
@@ -759,7 +801,6 @@ export class Hub extends DurableObject {
           }
           // 在线玩家的事件全发（在线优先）；离线玩家只发插件能离线处理并确认的 focus/setlevel/claim/title。
           // 离线的 give/levelup/fly 插件不会确认，离线的 pwconfirm 插件会直接丢掉，都留在库里等玩家上线再发
-          const onlineIds = JSON.stringify([...online]);
           const events = this.all(`SELECT id, uuid, type, data FROM events WHERE acked = 0
             AND (uuid IN (SELECT value FROM json_each(?)) OR type IN ('focus', 'setlevel', 'claim', 'title'))
             ORDER BY (uuid IN (SELECT value FROM json_each(?))) DESC, id LIMIT 100`, onlineIds, onlineIds)

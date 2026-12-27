@@ -1015,6 +1015,8 @@ final class VillageManager {
         clearVillageBlocks(v);
         villages.remove(v.id);
         for (PlayerVillageData d : players.values()) d.villages.remove(v.id);
+        String suffix = "|" + v.id;
+        attackCooldown.keySet().removeIf(k -> k.endsWith(suffix));
         store.markDirty();
     }
 
@@ -1060,6 +1062,8 @@ final class VillageManager {
         v.siege.nextDay = today + everyDays();
         v.addChronicle("[" + v.createdAt + "] 村庄奠基（" + v.culture.displayName + "文化）");
         for (PlayerVillageData d : players.values()) d.villages.remove(v.id);
+        String suffix = "|" + v.id;
+        attackCooldown.keySet().removeIf(k -> k.endsWith(suffix));
         prepareSite(v);
         store.markDirty();
     }
@@ -1435,13 +1439,17 @@ final class VillageManager {
 
     // ---------- 发现/攻击/传送 ----------
     void tryDiscoverNear(Player p, Village v) {
-        if (p == null || v == null) return;
-        World w = world(v);
-        if (w == null || p.getWorld() != w) return;
-        Location l = p.getLocation();
-        double dx = l.getX() - (v.x + 0.5), dy = l.getY() - (v.y + 1.0), dz = l.getZ() - (v.z + 0.5);
+        if (p == null || v == null || isDiscovered(v, p.getUniqueId())) return;
         double r = discoverRadius();
-        if (dx * dx + dy * dy + dz * dz > r * r) return;
+        tryDiscoverNear(p, v, p.getWorld(), p.getX(), p.getY(), p.getZ(), r * r);
+    }
+
+    private void tryDiscoverNear(Player p, Village v, World pw, double px, double py, double pz, double r2) {
+        if (isDiscovered(v, p.getUniqueId())) return;
+        World w = world(v);
+        if (w == null || pw != w) return;
+        double dx = px - (v.x + 0.5), dy = py - (v.y + 1.0), dz = pz - (v.z + 0.5);
+        if (dx * dx + dy * dy + dz * dz > r2) return;
         discoverNow(p, v);
     }
 
@@ -1517,7 +1525,21 @@ final class VillageManager {
             }
             for (Player p : Bukkit.getOnlinePlayers()) {
                 touchPlayer(p.getUniqueId(), p.getName());
-                for (Village v : villages.values()) tryDiscoverNear(p, v);
+            }
+            if (!villages.isEmpty()) {
+                double r = discoverRadius(), r2 = r * r;
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    World pw = p.getWorld();
+                    double px = p.getX(), py = p.getY(), pz = p.getZ();
+                    for (Village v : villages.values()) {
+                        tryDiscoverNear(p, v, pw, px, py, pz, r2);
+                    }
+                }
+            }
+            if (tickCount % 60 == 0 && !attackCooldown.isEmpty()) {
+                long nowMs = System.currentTimeMillis();
+                long keepMs = Math.max(0, cfgInt("attack-penalty.cooldown-seconds", 30)) * 1000L;
+                attackCooldown.values().removeIf(t -> nowMs - t > keepMs);
             }
             if (quests != null) quests.tick();
             if (siege != null) siege.tick(tickCount);

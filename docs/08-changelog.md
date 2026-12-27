@@ -185,6 +185,10 @@
 
 | （民兵走路卡顿修复 PR） | 2026-12-24 | 民兵外观位置/朝向恢复每 tick 跟随（移动 >0.01 格/转向 >0.5° 即同步，直读坐标减少分配），铭牌与装备比对移到每 4 tick 一次、隐藏本体每 20 tick 一次；巡逻改为到达岗位后休息、同一岗位有路径时不重复 moveTo、连续 3 次失败才退回据点，并开启开门/过门；修复 `09e4e5f8` 把外观同步降到 5 tick + 0.2 格阈值导致的走路一顿一顿和巡逻重寻路/折返；docs/06 #124/#125 同步；本地 `sh scripts/test/run.sh quick 28` 通过（通过 3 · 失败 0，3.9 分钟，含巡逻跟随、外观同步、装备/铭牌同步、区块重载恢复等断言） |
 
+## 2026-12-25
+
+| （第二轮整体优化 PR） | 2026-12-25 | 第二轮整体优化（分支 `feat/overall-opt-round2`）：① 网页 Worker 降负载与容错：`ackEvents` 去重过滤正整数 id 后按 500 分片用 `json_each` 批量 UPDATE（`/api/server/ack` 与 `/api/server/sync` 共用，修复 `sync` 的 `body.acks` 传数字/对象时抛异常导致整轮 500）；`profile(uuid, withClaim, p, pre)` 支持预取 `today`/`running`，`sync` 各用 1 条批量 SQL 替代每人 2 条查询；`admins()` 实例内缓存并在写 meta 处同步刷新、`maintain()` 缓存 `_maintainedAt` 未过期不查库；`players.admin` 目标集合签名 `opsSig` 未变跳过全表 UPDATE；② 部署下载防慢流卡死：`deploy.sh` curl 加 `--speed-limit 20480 --speed-time 25`（连续 25 秒低于 20 KB/s 断开换源）并把 `--retry-max-time` 从 1200 收紧到 360（保留 `--max-time 900`；`start.sh` 未改无需重贴面板启动脚本）；③ 插件内存缓增清理：`Twilight` 新增 `PlayerQuitEvent` 清理 `lastUse`/`lastWarn`/`pending` 且 `pending.add` 同步异常兜底移除、回程门失败提示仅对在线玩家；`Gameplay.lastBar` 在 `flushCoins` 中清掉 >60 秒条目；`VillageManager.attackCooldown` 每分钟清过期项并在删/重置村庄时清对应 key；④ 周期任务热路径减分配：`VillageManager` 村庄发现先跳过已发现村庄、批量复用半径平方与玩家坐标/世界；`VillageQuests.tick` 无进行中任务时不分配快照/查村庄、`atTarget` 直读坐标；`ParkourManager.tick` 空跑酷世界/无会话不分配快照、`particles` 直读坐标；⑤ 测试与文档：11 号新增 `sync.acks` 容错/批量确认、`admins` 缓存刷新与 `o.op` 同步断言，01 号 curl 静态断言更新；docs/01、docs/03、docs/06（#106 更新、#137–#139）、docs/10 同步；本地 `gradle build -x test` 通过，本地 `sh scripts/test/run.sh quick 01- 04- 11-web 16- 22- 23- 30- 31- 32- 33-` 通过 12 · 失败 0 · 跳过 0（14.6 分钟，含 00-compile/00-startup 与 10 个相关回归剧本） |
+
 ## 怎么更新这个文件
 
 每次推送功能性提交后，在对应日期下加一行：`| 提交号 | 时间 | 一句话 |`。一天的大方向写在表格上面一句话里。

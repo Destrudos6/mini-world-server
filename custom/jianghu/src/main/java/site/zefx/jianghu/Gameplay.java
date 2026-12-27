@@ -465,6 +465,8 @@ class Gameplay implements Listener {
 
     private void flushCoins() {
         long now = System.currentTimeMillis();
+        // lastBar 只做 60 秒提示限频：顺手清掉过期时间戳，避免玩过的玩家永远留一条
+        if (!lastBar.isEmpty()) lastBar.values().removeIf(t -> now - t > 60000L);
         for (Map.Entry<EarnKey, PendingCoins> e : pendingCoins.entrySet()) {
             EarnKey key = e.getKey();
             PendingCoins q = e.getValue();

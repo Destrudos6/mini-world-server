@@ -740,6 +740,41 @@ export default {
       const ack4 = await t.worker.server("/api/server/ack", { acks: "不是数组" });
       t.check(ack4.ok && ack4.acked === 0, "acks 不是数组时不报错（acked=0）");
 
+      t.step("接口：sync 携带 acks 批量确认、非法类型容错");
+      t.check(Array.isArray((await sync([], { acks: 123 })).events), "sync 的 acks 传数字不报错、仍能正常返回事件列表");
+      t.check(Array.isArray((await sync([], { acks: { id: 1 } })).events), "sync 的 acks 传对象不报错、仍能正常返回事件列表");
+      await t.worker.admin("coins", on.name, 500, "set");
+      await waitFreshSync(t);
+      const opAck2 = await t.worker.server("/api/server/buy", { ...on, item: "cobblestone", count: 1 });
+      t.check(opAck2.ok, "OnlineWeb 再下一单造一条 give 事件给 sync.acks 测试");
+      const sAck1 = await sync([on]);
+      const giveEv2 = sAck1.events.filter((e) => e.uuid === ON && e.type === "give").pop();
+      t.check(!!giveEv2, "sync 里能拿到刚下的 give 事件");
+      if (giveEv2) {
+        const sAck2 = await sync([], { acks: [giveEv2.id, giveEv2.id, 0, -7, "9", 1.5, null] });
+        t.check(Array.isArray(sAck2.events) && !sAck2.events.some((e) => e.id === giveEv2.id), "sync 的 acks 去重并过滤无效 id 后批量确认生效");
+        t.check(!(await sync([on])).events.some((e) => e.id === giveEv2.id), "sync.acks 确认的事件下一轮不再下发");
+      }
+
+      t.step("接口：admins 名单缓存随 sync 刷新、o.op 管理员标记同步");
+      await waitFreshSync(t); // 等插件刚同步完，避免这几步里插件下一轮把 admins / admin 标记覆盖回去
+      const probe = await makeOfflineWeb(t, "SyncAdminProbe");
+      const adminOfProbe = async () => (await postWeb(t, "/api/me", {}, probe.cookie)).data.admin;
+      t.check((await adminOfProbe()) === false, "测试账号初始不是网页管理员");
+      await sync([], { admins: ["SyncAdminProbe", "Admin_Two"] });
+      t.check((await adminOfProbe()) === true, "sync 更新 admins 名单后缓存立即失效、新名单立刻生效");
+      await sync([], { admins: [] });
+      t.check((await adminOfProbe()) === false, "sync 清空 admins 名单后缓存同步清空");
+      const repoAdmins = fs.readFileSync(path.join(t.ctx.root, "admins.txt"), "utf8").split(/\r?\n/)
+        .map((s) => s.trim().toLowerCase()).filter((n) => /^[a-z0-9_]{2,16}$/.test(n)).slice(0, 200);
+      await sync([], { admins: [...new Set(repoAdmins)] }); // 恢复 admins.txt 名单
+      await sync([{ uuid: probe.uuid, name: probe.name, op: true }]);
+      t.check((await adminOfProbe()) === true, "o.op=true 把该玩家标记为网页管理员");
+      await sync([{ uuid: probe.uuid, name: probe.name, op: true }]);
+      t.check((await adminOfProbe()) === true, "连续相同 o.op 状态同步后标记保持不变");
+      await sync([{ uuid: probe.uuid, name: probe.name, op: false }]);
+      t.check((await adminOfProbe()) === false, "o.op 改为 false 后管理员标记被移除");
+
       t.step("接口：focus 结算响应和 focus 事件带 first_today/streak/streak_bonus（旧字段保留）");
       const evp = await makeOfflineWeb(t, "EventWeb");
       t.check((await postWeb(t, "/api/focus/start", { minutes: 25, label: "事件标签" }, evp.cookie)).data.ok, "EventWeb 开始 25 分钟专注");

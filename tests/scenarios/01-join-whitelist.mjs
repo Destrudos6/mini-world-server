@@ -168,11 +168,11 @@ export default {
       t.eq(junk(mal.dep).join(",") + junk(path.join(mal.dep, ".deploy")).join(","), "", `${tag}：无临时文件残留`);
     }
 
-    t.step("部署脚本：curl 带总超时（轻量静态检查）");
+    t.step("部署脚本：curl 带总超时与慢流断开（轻量静态检查）");
     const startSh = readText(path.join(t.ctx.root, "start.sh"));
     const deploySh = readText(path.join(t.ctx.root, "deploy.sh"));
     t.check(/^\s*curl\b[^\n]*--max-time\s+300\b[^\n]*--retry-max-time\s+600\b/m.test(startSh), "start.sh 的 curl 带 --max-time 300 --retry-max-time 600");
-    t.check(/^\s*curl\b[^\n]*--max-time\s+900\b[^\n]*--retry-max-time\s+1200\b/m.test(deploySh), "deploy.sh 的 curl 带 --max-time 900 --retry-max-time 1200");
+    t.check(/^\s*curl\b[^\n]*--max-time\s+900\b[^\n]*--retry-max-time\s+360\b[^\n]*--speed-limit\s+20480\b[^\n]*--speed-time\s+25\b/m.test(deploySh), "deploy.sh 的 curl 带 --max-time 900、--retry-max-time 360 与慢流超时（--speed-limit 20480 --speed-time 25）");
     t.check(!deploySh.split("\n").some((l) => !/^\s*#/.test(l) && /\bawk\s+-v\b/.test(l)), "deploy.sh 不再用 awk -v 传值（只用 ENVIRON）");
     const syn1 = await run("sh", ["-n", path.join(t.ctx.root, "start.sh")]);
     const syn2 = await run("sh", ["-n", path.join(t.ctx.root, "deploy.sh")]);

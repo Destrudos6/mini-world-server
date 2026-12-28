@@ -35,7 +35,7 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 | MiniWorld 插件数值（模块 jianghu） | 线上：服务器 `plugins/MiniWorld/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
 | 调整传送冷却 | 线上 `plugins/MiniWorld/config.yml` 的 `teleport-cooldown`（秒，默认 10，所有玩家传送共享，成功传送后才计时，0 = 关闭）和 `teleport-commands`（受冷却的命令主名列表）。仓库默认值在 `custom/jianghu/src/main/resources/config.yml`；正式服旧配置的 20 秒/旧命令列表由 `patches.txt` 自动迁移成 10 秒/新列表。Essentials 的 `teleport-cooldown`/`teleport-delay` 保持 0，别在 Essentials 里另设一套 | 重启 |
 | 关掉屏幕右侧记分板 | 服务器 `plugins/MiniWorld` 的 `config.yml` 把 `hud.enabled` 改成 `false`（或改仓库默认值） | 重启 |
-| 口渴值与理智值 | 线上 `plugins/MiniWorld` 的 `config.yml` 的 `vitals.*`（默认值和全部键见 docs/02 第 25 节；`vitals.enabled: false` 关闭口渴/理智） | 重启 |
+| 口渴值与理智值 | 线上 `plugins/MiniWorld` 的 `config.yml` 的 `vitals.*`（默认值和全部键见 docs/02 第 26 节；`vitals.enabled: false` 关闭口渴/理智） | 重启 |
 | 查自己的口渴/理智 | 游戏内 `/jh vitals`（别名 `/jh 口渴`、`/jh 理智`） | 即时 |
 | BetterModel 配置 | `server/plugins/BetterModel/config.yml` | 重启 |
 

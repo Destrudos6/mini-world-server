@@ -419,6 +419,7 @@ final class Vitals implements Listener {
         if (!activeMode(p) || !isWaterBottle(e.getItem())) return;
         State s = state(p);
         if (s.thirst >= thirstMax - 0.001) {
+            e.setCancelled(true);
             JiangHu.msg(p, "&7你现在不渴，不用喝水");
             return;
         }

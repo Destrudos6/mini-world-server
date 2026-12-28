@@ -199,6 +199,20 @@ export default {
     const stillWater = p.bot.blockAt(WATER);
     t.check(stillWater?.name === "water" && Number(stillWater.getProperties().level) === 0, "喝水桶没有破坏/改变水源方块");
 
+    await resetVitals(t);
+    await t.server.cmd("minecraft:clear TestPlayer");
+    await t.server.cmd("minecraft:give TestPlayer minecraft:water_bucket 1");
+    await sleep(300);
+    await setVitals(t, "thirst", 100);
+    await p.hold(/water_bucket|water bucket|水桶/i);
+    await lookAtWater(p);
+    const mFull = p.mark();
+    await p.bot.activateBlock(p.bot.blockAt(WATER));
+    await sleep(400);
+    t.check(p.inventory().some((i) => i.item === "water_bucket") && !p.inventory().some((i) => i.item === "bucket"), "满口渴时右键水桶不消耗水桶");
+    await p.waitMsg(/不渴/, 2000, mFull);
+    t.check(true, "满口渴时给出「不渴」提示");
+
     t.step("水边喝水：空手右键水源方块恢复 15；连点冷却阻止刷水，方块不变");
     await resetVitals(t);
     await setVitals(t, "thirst", 20);

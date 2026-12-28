@@ -418,6 +418,10 @@ final class Vitals implements Listener {
         Player p = e.getPlayer();
         if (!activeMode(p) || !isWaterBottle(e.getItem())) return;
         State s = state(p);
+        if (s.thirst >= thirstMax - 0.001) {
+            JiangHu.msg(p, "&7你现在不渴，不用喝水");
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now < s.drinkReadyMs) {
             e.setCancelled(true);
@@ -447,6 +451,10 @@ final class Vitals implements Listener {
             if (!rightClickAir && !waterBlock) return; // 点固体方块照常放水（暮色门等玩法不受影响）
             e.setCancelled(true);
             State s = state(p);
+            if (s.thirst >= thirstMax - 0.001) {
+                JiangHu.msg(p, "&7你现在不渴，不用喝水");
+                return;
+            }
             if (System.currentTimeMillis() < s.drinkReadyMs) {
                 JiangHu.msg(p, "&7刚喝过水，稍等一下再喝");
                 return;
@@ -466,6 +474,10 @@ final class Vitals implements Listener {
             if (dx * dx + dy * dy + dz * dz > 25.0) return;
             e.setCancelled(true);
             State s = state(p);
+            if (s.thirst >= thirstMax - 0.001) {
+                JiangHu.msg(p, "&7你现在不渴，不用喝水");
+                return;
+            }
             if (System.currentTimeMillis() < s.drinkReadyMs) {
                 JiangHu.msg(p, "&7刚喝过水，稍等一下再喝");
                 return;

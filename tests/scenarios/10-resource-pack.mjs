@@ -102,7 +102,7 @@ export default {
       const pr = providers[i] || {};
       t.eq(pr.type, "bitmap", `第 ${i + 1} 个图标是 bitmap`);
       t.eq(pr.file, `jianghu:font/${wantNames[i]}.png`, `第 ${i + 1} 个图标指向 ${wantNames[i]}.png`);
-      t.eq(pr.chars?.[0]?.[0], wantGlyphs[i], `第 ${i + 1} 个图标字符是 U+E10${i}`);
+      t.eq(pr.chars?.[0], wantGlyphs[i], `第 ${i + 1} 个图标字符是 U+E10${i}（chars 每项是字符串行，不能嵌套数组）`);
       t.check(files.has(`assets/jianghu/textures/font/${wantNames[i]}.png`), `包里有图标贴图 assets/jianghu/textures/font/${wantNames[i]}.png`);
       const png = files.get(`assets/jianghu/textures/font/${wantNames[i]}.png`);
       t.check(!!png && png.length > 30 && png.subarray(1, 4).toString() === "PNG", `${wantNames[i]}.png 是有效 PNG`);

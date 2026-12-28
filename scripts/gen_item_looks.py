@@ -485,7 +485,7 @@ def main():
             "file": f"jianghu:font/{fname}.png",
             "height": 8,
             "ascent": 7,
-            "chars": [[ch]],
+            "chars": [ch],
         })
     with open(os.path.join(font_dir, "hud.json"), "w", encoding="utf-8") as f:
         json.dump({"providers": providers}, f, ensure_ascii=False, indent=1)

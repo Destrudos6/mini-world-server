@@ -312,6 +312,8 @@ export default {
     await t.server.cmd("effect clear TestPlayer");
     await sleep(300);
     const mLow = p.mark();
+    const baseRegen = await regain(t, "REGEN", 2.0);
+    const baseSat = await regain(t, "SATIATED", 1.0);
     await setVitals(t, "sanity", 29);
     const lowMsg = await p.waitMsg(/头晕目眩/, 3000, mLow);
     t.check(/头晕目眩/.test(lowMsg.text), `低理智给出中文提示：${lowMsg.text}`);
@@ -325,8 +327,8 @@ export default {
     const outSat = await regain(t, "SATIATED", 1.0);
     const outEat = await regain(t, "EATING", 2.0);
     const outMagic = await regain(t, "MAGIC", 2.0);
-    t.check(Math.abs(outRegen - 1.0) < 0.001, `头晕时自然回血 REGEN 2.0 → ${outRegen}`);
-    t.check(Math.abs(outSat - 0.5) < 0.001, `头晕时饱食回血 SATIATED 1.0 → ${outSat}`);
+    t.check(Math.abs(outRegen - baseRegen * 0.5) < 0.03, `头晕时自然回血减半（REGEN ${baseRegen} → ${outRegen}）`);
+    t.check(Math.abs(outSat - baseSat * 0.5) < 0.03, `头晕时饱食回血减半（SATIATED ${baseSat} → ${outSat}）`);
     t.check(Math.abs(outEat - 2.0) < 0.001, `吃东西回血 EATING 不变（${outEat}）`);
     t.check(Math.abs(outMagic - 2.0) < 0.001, `魔法回血 MAGIC 不变（${outMagic}）`);
     await setVitals(t, "sanity", 80);

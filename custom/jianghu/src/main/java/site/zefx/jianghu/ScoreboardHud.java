@@ -131,6 +131,7 @@ final class ScoreboardHud implements Listener {
         JsonObject c = plugin.cache.get(p.getUniqueId());
         if (c == null) {
             out.add(Component.text("正在同步网页数据…", NamedTextColor.WHITE));
+            if (plugin.vitals != null) out.addAll(plugin.vitals.hudLines(p));
             return out;
         }
         int lv = intField(c, "level", 0);
@@ -182,6 +183,7 @@ final class ScoreboardHud implements Listener {
                 out.add(L_EVENT.append(Component.text("无 · 下次 " + we.nextEventDays() + " 天后", NamedTextColor.WHITE)));
             }
         }
+        if (plugin.vitals != null) out.addAll(plugin.vitals.hudLines(p));
         return out;
     }
 

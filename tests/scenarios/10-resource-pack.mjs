@@ -1,6 +1,7 @@
 // 资源包下发：插件开服时合成资源包（首领模型 + 道具外观，菜单已是原生 Dialog 不再含 MCGUI）→ 传到网页 → 玩家进服时服务器发包请求，
 // 地址指向网页 /pack.zip?v=<sha1>，sha1 和实际下载到的文件一致；拒绝也能正常玩（可选包）。
 import fs from "node:fs";
+import path from "node:path";
 import zlib from "node:zlib";
 import { sha1 } from "../harness/util.mjs";
 
@@ -87,11 +88,60 @@ export default {
     t.check(!!blazeItems && blazeItems.toString("utf8").includes("jianghu:build_wand"), "blaze_rod 物品定义把建筑魔杖指向 jianghu:build_wand 模型");
     t.check(credits.includes("build_wand"), "credits.txt 里有 build_wand 的贴图来源");
 
+    t.step("记分板 HUD 字体：独立 hud.json + 4 个自绘图标，不动原版 default.json");
+    const hf = files.get("assets/jianghu/font/hud.json");
+    t.check(!!hf, "包里有独立字体 assets/jianghu/font/hud.json");
+    t.check(!files.has("assets/minecraft/font/default.json"), "包不覆盖 assets/minecraft/font/default.json");
+    let hudFont = null;
+    try { hudFont = JSON.parse(hf.toString("utf8")); } catch {}
+    const providers = hudFont?.providers || [];
+    t.eq(providers.length, 4, "hud.json 有 4 个 bitmap 图标");
+    const wantGlyphs = ["\uE100", "\uE101", "\uE102", "\uE103"];
+    const wantNames = ["hud_thirst_full", "hud_thirst_empty", "hud_sanity_full", "hud_sanity_empty"];
+    for (let i = 0; i < 4; i++) {
+      const pr = providers[i] || {};
+      t.eq(pr.type, "bitmap", `第 ${i + 1} 个图标是 bitmap`);
+      t.eq(pr.file, `jianghu:font/${wantNames[i]}.png`, `第 ${i + 1} 个图标指向 ${wantNames[i]}.png`);
+      t.eq(pr.chars?.[0]?.[0], wantGlyphs[i], `第 ${i + 1} 个图标字符是 U+E10${i}`);
+      t.check(files.has(`assets/jianghu/textures/font/${wantNames[i]}.png`), `包里有图标贴图 assets/jianghu/textures/font/${wantNames[i]}.png`);
+      const png = files.get(`assets/jianghu/textures/font/${wantNames[i]}.png`);
+      t.check(!!png && png.length > 30 && png.subarray(1, 4).toString() === "PNG", `${wantNames[i]}.png 是有效 PNG`);
+    }
+    t.check(credits.includes("assets/jianghu/font/hud.json") && credits.includes("hud_thirst_full") && /CC0/.test(credits), "credits.txt 登记了自绘 HUD 字体图标（CC0）");
+    const manifest = fs.readFileSync(path.join(t.server.root, "custom/jianghu/src/main/resources/pack/files.txt"), "utf8").split(/\r?\n/).map((x) => x.trim());
+    for (const f of ["assets/jianghu/font/hud.json", ...wantNames.map((n) => `assets/jianghu/textures/font/${n}.png`)])
+      t.check(manifest.includes(f), `pack/files.txt 收录了 ${f}`);
+
     t.step("拒绝资源包的玩家也能正常进服、收到说明");
     const h = await t.bot("Hachimew", { acceptPack: false });
     await h.waitMsg(/没下载外观包也能正常玩/, 8000);
     h.cmd("menu");
     await h.waitWindow(/^菜单$/);
     t.check(true, "没装包的玩家 /menu 打开的是箱子菜单");
+
+    t.step("记分板 HUD：装了包用图标字体，没装包回退纯文字");
+    await t.server.cmd("uitest vitals reset TestPlayer").catch(() => {});
+    await t.server.cmd("uitest vitals reset Hachimew").catch(() => {});
+    await t.server.cmd("uitest vitals set TestPlayer thirst 60").catch(() => {});
+    await t.server.cmd("uitest vitals set TestPlayer sanity 72").catch(() => {});
+    await t.server.cmd("uitest vitals set Hachimew thirst 60").catch(() => {});
+    await t.server.cmd("uitest vitals set Hachimew sanity 72").catch(() => {});
+    let pb = null, hb = null;
+    for (let i = 0; i < 25; i++) {
+      pb = p.sidebar();
+      hb = h.sidebar();
+      const pOk = pb?.lines.some((l) => l.includes("\uE100".repeat(6) + "\uE101".repeat(4)) && l.includes(" 60/100"))
+        && pb?.lines.some((l) => l.includes("\uE102".repeat(7) + "\uE103".repeat(3)) && l.includes(" 72/100"));
+      const hOk = hb?.lines.some((l) => /^口渴 60\/100$/.test(l)) && hb?.lines.some((l) => /^理智 72\/100$/.test(l));
+      if (pOk && hOk) break;
+      await t.sleep(300);
+    }
+    t.trace("装包记分板：" + (pb ? pb.lines.join(" | ") : "null"));
+    t.trace("没装包记分板：" + (hb ? hb.lines.join(" | ") : "null"));
+    t.check(!!pb && pb.lines.some((l) => l.includes("\uE100".repeat(6) + "\uE101".repeat(4)) && l.includes(" 60/100")), "装包玩家 HUD 口渴行用 10 个图标字符（6 满 4 空）+ 数值");
+    t.check(!!pb && pb.lines.some((l) => l.includes("\uE102".repeat(7) + "\uE103".repeat(3)) && l.includes(" 72/100")), "装包玩家 HUD 理智行用 10 个图标字符（7 满 3 空）+ 数值");
+    t.check(!!pb && !pb.lines.some((l) => /^口渴 60\/100$/.test(l)), "装包玩家不再显示纯文字的口渴行");
+    t.check(!!hb && hb.lines.some((l) => /^口渴 60\/100$/.test(l)) && hb.lines.some((l) => /^理智 72\/100$/.test(l)), "没装包玩家回退纯文字且不含私有区字符");
+    t.check(!!hb && !hb.lines.some((l) => /[\uE100-\uE103]/.test(l)), "没装包玩家记分板里没有图标字符");
   },
 };

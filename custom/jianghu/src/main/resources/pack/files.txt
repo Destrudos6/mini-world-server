@@ -1,3 +1,4 @@
+assets/jianghu/font/hud.json
 assets/jianghu/models/item/area_pick.json
 assets/jianghu/models/item/black_mark.json
 assets/jianghu/models/item/blast_arrow.json
@@ -73,6 +74,10 @@ assets/jianghu/models/item/wide_hoe.json
 assets/jianghu/models/item/wind_sword.json
 assets/jianghu/models/item/wither_staff.json
 assets/jianghu/models/item/xp_bottle.json
+assets/jianghu/textures/font/hud_sanity_empty.png
+assets/jianghu/textures/font/hud_sanity_full.png
+assets/jianghu/textures/font/hud_thirst_empty.png
+assets/jianghu/textures/font/hud_thirst_full.png
 assets/jianghu/textures/item/area_pick.png
 assets/jianghu/textures/item/black_mark.png
 assets/jianghu/textures/item/blast_arrow.png

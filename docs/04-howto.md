@@ -34,7 +34,9 @@ git -c http.sslCAInfo="$SSL_CERT_FILE" push origin HEAD:main
 | 商店价格 | `shop.txt` 手写区（标记行以上）；想批量重算跑 `scripts/gen_shop.py`（第 10 节） | 推送 → 重新部署网页（商品表打包在 Worker 里）；插件 30 分钟内自动拿到新表，或重启 |
 | MiniWorld 插件数值（模块 jianghu） | 线上：服务器 `plugins/MiniWorld/config.yml`（让用户在面板文件管理里改，或在代码里改默认值）。仓库里的 `config.yml` **只影响新增的项**，已存在的项不会被覆盖 | 重启（插件没有 reload 命令） |
 | 调整传送冷却 | 线上 `plugins/MiniWorld/config.yml` 的 `teleport-cooldown`（秒，默认 10，所有玩家传送共享，成功传送后才计时，0 = 关闭）和 `teleport-commands`（受冷却的命令主名列表）。仓库默认值在 `custom/jianghu/src/main/resources/config.yml`；正式服旧配置的 20 秒/旧命令列表由 `patches.txt` 自动迁移成 10 秒/新列表。Essentials 的 `teleport-cooldown`/`teleport-delay` 保持 0，别在 Essentials 里另设一套 | 重启 |
-| 关掉屏幕右侧记分板 | 服务器 `plugins/MiniWorld/config.yml` 把 `hud.enabled` 改成 `false`（或改仓库默认值） | 重启 |
+| 关掉屏幕右侧记分板 | 服务器 `plugins/MiniWorld` 的 `config.yml` 把 `hud.enabled` 改成 `false`（或改仓库默认值） | 重启 |
+| 口渴值与理智值 | 线上 `plugins/MiniWorld` 的 `config.yml` 的 `vitals.*`（默认值和全部键见 docs/02 第 25 节；`vitals.enabled: false` 关闭口渴/理智） | 重启 |
+| 查自己的口渴/理智 | 游戏内 `/jh vitals`（别名 `/jh 口渴`、`/jh 理智`） | 即时 |
 | BetterModel 配置 | `server/plugins/BetterModel/config.yml` | 重启 |
 
 ### patches.txt 的坑
@@ -156,6 +158,7 @@ custom:jianghu            本仓库 custom/<模块名>/
 - 弓类道具带拉弓三帧（`using_item` + `use_duration` 范围选择）；三叉戟只换背包/地上/展示框的图标，拿在手里还是原版立体三叉戟。
 - 盔甲类（娜迦鳞甲、巫妖王冠、反伤胸甲、羽落靴、水息头盔、浮空护腿、幽灵外套）**只换了背包图标**，穿在身上还是原版盔甲样子。换穿戴外观需要 equippable 组件指向自定义 asset，没装包的人会看到隐形盔甲，所以没做。
 - 以前发出去的旧道具：进服、开箱子、捡起时自动补标记（`MoonItems.refreshLook(s)`）。
+- **记分板 HUD 字体图标**：口渴/理智两行用独立字体 `assets/jianghu/font/hud.json`（4 个 bitmap provider，PUA `\uE100`–`\uE103`）和 `assets/jianghu/textures/font/hud_*.png`，由 `gen_item_looks.py` 的 `HUD_ICONS`/`draw_hud` 生成（16×16，CC0）。**不要覆盖 `assets/minecraft/font/default.json`**；中文标签用默认字体，只有图标字符所在组件指定 `font = Key.key("jianghu", "hud")`。没装/拒绝资源包或包还没加载时自动回退纯文字 `口渴 60/100`、`理智 72/100`，包加载后下一次刷新改用图标。
 
 ### 步骤
 
@@ -188,7 +191,7 @@ custom:jianghu            本仓库 custom/<模块名>/
    ```sh
    python3 scripts/gen_item_looks.py /tmp/tf121 /tmp/client-26.3.jar
    ```
-   它会**整个删掉重建** `custom/jianghu/src/main/resources/pack/`（贴图、模型、41 个原版物品定义、`credits.txt`、`files.txt`）。**不要手改 pack/ 里的文件**，改了下次生成就没了。
+   它会**整个删掉重建** `custom/jianghu/src/main/resources/pack/`（贴图、模型、41 个原版物品定义、`credits.txt`、`files.txt`，以及 HUD 独立字体 `assets/jianghu/font/hud.json` 和 4 张 HUD 图标 `assets/jianghu/textures/font/hud_*.png`）。**不要手改 pack/ 里的文件**，改了下次生成就没了。
 5. 检查：`git diff --stat`；打开几张 png 看看；`credits.txt` 每个道具一行来源和许可。
 6. 编译、推送、重启。
 
@@ -206,7 +209,7 @@ custom:jianghu            本仓库 custom/<模块名>/
   - zip 里文件时间固定为 2000-01-01，内容不变哈希就不变（玩家不重复下载）。
   - 输出 `plugins/MiniWorld/pack.zip`，`pack.mcmeta` 描述里带「含暮色森林素材 CC BY-NC-SA 4.0，详见 credits.txt」。
 - 上传：先 `GET /pack.sha1` 看网页上是不是同一个包，不是才 `POST /api/server/pack`（带服务器密钥）。网页分块存，**上限 20 MB**（目前约一百多 KB）。
-- 下发：玩家进服 1 秒后，`sendResourcePacks`，地址 `https://mc.zefx.site/pack.zip?v=<sha1>`，带 sha1 校验，`required` 取 config（默认 false，可拒绝），提示文字取 `resource-pack.prompt` + 大小。包变了在线玩家会收到新包。
+- 下发：玩家进服 1 秒后，`sendResourcePacks`，地址 `https://mc.zefx.site/pack.zip?v=<sha1>`，带 sha1 校验，`required` 取 config（默认 false，可拒绝），提示文字取 `resource-pack.prompt` + 大小。包变了在线玩家会收到新包。记分板 HUD 只在 `LookPack.has(player)` 为真时发图标私有区字符，否则显示纯文字（不会出现方框）。
 - Cloudflare 人机验证：mc.zefx.site 对部分 IP 会出 Cloudflare 质询（Managed Challenge）。插件的 UA `JiangHu-Bridge/1.0` 在测试时没被拦；如果日志出现同步 403 / 资源包上传失败、或玩家一直下不来包，可能是被质询拦了。解决：在 Cloudflare 控制台 zefx.site → 安全 → WAF → 自定义规则，加一条「跳过（Skip）」规则，表达式如
   `(http.host eq "mc.zefx.site" and (starts_with(http.request.uri.path, "/api/server/") or http.request.uri.path in {"/pack.zip" "/pack.sha1"}))`，跳过托管质询/机器人防护。**这条规则目前没有建**（之前的令牌没有改 WAF 的权限），需要用户自己点或给有权限的令牌；具体菜单名以 Cloudflare 当时界面为准（未核实）。
 

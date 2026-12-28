@@ -153,6 +153,7 @@ export async function resetPlayer(t, name) {
   await t.server.cmd(`clear ${name}`);
   await t.server.cmd(`gamemode survival ${name}`);
   await t.server.cmd(`effect clear ${name}`);
+  await t.server.cmd(`uitest vitals reset ${name}`).catch(() => {});
   await t.server.cmd(`spawn ${name}`); // 上一个剧本可能把人留在暮色世界
   await sleep(1500);
 }

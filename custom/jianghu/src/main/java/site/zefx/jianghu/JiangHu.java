@@ -175,6 +175,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     MilitiaManager militia;
     RumorManager rumors;
     ReviveManager revives;
+    Vitals vitals;
     ScoreboardHud hud;
     VillageManager villages;
     ParkourManager parkour;
@@ -287,6 +288,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         revives = new ReviveManager(this);
         parkour = new ParkourManager(this);
         Bukkit.getPluginManager().registerEvents(parkour, this);
+        vitals = new Vitals(this);
+        Bukkit.getPluginManager().registerEvents(vitals, this);
         hud = new ScoreboardHud(this);
         Bukkit.getPluginManager().registerEvents(hud, this);
         villages = new VillageManager(this);
@@ -344,6 +347,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (villages != null) villages.shutdown();
         charging.clear();
         BuildWand.clearAll();
+        if (vitals != null) vitals.shutdown();
         if (hud != null) hud.shutdown();
         if (worldEvents != null) worldEvents.shutdown();
         if (revives != null) revives.shutdown();
@@ -2467,6 +2471,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "event", "事件" -> worldEvents.command(p, args);
             case "revive", "复活" -> revives.command(p, args);
+            case "vitals", "口渴", "理智" -> vitals.command(p, args);
             case "village", "villages", "村庄", "文化村" -> {
                 if (villages != null) villages.command(p, args);
             }
@@ -2491,6 +2496,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
                 msg(p, "&e/spirit &7打开精灵界面，或用 /spirit bind 结契抓宠球里的动物（消耗 1 个抓宠球）");
                 msg(p, "&e/jh event &7查看世界事件（战争/饥荒/瘟疫/死亡）；管理员可加事件名和天数开启");
                 msg(p, "&e/jh revive &7查看今天还剩几次复活（每天 5 次，网页每得 1 个番茄当天多 1 次）");
+                msg(p, "&e/jh vitals &7查看口渴与理智值（喝水：水瓶、水桶右键或空手右键水源方块）");
                 if (AdminMode.listed(p.getName()))
                     msg(p, "&e/jh adminmode &7开关管理模式（开了才是 OP、有管理栏；菜单里也有按钮）");
             }
@@ -2559,11 +2565,11 @@ public final class JiangHu extends JavaPlugin implements Listener {
         if (command.getName().equals("spirit")) return spirits == null ? List.of() : spirits.tab(args);
         if (!command.getName().equals("jh")) return List.of();
         if (args.length == 1 && sender instanceof Player sp && AdminMode.listed(sp.getName())) {
-            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "village"));
+            List<String> l = new ArrayList<>(AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "vitals", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "vitals", "village"));
             l.add("adminmode");
             return l;
         }
-        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "village");
+        if (args.length == 1) return AdminMode.active(sender) ? List.of("help", "info", "fly", "trail", "title", "admin", "give", "moonwither", "twilight", "event", "revive", "vitals", "village") : List.of("help", "info", "fly", "trail", "title", "twilight", "event", "revive", "vitals", "village");
         if (args.length == 2 && args[0].equals("admin")) return List.of("level", "coins", "hours", "fly_claim", "fly_global", "reset");
         if (args.length == 3 && args[0].equals("admin")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
         if (args.length == 2 && args[0].equals("give")) return Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();

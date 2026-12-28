@@ -10,6 +10,7 @@
 | 三个首领模型（娜迦、巫妖、九头蛇） | `server/plugins/BetterModel/models/tw_*.bbmodel` | 暮色森林（The Twilight Forest，作者 Team Twilight）1.21.x 分支：几何取自模组 Java 代码，贴图取自 assets | 贴图 CC BY-NC-SA 4.0（该分支 `ASSET_LICENSE`）；代码 LGPL-2.1 | 本服转换格式、缩放、加动画 → 改编作品，按 **CC BY-NC-SA 4.0** 发布 |
 | 大部分道具贴图 | `custom/jianghu/src/main/resources/pack/assets/jianghu/textures/item/` | 暮色森林 1.21.x 分支 `textures/item`、`textures/block` | CC BY-NC-SA 4.0 | 叠层/换色的标「改编」，同样 CC BY-NC-SA 4.0 |
 | 自绘像素图（8 种箭、三枚月相印记、三叉戟、手套、马鞍、斗篷、王冠） | 同上 | 本仓库 `scripts/gen_item_looks.py` 里用代码画 | CC0 | |
+| HUD 字体图标（口渴满/空、理智满/空 4 枚 16×16） | `custom/jianghu/src/main/resources/pack/assets/jianghu/font/hud.json`、`.../textures/font/hud_*.png` | 本仓库 `scripts/gen_item_looks.py` 的 `HUD_ICONS`/`draw_hud` 用代码画 | CC0 | 独立字体 `jianghu:hud`（不覆盖 `assets/minecraft/font/default.json`）；`credits.txt` 有「记分板 HUD 字体图标」一节 |
 | 民兵徽章贴图 | `scripts/assets/militia_badge.png` → `pack/assets/jianghu/textures/item/militia_badge.png` | Emerald Coins v1.5，作者 MegaNoob，Modrinth `emerald-coins`（item/emerald.png 原样使用） | Apache-2.0（全文见 `scripts/assets/Apache-2.0.txt`） | 2026-12-21 下载核对；不是自绘 |
 | 42 个原版物品定义 JSON 的改写版 | `pack/assets/minecraft/items/*.json` | 从 Minecraft 26.3 客户端 jar 读出后改写（加 select 分支） | Mojang 资产，按 Minecraft 使用条款随资源包分发（资源包修改原版定义是常规做法）；**不能把它们说成开放授权** | 不含 Mojang 贴图 |
 | 商店物品图标 | **只在 `icons` 分支**，不在 main | Actions 从 Mojang 客户端 jar 渲染 | Mojang 资产 | 故意不放进 main，避免把 Mojang 贴图混进开放授权内容 |
@@ -82,3 +83,4 @@ cat /tmp/tf121/ASSET_LICENSE | head                                     # 每次
 - **由 `scripts/gen_item_looks.py` 整份生成**：开头的总说明写在脚本的 `lines = [...]` 里，每个道具一行由 `LOOKS` 的种类自动写出。手改文件没用，下次生成会被覆盖——改脚本。
 - 新增一种素材来源时：在脚本里加新的 kind，并在 credits 生成部分写出「来源 + 许可」。
 - 首领模型的署名在脚本开头那段文字里（「首领模型（娜迦、巫妖、九头蛇）：几何取自模组 Java 代码（LGPL-2.1）……」）；新增首领模型时一并更新。
+- HUD 字体图标由脚本里的 `HUD_ICONS`/`draw_hud` 生成，credits 的「记分板 HUD 字体图标」段固定输出，不经过 `LOOKS`；改图标只改脚本后重跑 `gen_item_looks.py`。

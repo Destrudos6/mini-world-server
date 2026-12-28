@@ -271,6 +271,58 @@ def draw(name):
     raise ValueError(name)
 
 
+# ---------------------------------------------------------------- HUD 字体图标（16×16，本仓库自绘 CC0）
+HUD_ICONS = [
+    ("hud_thirst_full", "\ue100", "口渴满"),
+    ("hud_thirst_empty", "\ue101", "口渴空"),
+    ("hud_sanity_full", "\ue102", "理智满"),
+    ("hud_sanity_empty", "\ue103", "理智空"),
+]
+
+
+def draw_hud(name):
+    im = canvas()
+    if name.startswith("hud_thirst_"):
+        full = name.endswith("_full")
+        outline = (18, 86, 145, 255) if full else (110, 122, 136, 255)
+        body = (58, 166, 236, 255) if full else (70, 80, 94, 110)
+        highlight = (196, 238, 255, 255) if full else (150, 158, 170, 90)
+        rows = {
+            1: (7, 8), 2: (7, 8), 3: (6, 9), 4: (6, 9), 5: (5, 10),
+            6: (4, 11), 7: (4, 11), 8: (3, 12), 9: (3, 12), 10: (3, 12),
+            11: (3, 12), 12: (4, 11), 13: (4, 11), 14: (5, 10),
+        }
+        for y, (a, b) in rows.items():
+            for x in range(a, b + 1):
+                edge = y == 1 or x == a or x == b or y == 14
+                c = outline if edge else body
+                if full and not edge and x <= 6 and y <= 8:
+                    c = highlight
+                im.putpixel((x, y), c)
+        if full:
+            put(im, [(5, 9), (5, 10)], (230, 250, 255, 255))
+        return im
+    full = name.endswith("_full")
+    outline = (100, 48, 122, 255) if full else (108, 108, 118, 255)
+    body = (214, 124, 204, 255) if full else (72, 72, 82, 110)
+    fold = (126, 62, 146, 255) if full else (80, 80, 90, 170)
+    rows = {
+        3: (6, 9), 4: (4, 11), 5: (3, 12), 6: (2, 13), 7: (2, 13),
+        8: (2, 13), 9: (2, 13), 10: (3, 12), 11: (3, 12), 12: (4, 11), 13: (6, 9),
+    }
+    for y, (a, b) in rows.items():
+        for x in range(a, b + 1):
+            edge = x == a or x == b or y in (3, 13)
+            im.putpixel((x, y), outline if edge else body)
+    # 脑回
+    for x, y in [(6, 5), (7, 5), (6, 6), (5, 7), (6, 7), (9, 6), (10, 6), (9, 7),
+                 (8, 8), (8, 9), (7, 9), (8, 10), (8, 11), (4, 9), (5, 9), (11, 9), (10, 10)]:
+        im.putpixel((x, y), fold)
+    if full:
+        put(im, [(5, 5), (5, 6), (11, 5), (11, 6)], (245, 205, 240, 255))
+    return im
+
+
 # ---------------------------------------------------------------- 暮色森林贴图
 def tf_path(tf, name, folder="item"):
     return os.path.join(tf, "src/main/resources/assets/twilightforest/textures", folder, name + ".png")
@@ -333,7 +385,9 @@ def main():
     tex_dir = os.path.join(OUT, "assets/jianghu/textures/item")
     mdl_dir = os.path.join(OUT, "assets/jianghu/models/item")
     itm_dir = os.path.join(OUT, "assets/minecraft/items")
-    for d in (tex_dir, mdl_dir, itm_dir):
+    font_tex_dir = os.path.join(OUT, "assets/jianghu/textures/font")
+    font_dir = os.path.join(OUT, "assets/jianghu/font")
+    for d in (tex_dir, mdl_dir, itm_dir, font_tex_dir, font_dir):
         os.makedirs(d, exist_ok=True)
     cz = zipfile.ZipFile(client)
     credits = []
@@ -422,6 +476,20 @@ def main():
                          "fallback": fallback}
         json.dump(ours, open(os.path.join(itm_dir, base + ".json"), "w"), ensure_ascii=False, separators=(",", ":"))
 
+    # 记分板 HUD 字体：4 个自绘 16×16 图标 + 独立字体 jianghu:hud（不改原版 default.json）
+    providers = []
+    for fname, ch, desc in HUD_ICONS:
+        draw_hud(fname).save(os.path.join(font_tex_dir, fname + ".png"), optimize=True)
+        providers.append({
+            "type": "bitmap",
+            "file": f"jianghu:font/{fname}.png",
+            "height": 8,
+            "ascent": 7,
+            "chars": [[ch]],
+        })
+    with open(os.path.join(font_dir, "hud.json"), "w", encoding="utf-8") as f:
+        json.dump({"providers": providers}, f, ensure_ascii=False, indent=1)
+
     # 署名和许可
     lines = [
         "迷你世界服务器资源包 · 署名与许可",
@@ -444,6 +512,10 @@ def main():
     ]
     for iid, src, lic in credits:
         lines.append(f"  {iid}: {src} —— {lic}")
+    lines.append("")
+    lines.append("【记分板 HUD 字体图标 → 贴图】assets/jianghu/font/hud.json")
+    for fname, _, desc in HUD_ICONS:
+        lines.append(f"  {fname}.png: 本仓库自绘像素图（{desc}） —— CC0（可随意使用）")
     open(os.path.join(OUT, "credits.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
     # 文件清单（插件从 jar 里按清单读）

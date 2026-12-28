@@ -1,0 +1,48 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "jianghu:font/hud_thirst_full.png",
+   "height": 8,
+   "ascent": 7,
+   "chars": [
+    [
+     ""
+    ]
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "jianghu:font/hud_thirst_empty.png",
+   "height": 8,
+   "ascent": 7,
+   "chars": [
+    [
+     ""
+    ]
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "jianghu:font/hud_sanity_full.png",
+   "height": 8,
+   "ascent": 7,
+   "chars": [
+    [
+     ""
+    ]
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "jianghu:font/hud_sanity_empty.png",
+   "height": 8,
+   "ascent": 7,
+   "chars": [
+    [
+     ""
+    ]
+   ]
+  }
+ ]
+}

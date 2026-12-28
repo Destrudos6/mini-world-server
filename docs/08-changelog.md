@@ -198,6 +198,14 @@
 
 | （第二轮整体优化 PR） | 2026-12-25 | 第二轮整体优化（分支 `feat/overall-opt-round2`）：① 网页 Worker 降负载与容错：`ackEvents` 去重过滤正整数 id 后按 500 分片用 `json_each` 批量 UPDATE（`/api/server/ack` 与 `/api/server/sync` 共用，修复 `sync` 的 `body.acks` 传数字/对象时抛异常导致整轮 500）；`profile(uuid, withClaim, p, pre)` 支持预取 `today`/`running`，`sync` 各用 1 条批量 SQL 替代每人 2 条查询；`admins()` 实例内缓存并在写 meta 处同步刷新、`maintain()` 缓存 `_maintainedAt` 未过期不查库；`players.admin` 目标集合签名 `opsSig` 未变跳过全表 UPDATE；② 部署下载防慢流卡死：`deploy.sh` curl 加 `--speed-limit 20480 --speed-time 25`（连续 25 秒低于 20 KB/s 断开换源）并把 `--retry-max-time` 从 1200 收紧到 360（保留 `--max-time 900`；`start.sh` 未改无需重贴面板启动脚本）；③ 插件内存缓增清理：`Twilight` 新增 `PlayerQuitEvent` 清理 `lastUse`/`lastWarn`/`pending` 且 `pending.add` 同步异常兜底移除、回程门失败提示仅对在线玩家；`Gameplay.lastBar` 在 `flushCoins` 中清掉 >60 秒条目；`VillageManager.attackCooldown` 每分钟清过期项并在删/重置村庄时清对应 key；④ 周期任务热路径减分配：`VillageManager` 村庄发现先跳过已发现村庄、批量复用半径平方与玩家坐标/世界；`VillageQuests.tick` 无进行中任务时不分配快照/查村庄、`atTarget` 直读坐标；`ParkourManager.tick` 空跑酷世界/无会话不分配快照、`particles` 直读坐标；⑤ 测试与文档：11 号新增 `sync.acks` 容错/批量确认、`admins` 缓存刷新与 `o.op` 同步断言，01 号 curl 静态断言更新；docs/01、docs/03、docs/06（#106 更新、#137–#139）、docs/10 同步；本地 `gradle build -x test` 通过，本地 `sh scripts/test/run.sh quick 01- 04- 11-web 16- 22- 23- 30- 31- 32- 33-` 通过 12 · 失败 0 · 跳过 0（14.6 分钟，含 00-compile/00-startup 与 10 个相关回归剧本） |
 
+## 2026-12-28
+
+新增「口渴值与理智值」：生存/冒险在线口渴缓慢下降、喝水恢复，理智随连续清醒和受伤下降、低理智头晕；记分板 HUD 追加两行（独立字体图标 + 无资源包纯文字回退）；死亡重生回满口渴/理智并保留死亡时饥饿三值。
+
+| 提交 | 时间（北京时间） | 说明 |
+|---|---|---|
+| 待提交（口渴值与理智值） | 2026-12-28 | 新增 `Vitals`（分支 `feat/thirst-sanity`）：口渴 0–100 生存/冒险在线每 60 秒 -1，水瓶 +30 / 水桶 +40 喝完变空桶 / 水边空手 +15，共用 1.5 秒冷却，口渴 0 每 4 秒扣 1 血且不扣理智；理智 0–100 连续清醒超 2 小时后每 60 秒 -1，实际受伤 -4（2 秒冷却，尊重取消、`MoonItems.checking`、口渴自伤、创造/旁观），低于 30 时反胃+缓慢并让自然回血（REGEN/SATIATED）×0.5，恢复后自然过期不删玩家已有同名效果；真正睡过一晚（`ClockTimeSkipEvent` NIGHT_SKIP，只对正在睡觉的玩家）回满理智、口渴 +20、清零清醒；死亡重生回满口渴/理智并清零清醒，生存/冒险死亡时的饥饿三值下一 tick 原样恢复（内存 Map 24 小时 TTL，死亡界面退出重进仍生效，创造/旁观/跑酷/每日复活兼容）；玩家 PDC 存 `miniworld:thirst`/`sanity`/`awake_seconds`；记分板 HUD 末尾两行（=10 个图标 + 数值，无网页缓存也显示），`gen_item_looks.py` 生成独立字体 `assets/jianghu/font/hud.json` + 4 张自绘 CC0 图标（PUA `\uE100`–`\uE103`，不覆盖默认字体），无资源包/拒绝包回退纯文字；`/jh vitals` 查询；新增 36 号剧本并扩展 10 号资源包字体/回退检查，测试利用 `server-overrides.txt` 加速口渴/理智间隔，`BASE_VERSION` 升到 6；文档 02/03/04/05/06/08/10 同步。 |
+
 ## 怎么更新这个文件
 
 每次推送功能性提交后，在对应日期下加一行：`| 提交号 | 时间 | 一句话 |`。一天的大方向写在表格上面一句话里。

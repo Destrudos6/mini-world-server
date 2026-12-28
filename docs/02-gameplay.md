@@ -353,7 +353,7 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 - 主菜单、子页和敏感操作确认使用 Paper 原生 Dialog（`DialogMenus`）：主菜单有专注/网页、新手指南、今日复活、商店、等级奖励、精灵伙伴、世界事件、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置、暮色世界（以及管理员开关/面板）；子页覆盖今日复活、新手指南、多个家、多块领地、在线玩家（tpa/tpahere/私聊/信任/取消信任）、飞行速度/飞行券/尾迹/称号、随身工具（含收费提示）、技能/看信/写信/网页密码。商品、精灵、等级、世界事件等密集列表和管理员页面继续使用原版箱子界面（`MenuGui`、`ShopGui`）；ViaVersion 后的旧客户端/测试机器人自动回退箱子菜单（同样有今日复活、新手指南、家/领地/玩家/消息设置子页）。输入类（设网页密码、搜索、写信、称号、改家名/领地名字、管理员改数值、选数量）使用原生输入对话框（`ShopDialogs`）；旧客户端/箱子菜单的家和领地改名在聊天栏输入新名字（30 秒内有效，输入「取消」放弃）。
 - 今日复活与新手入口：原生 Dialog 主菜单正文和箱子主菜单槽 1 显示只读摘要「今日复活：剩 N 次 · 番茄 M 个」（锁定状态追加「（已用完锁定）」，箱子摘要变红且 lore 写明锁定规则）。「今日复活」页说明基础次数、番茄如何 +1、锁定后自动扣 1 个和每天北京时间 0 点刷新，按钮「打开专注网页」复用现有 `sendWeb`（聊天栏发链接和 [设置网页密码]；箱子菜单同样）。「新手指南」页 6 步（1 打开专注网页/设密码、2 设第一个家、3 看等级奖励、4 圈地并信任朋友、5 暮色门与 Lv.X 解锁、6 世界事件），每步都有直达按钮，复用对应现有页面/动作；箱子界面第 1 步通过聊天链接发专注网页和设置密码入口，其余跳到对应箱子页。管理员面板第 8 个标签「复活」列出在线玩家今日状态，点头像重置单人、点「重置全部今日复活」重置所有已知记录（含离线），都走二次确认。
 - 确认：原生 Dialog 确认框或箱子确认页；打字的 `sethome/delhome/abandonclaim/trust/untrust/pay/kill/clear` 等在聊天里给 [确认][取消]（30 秒有效，`/jh ok|no`）；OP 打 ban/kick/op/deop/stop/restart/reload/whitelist/co/lp/difficulty/gamerule 也要确认；`/gamemode /time /weather` 不用确认。命令别名和带命名空间的写法（如 Essentials 的 `ehome/edelhome/remhome/eback/return/call/ewarp/espawn`、`essentials:home`，LuckPerms 的 `lp`）会按 Bukkit 命令表归一成主命令名后再判断，别名不会绕过确认、传送冷却或未解锁提示；确认后仍执行玩家原来输入的别名。
-- 屏幕右侧原生记分板（`ScoreboardHud`）：进服自动显示标题「迷你世界」和当前信息——境界/等级、累计专注小时、金币、今日专注分钟、连续天数、今日复活剩余次数和今日番茄数（和每日复活联动）、下一境界还差多少小时（网页开番茄钟时这一行改为「番茄钟 还剩 MM:SS」，本人有专注标签时行尾追加「 · 标签」，不新增/重排行）、当前月相、世界事件（事件名和剩余天数；没有事件显示下次事件倒计时；`world-events.enabled: false` 时显示「已关闭」）。每秒刷新，同步发现网页数据变化（或处理了新事件）时立即刷新；`config.yml` 的 `hud.enabled: false` 可关掉。用 Paper 原生侧边栏记分板，不需要资源包，也不依赖 TAB 或 PlaceholderAPI。
+- 屏幕右侧原生记分板（`ScoreboardHud`）：进服自动显示标题「迷你世界」和当前信息——境界/等级、累计专注小时、金币、今日专注分钟、连续天数、今日复活剩余次数和今日番茄数（和每日复活联动）、下一境界还差多少小时（网页开番茄钟时这一行改为「番茄钟 还剩 MM:SS」，本人有专注标签时行尾追加「 · 标签」，不新增/重排行）、当前月相、世界事件（事件名和剩余天数；没有事件显示下次事件倒计时；`world-events.enabled: false` 时显示「已关闭」）。每秒刷新，同步发现网页数据变化（或处理了新事件）时立即刷新；`config.yml` 的 `hud.enabled: false` 可关掉。用 Paper 原生侧边栏记分板，不依赖 TAB 或 PlaceholderAPI；末尾额外显示口渴、理智两行（有资源包用独立字体图标，没装/拒绝资源包回退纯文字，见第 25 节），网页数据还没同步时也显示。
 - 菜单里的专注信息：原生 Dialog 和箱子主菜单显示本人专注行（带标签，如「专注中 · 标签 · 还剩 N 分钟」）和「在线 N 人 · 专注中 M 人」（含自己）；在线玩家页好友只显示「专注中 · 剩 N 分钟」，不显示好友标签。
 - 奖励说明与下一级解锁预告：原生 Dialog 主菜单正文、箱子主菜单玩家头 lore 显示「连续加成：金币 ×M（再连续 N 天到 ×M2 / 已达最高档）」和「下一级解锁：Lv.X 名称 · 奖励（还差 H 小时）」（满级「下一级解锁：已满级，全部等级奖励已解锁」），并保留紧邻下一级的「还差 X 小时升级」。箱子「等级奖励」页等级物品名称保持 `Lv.X 名称`（不改成「下一级解锁」），仅在当前下一级解锁那条的 lore 追加「下一级解锁」；空槽 40 放「连续专注 X 天」（lore：当前金币加成 ×M、再连续 N 天到 ×M2/已达最高档），槽 41 放「下一级解锁」（lore：Lv.X 名称 · 奖励、还差 H 小时/已达标；满级「已满级，全部等级奖励已解锁」）。网页专注页底部、等级页和等级表同步显示当前连续倍率/下一档、下一级解锁行和行内「下一级解锁」标记。
 - 网页「记录」页：近 30 天柱状图、近 7 天标签汇总（次数 · 分钟 · 金币）、最近专注明细（北京时间 `YYYY-MM-DD HH:mm`、标签、分钟、金币）、金币流水；标签一律 `esc` 转义，空/纯空白标签显示「未填」；旧 Worker 缺 `focus`/`tags` 时显示各区块空态不报错。
@@ -371,6 +371,8 @@ Lv0 基础权限：`essentials.spawn/home/sethome/delhome/renamehome/sethome.mul
 ## 16. 重生
 
 EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到世界出生点。插件在 `PlayerRespawnEvent` LOWEST 记下床/重生锚位置，HIGHEST 再改回去（`Gameplay.onRespawnEarly/onRespawnLate`）。
+
+- 口渴/理智值在死亡重生时回满（口渴、理智恢复上限，连续清醒时间清零）。生存/冒险模式死亡时额外记下饥饿 `foodLevel`/`saturation`/`exhaustion`，`PlayerRespawnEvent` 后下一 tick 原样恢复（原版重生流程会先把饥饿重置为满）；创造/旁观不记录也不改饥饿。玩家在死亡界面退出后重新进服再重生仍生效（快照按 UUID 留在内存，下线不清，超过 24 小时的条目由定时任务清理）；`ReviveManager` 今日复活为 0 时直接踢出，没有重生也就不恢复；跑酷世界死亡时饥饿本就是 20，照常恢复。`Vitals` 实现。
 
 ## 17. 其他小玩法
 
@@ -739,3 +741,19 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
   - **营地永不自动拆方块**：建好的营地地形方块**永不做过期清除**，不会过一段时间把方块拆了（也绝不误伤后来在这块地上盖房子的玩家）。开箱状态持久化在 `plugins/MiniWorld/rumors.yml`（原子写入 `.tmp` 再替换，不留临时文件）：首次有人打开主奖励箱时触发 `InventoryOpenEvent` 标记 `looted: true`（所有人读对应纸条都会知道这里被翻过了；只有主奖励箱算，打开食物木桶不算）。`tickWithMode` 每轮低频清理记录（不依赖自动刷新成功）：超过 `track-days`（默认 21 天）的营地不论是否搜刮都从 `rumors.yml` 剪掉；区块已加载时检测到主奖励箱被拆/消失也剪掉；非当日的 `buyers` 记录同步清理。世界方块仍原样留在那里当风景/遗迹，被清理记录对应的旧纸条会提示已过时。
   - **命令与管理**：`/jh rumor`（玩家默认打开传闻奇遇页；`/menu rumor` 同效）。管理员（管理模式）/控制台：`/jh rumor buy`（自己买）、`/jh rumor spawn <数量>`（立即随机生成 N 处营地）、`/jh rumor spawnat <x> <z> [0|1|2]`（在指定 x/z 按规则选址生成，kind 0 商队驿站 / 1 猎户歇脚点 / 2 古哨站残迹，省略随机；选址不符合规则会拒绝并说明，不硬搭）。
   - **代码与测试**：`RumorManager`（配置现读、周期调度、选址与搭建、容器索引与 `InventoryOpenEvent` 开箱标记、故事书与残页生成、纸条线索计算与 Lore 刷新、命令、原子存档），配置在 `config.yml` 顶层 `rumors:`；测试剧本 `37-rumor-expedition`（见 docs/10）。
+---
+
+## 26. 口渴值与理智值
+
+- 模块 `Vitals`，`vitals.enabled` 默认开启；只对**生存/冒险模式**在线玩家生效，创造/旁观不掉口渴、不受口渴伤害、不触发头晕、不累计清醒时间；`vitals.enabled: false` 关闭口渴/理智的扣减、效果与 HUD 两行（死亡保留饥饿仍生效）。数值范围默认 0–100（`vitals.thirst.max`、`vitals.sanity.max`）。
+- **口渴值**：生存/冒险在线每 60 秒 -1（`vitals.thirst.decay-interval-seconds` / `decay-amount`）。三种喝水方式，共用 1.5 秒冷却（`vitals.thirst.drink-cooldown-seconds`，冷却中提示「刚喝过水」并取消）：
+  - 喝水瓶：走原版饮用事件，+30（`water-bottle-restore`）。
+  - 水桶：右键空气或右键水源方块喝水（+40，`water-bucket-restore`），喝完整桶变空桶、不放出水；右键固体方块照常放水（不破坏原有玩法）。
+  - 水边空手右键水源方块（5 格内，主手空）：+15（`water-edge-restore`），不消耗方块、不产生水桶、水保持不变。
+  - 口渴为 0 后每 4 秒扣 1 点血（`empty-damage-amount=1.0` / `empty-damage-interval-seconds=4`），喝水恢复后停止；这次自伤不扣理智。
+- **理智值**：生存/冒险在线持续累计连续清醒时间；超过 2 小时（`awake-hours-threshold`）后每 60 秒理智 -1（`awake-decay-interval-seconds` / `awake-decay-amount`）。每次**实际**受伤理智 -4（`damage-loss`），2 秒冷却内连续受伤只算一次（`damage-cooldown-seconds`）；被取消/0 伤害、创造/旁观、领地预检等 `MoonItems.checking` 期间、口渴自伤都不扣。自然回血（仅 `REGEN`/`SATIATED`）在理智低于阈值时乘 0.5（`regen-multiplier`），不影响吃食物/药水/魔法/插件回血；同样尊重 `MoonItems.checking`。
+- **头晕**：理智低于 30（`low-threshold`，严格小于）时每秒刷新反胃 I + 缓慢 I（默认 `nausea-amplifier=0`、`slowness-amplifier=0`，每次 2 秒，自动淡出画面），并发送一次聊天提示「你觉得头晕目眩，得找张床睡一觉了」；已有同级/更强同名药水效果时不覆盖，恢复后不手动删除、让效果自然过期。
+- **睡觉**：`PlayerBedEnterEvent` 被月相/暮色等取消时不算睡觉。真正睡过一晚（夜晚跳夜）只对当时 `isSleeping()` 的在线玩家生效：理智 +100（默认回满，`sanity.restore-on-sleep`）、口渴 +20（`thirst.restore-on-sleep`）、清醒时间清零；被取消睡眠的玩家和服务器里其他没睡的玩家不变。监听 `ClockTimeSkipEvent`（Paper 26.3 默认发父类事件）且 `skipReason == NIGHT_SKIP`。
+- **持久化**：状态缓存在内存，玩家 PDC 存 `miniworld:thirst`、`miniworld:sanity`、`miniworld:awake_seconds`（DOUBLE），进服读取，退出/关服/定时写回，不每 tick 读写 PDC。
+- **HUD**：在屏幕右侧记分板末尾追加两行「口渴」「理智」，每行 10 个图标 + 数值（先满后空）。装了资源包（`LookPack.has`）用独立字体 `jianghu:hud` 的 4 个自绘 16×16 图标（`\uE100` 口渴满、`\uE101` 口渴空、`\uE102` 理智满、`\uE103` 理智空）；没装/拒绝资源包或包未加载时显示纯文字 `口渴 60/100`、`理智 72/100`，不发送私有区字形。网页缓存为空时侧边栏照常显示「正在同步网页数据…」和这两行。
+- 状态命令（备用）：`/jh vitals`（别名 `/jh 口渴`、`/jh 理智`）显示当前口渴/理智、已连续清醒小时和喝水提示。

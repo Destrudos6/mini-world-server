@@ -34,3 +34,7 @@ plugins/MiniWorld/config.yml|  min-distance: 450|  min-distance: 120
 plugins/MiniWorld/config.yml|  max-distance: 1050|  max-distance: 280
 plugins/MiniWorld/config.yml|  min-camp-spacing: 180|  min-camp-spacing: 90
 plugins/MiniWorld/config.yml|  max-active-camps: 4|  max-active-camps: 12
+# 38-vitals：默认口渴掉得慢、清醒掉理智要等 2 小时，测试服覆盖成几秒；正式服保持默认
+plugins/MiniWorld/config.yml|    decay-interval-seconds: 60 # 口渴多久掉一次（秒）|    decay-interval-seconds: 5 # 口渴多久掉一次（秒）
+plugins/MiniWorld/config.yml|    empty-damage-interval-seconds: 4 # 口渴为 0 时多久扣一次血（秒）|    empty-damage-interval-seconds: 2 # 口渴为 0 时多久扣一次血（秒）
+plugins/MiniWorld/config.yml|    awake-decay-interval-seconds: 60 # 超过阈值后多久掉一次理智（秒）|    awake-decay-interval-seconds: 2 # 超过阈值后多久掉一次理智（秒）

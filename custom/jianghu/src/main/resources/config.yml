@@ -10,6 +10,38 @@ native-dialog: true
 # 屏幕右侧记分板：直接显示境界、专注、金币、月相、世界事件等
 hud:
   enabled: true
+
+# ---------------- 口渴与理智 ----------------
+# 屏幕右侧记分板多两行「口渴」「理智」；装资源包显示水滴/脑袋图标，没装显示纯文字数字。
+# 生存/冒险在线口渴会慢慢下降，理智在连续清醒超过阈值后慢慢下降；创造/旁观不衰减也不受惩罚。
+# 喝水：喝水瓶、水桶右键（点固体方块照常放水）、空手右键水源方块（站在水边）；三种方式共用冷却。
+# 口渴归零会按间隔扣血；理智低于阈值会头晕（反胃+缓慢）并让自然回血变慢；真正睡一晚恢复满理智和少量口渴；
+# 死亡后复活回满口渴/理智并清零清醒时间，但饥饿条（饱食度/饱和度/疲劳值）保留死亡时的数值。
+vitals:
+  enabled: true
+  thirst:
+    max: 100
+    decay-interval-seconds: 60   # 口渴多久掉一次（秒）
+    decay-amount: 1              # 每次掉多少口渴
+    restore-on-sleep: 20         # 真正睡过一晚恢复多少口渴
+    water-bottle-restore: 30     # 喝水瓶恢复多少
+    water-bucket-restore: 40     # 喝一桶水恢复多少（喝完整桶变空桶）
+    water-edge-restore: 15       # 水边空手喝水恢复多少
+    drink-cooldown-seconds: 1.5  # 喝水共用冷却（秒）
+    empty-damage-amount: 1.0     # 口渴为 0 时每次扣多少血
+    empty-damage-interval-seconds: 4  # 口渴为 0 时多久扣一次血（秒）
+  sanity:
+    max: 100
+    damage-loss: 4               # 每次实际受伤扣多少理智（2 秒内连续受伤只算一次）
+    damage-cooldown-seconds: 2
+    awake-hours-threshold: 2     # 连续清醒超过多少小时后开始掉理智
+    awake-decay-interval-seconds: 60  # 超过阈值后多久掉一次理智（秒）
+    awake-decay-amount: 1        # 每次掉多少理智
+    restore-on-sleep: 100        # 真正睡过一晚恢复多少理智（默认 100 = 回满）
+    low-threshold: 30            # 理智低于多少触发头晕（反胃+缓慢+自然回血变慢）
+    nausea-amplifier: 0          # 反胃等级（0 = I）
+    slowness-amplifier: 0        # 缓慢等级（0 = I）
+    regen-multiplier: 0.5        # 头晕时自然回血（饥饿回血/饱食回血）倍率
 # 传送类命令共享的基础冷却（秒），成功传送后才计时，境界越高越短；OP/管理模式无冷却
 teleport-cooldown: 10
 teleport-commands: [home, back, spawn, tpa, tpahere, tpaccept, warp, jump, top, bottom, tpr, trapped, tp, tphere, tpo, tpohere, tppos, tpall, tpaall, tpoffline, togglejail]

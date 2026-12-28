@@ -251,6 +251,7 @@
 148. **主菜单槽位覆盖、并发探针抢答与开窗口期背包不同步**：`MenuGui` 主菜单后写的 `worldEvents` 固定占 slot 40，新按钮若放 slot 40 会被「世界事件」静默盖掉（「民兵号令」放 slot 35 补满第四排、「传闻奇遇」放 slot 36 补满第五排 36–44，均不与旧槽位冲突）；`uitest` 查询探针若多个并发请求共用宽泛正则（如 `/uitest militia info/`），日志监听会互相抢走对方目标的回执行（服务端明明都是对的，脚本却拿到另一人的字段）——批量查多个目标要串行 `for` 循环并把正则钉死在目标 UUID 上；圈地、背包清点等读取 `bot.inventory.items()` 的步骤前，必须先 `p.closeWindow()` 确保没有未关闭的箱子/行商窗口（否则服务端把玩家背包变更塞进当前窗口的底部槽位，客户端背包对象收不到更新）。
 149. **2026-12-27 PR #49 审查修复**：① 区块只采样已加载区块，兜底每次最多生成 1 块（`spawnat` 4 块）；② `MoonItems.claimState` 三态领地问询，占地含 1 格边距按 2 格网格覆盖全范围，反射异常保守拒绝并只告警一次；③ 占地含已有容器/人工方块直接拒绝，`ensureContainer` 只放新容器并校验为空、不复用玩家箱子/木桶，`addItem` 失败写日志，木桶不标 `looted`；④ 纸条 PDC 只存 `rumor_note_camp`（营地 id）与 `rumor_note_world`，不存 `x;z`，读时查 live `camps`、旧 `rumor_note_pos` 兼容回退，失效营地给出「纸条已过时」友好提示；⑤ `buyNote` 先查冷却/每日限购/绿宝石数再选址生成，绿宝石不足不建营地，出生点方向提示固定按主世界出生点算；⑥ `tickWithMode` 独立低频清理超 `track-days`（不论是否搜刮）/主箱缺失/旧 `buyers`；⑦ `followOwner` 只在 `rally-max-distance` 内且卡住/无进展（寻路失败或 1.5 秒无进展持续 3 秒）才追传并避开玩家领地，`follow` 拒绝主人离线/非本人/跨世界并给出准确中文提示；玩家 `/jh militia order` 改用 `args[2]`（修复 `stand_here`/`patrol` 失效），未知模式明确列出可用模式；⑧ 号角/纸条主副手防双触发，右键箱子等可交互方块放行；`militia.enabled`/`rumors.enabled` 为 false 时菜单/命令/配方/事件统一拦截；⑨ `JiangHu.doConfirm` 对已经带 `confirm` 的 `/abandonallclaims` 不再重复追加，避免 GP 拒执行；31 号剧本守卫铁傀儡等待改成选择器 `distance=..60` 轮询最多 15 秒（不放宽守卫不掉血断言）。新增 `uitest` 探针 `militia blowitem ... off`/`blowblock`、`rumor notepdc`/`age`/`prune`/`openbarrel`/`noteblock`，36/37 剧本已补对应断言。
 150. **民兵必须清掉原版村民的闲逛/恐慌脑行为**：`applyTraits` 只设 `setAware(true)` 并清 `ShowTradesToPlayer` 不够——原版村民 Brain 的 `VillageBoundRandomStroll`/`RandomStroll`/`SetWalkTargetFromLookTarget` 会把村民自己带着闲逛（STAND 驻守弓手每 0.5 秒被 `holdPost` 拉回，来回拉扯），附近有僵尸时 `VillagerPanicTrigger` 还会切到 PANIC 用 `SetWalkTargetAwayFrom` 逃跑，导致 36 号剧本里弓手偏离驻守点 4.9～6.0 格（本地快到临界常过、CI full 负载下稳定失败）。现在 `stripShowTrades` 按类名黑名单移除展示交易、恐慌触发/逃跑、随机闲逛、社交/交易/生育等会抢寻路的行为，并清掉 Brain 的 `WALK_TARGET` 记忆（防止转换前遗留的闲逛目标被 `MoveToTargetSink` 执行）；民兵移动完全由插件 `getPathfinder().moveTo` 控制。另外 28 号剧本右键徽章转化时要把玩家站到两只村民中间并重试（村民可能走出 3 格交互距离），不能只点一次固定等 700ms。
+151. **资源包 bitmap 字体的 `chars` 必须是字符串数组**：`hud.json` 里写 `"chars": [["\uE100"]]`（嵌套数组）时服务端发包和机器人读侧边栏字符都完全正常，但真客户端加载字体直接报 `Unable to load font 'jianghu:hud' ... Not a string: [""]; Expected to find data in codepoint grid` 并回退成 10 个方框豆腐块，只有 full 截图/客户端日志能看出来。正确格式是 `"chars": ["\uE100"]`（每项是一行字符串）。`10-resource-pack` 已改成断言 `chars[0]` 直接等于图标字符，防止再写成嵌套数组。
 
 ## 跑酷链接导入（2026-12-23）
 
@@ -346,3 +347,8 @@
 - [ ] 重启后草稿、草稿起终点进度、原点、links-state 指纹恢复与不自动重试；`parkour/` 世界被删重建后草稿按原点重放；`maps/*.json` 启动加载时重复 id/文件名与 id 不一致/坏文件的跳过日志（quick 不重启）。
 - [ ] 管理员编辑时离开跑酷世界/直接下线/插件停用（`onDisable`）的恢复路径；真客户端在跑酷世界里右键脚下方块（`RIGHT_CLICK_BLOCK`）和 GUI 原生 Dialog 确认框显示/点击（机器人走箱子确认框和右键空气）。
 - [ ] 真实客户端里导入地图的方块状态观感（楼梯/梯子/脚手架朝向、危险方块已清）、多人同时编辑同一草稿/地图的拒绝提示、超大地图（接近 120×200×120）编辑与保存性能。
+
+口渴值与理智值（2026-12-28）
+- [x] 口渴/理智、喝水三种方式与共用冷却、口渴 0 扣血且不加理智、受伤扣理智/冷却/取消/创造/领地预检豁免、清醒掉理智、低理智反胃+缓慢+回血倍率、血月取消睡觉不重置、真实跳夜只重置睡着玩家、死亡重生回满口渴/理智/清醒并保留饥饿三值、死亡界面退出重进再重生、PDC 重登与服务器重启保留（38 号）；HUD 无缓存纯文字回退、资源包加载图标/无包纯文字、字体 json/PNG 与 credits/files 清单（10 号）；full 截图确认客户端图标字体渲染。
+- [x] full 真客户端截图确认资源包装载后记分板两行字体图标正常显示（`hud.json` 的 `chars` 写成嵌套数组会导致客户端退回方框，已修，见 #151）；[ ] 拒绝资源包时的纯文字回退在真客户端的显示未单独截图（10 号机器人已断言字符与列表）。
+- [ ] 真客户端睡觉界面/醒来动画中的口渴理智变化观感；跑酷世界内死亡保留饥饿（代码按死亡时 20 恢复，38 号未单独在跑酷世界断言）；24 小时饥饿快照过期清理未真实等待 24 小时。

@@ -20,7 +20,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.ZombieVillager;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExhaustionEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.damage.DamageSource;
+import org.bukkit.damage.DamageType;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -61,7 +65,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide>");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide> | vitals <status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal> <玩家> ...");
     }
 
     @Override
@@ -439,6 +443,113 @@ public final class UITest extends JavaPlugin {
             }
             sender.sendMessage("uitest weather storm=" + w.hasStorm() + " thunder=" + w.isThundering()
                     + " clear=" + w.getClearWeatherDuration() + " rain=" + w.getWeatherDuration() + " thunderDur=" + w.getThunderDuration());
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("vitals")) {
+            if (args.length < 3) {
+                sender.sendMessage("用法：/uitest vitals status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal <玩家> ...");
+                return true;
+            }
+            String sub = args[1].toLowerCase(Locale.ROOT);
+            Player pl = Bukkit.getPlayerExact(args[2]);
+            if (pl == null) {
+                sender.sendMessage("玩家不在线：" + args[2]);
+                return true;
+            }
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) { sender.sendMessage("MiniWorld 未加载"); return true; }
+                var vf = jh.getClass().getDeclaredField("vitals");
+                vf.setAccessible(true);
+                Object vitals = vf.get(jh);
+                if (vitals == null) { sender.sendMessage("Vitals 未初始化"); return true; }
+                switch (sub) {
+                    case "status" -> sender.sendMessage(str(vitals, "debugStatus", new Class<?>[]{Player.class}, pl));
+                    case "set" -> {
+                        if (args.length < 5) { sender.sendMessage("用法：/uitest vitals set <玩家> <thirst|sanity|awake> <数值>"); return true; }
+                        call(vitals, "debugSet", new Class<?>[]{Player.class, String.class, double.class}, pl, args[3], Double.parseDouble(args[4]));
+                        sender.sendMessage(str(vitals, "debugStatus", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "reset" -> {
+                        call(vitals, "debugReset", new Class<?>[]{Player.class}, pl);
+                        sender.sendMessage(str(vitals, "debugStatus", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "hunger" -> sender.sendMessage(String.format(Locale.ROOT,
+                            "uitest vitals hunger player=%s food=%d saturation=%.3f exhaustion=%.3f",
+                            pl.getName(), pl.getFoodLevel(), pl.getSaturation(), pl.getExhaustion()));
+                    case "sethunger" -> {
+                        if (args.length < 6) { sender.sendMessage("用法：/uitest vitals sethunger <玩家> <food> <saturation> <exhaustion>"); return true; }
+                        pl.setFoodLevel(Math.max(0, Math.min(20, Integer.parseInt(args[3]))));
+                        pl.setSaturation(Float.parseFloat(args[4]));
+                        pl.setExhaustion(Float.parseFloat(args[5]));
+                        sender.sendMessage(String.format(Locale.ROOT,
+                                "uitest vitals hunger player=%s food=%d saturation=%.3f exhaustion=%.3f",
+                                pl.getName(), pl.getFoodLevel(), pl.getSaturation(), pl.getExhaustion()));
+                    }
+                    case "bottle" -> {
+                        org.bukkit.inventory.ItemStack it = new org.bukkit.inventory.ItemStack(org.bukkit.Material.POTION);
+                        if (it.getItemMeta() instanceof org.bukkit.inventory.meta.PotionMeta pm) {
+                            pm.setBasePotionType(org.bukkit.potion.PotionType.WATER);
+                            it.setItemMeta(pm);
+                        }
+                        pl.getInventory().addItem(it);
+                        sender.sendMessage("uitest vitals bottle player=" + pl.getName());
+                    }
+                    case "nocache" -> {
+                        var cf = jh.getClass().getDeclaredField("cache");
+                        cf.setAccessible(true);
+                        Object cache = cf.get(jh);
+                        if (cache instanceof java.util.Map<?, ?> m) m.remove(pl.getUniqueId());
+                        sender.sendMessage("uitest vitals nocache player=" + pl.getName());
+                    }
+                    case "damage" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest vitals damage <玩家> <数值> [normal|cancel|checking|internal]"); return true; }
+                        double amount = Double.parseDouble(args[3]);
+                        String mode = args.length > 4 ? args[4].toLowerCase(Locale.ROOT) : "normal";
+                        if (mode.equals("cancel")) {
+                            EntityDamageEvent ev = new EntityDamageEvent(pl, EntityDamageEvent.DamageCause.CUSTOM,
+                                    DamageSource.builder(DamageType.GENERIC).build(), amount);
+                            ev.setCancelled(true);
+                            Bukkit.getPluginManager().callEvent(ev);
+                            sender.sendMessage("uitest vitals damage mode=cancel cancelled=" + ev.isCancelled());
+                        } else {
+                            if (mode.equals("checking")) call(vitals, "debugSetChecking", new Class<?>[]{boolean.class}, true);
+                            else if (mode.equals("internal")) call(vitals, "debugSetInternalDamage", new Class<?>[]{boolean.class}, true);
+                            try {
+                                pl.setNoDamageTicks(0);
+                                pl.damage(amount);
+                            } finally {
+                                if (mode.equals("checking")) call(vitals, "debugSetChecking", new Class<?>[]{boolean.class}, false);
+                                else if (mode.equals("internal")) call(vitals, "debugSetInternalDamage", new Class<?>[]{boolean.class}, false);
+                            }
+                            sender.sendMessage("uitest vitals damage mode=" + mode + " health=" + pl.getHealth());
+                        }
+                    }
+                    case "regain" -> {
+                        if (args.length < 5) { sender.sendMessage("用法：/uitest vitals regain <玩家> <REGEN|SATIATED|EATING|MAGIC> <数值>"); return true; }
+                        double amount = Double.parseDouble(args[4]);
+                        EntityRegainHealthEvent.RegainReason reason = EntityRegainHealthEvent.RegainReason.valueOf(args[3].toUpperCase(Locale.ROOT));
+                        EntityRegainHealthEvent ev = new EntityRegainHealthEvent(pl, amount, reason);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        sender.sendMessage(String.format(Locale.ROOT,
+                                "uitest vitals regain reason=%s in=%.3f out=%.3f canceled=%s",
+                                reason, amount, ev.getAmount(), ev.isCancelled()));
+                    }
+                    case "checking" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest vitals checking <玩家> <0|1>"); return true; }
+                        call(vitals, "debugSetChecking", new Class<?>[]{boolean.class}, args[3].equals("1"));
+                        sender.sendMessage("uitest vitals checking=" + args[3]);
+                    }
+                    case "internal" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest vitals internal <玩家> <0|1>"); return true; }
+                        call(vitals, "debugSetInternalDamage", new Class<?>[]{boolean.class}, args[3].equals("1"));
+                        sender.sendMessage("uitest vitals internal=" + args[3]);
+                    }
+                    default -> sender.sendMessage("用法：/uitest vitals status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal <玩家> ...");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest vitals 失败：" + ex);
+            }
             return true;
         }
         if (args[0].equalsIgnoreCase("exhaust")) {

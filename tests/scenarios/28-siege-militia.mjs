@@ -308,18 +308,29 @@ export default {
     const vHigh = villagers[0].position.z > villagers[1].position.z ? villagers[0] : villagers[1];
     const vLow = vHigh === villagers[0] ? villagers[1] : villagers[0];
 
-    await p.hold(/民兵徽章/);
-    await p.bot.lookAt(vHigh.position.offset(0, 1, 0), true);
-    await p.bot.activateEntity(vHigh);
-    await t.sleep(700);
-    const m1 = await mobFlags(t, "@e[tag=mv1,limit=1]");
+    await tp(t, p, mx + 1.5, my, mz - 0.5); // 站到两只村民中间，避免原版闲逛走出交互距离
+    const convertWithBadge = async (tag, entId) => {
+      for (let i = 0; i < 8; i++) {
+        const done = await mobFlags(t, `@e[tag=${tag},limit=1]`);
+        if (done && done.militia === 1) return done;
+        if (i > 0) { // 重试时追到村民当前脚下，防止它已走开
+          const mi = await mobInfo(t, `@e[tag=${tag},limit=1]`);
+          if (mi) await tp(t, p, mi.x - 1.3, mi.y, mi.z + 0.2);
+        }
+        const ent = p.bot.entities[entId];
+        if (ent) {
+          await p.hold(/民兵徽章/);
+          await p.bot.lookAt(ent.position.offset(0, 1, 0), true);
+          await p.bot.activateEntity(ent);
+        }
+        await t.sleep(600);
+      }
+      return await mobFlags(t, `@e[tag=${tag},limit=1]`);
+    };
+    const m1 = await convertWithBadge("mv1", vHigh.id);
     t.check(m1 && m1.militia === 1, `第 1 个村民变成民兵（${JSON.stringify(m1)}）`);
-    await p.hold(/民兵徽章/);
-    await p.bot.lookAt(vLow.position.offset(0, 1, 0), true);
-    await p.bot.activateEntity(vLow);
-    await t.sleep(700);
-    const m2 = await mobFlags(t, "@e[tag=mv2,limit=1]");
-    t.check(m2 && m2.militia === 1, "第 2 个村民也能变成民兵（没有 1 个据点最多 1 个的限制）");
+    const m2 = await convertWithBadge("mv2", vLow.id);
+    t.check(m2 && m2.militia === 1, `第 2 个村民也能变成民兵（没有 1 个据点最多 1 个的限制，${JSON.stringify(m2)}）`);
     t.check(m1 && m1.home !== "-" && m2 && m2.home !== "-", `民兵据点锚定在附近的钟（${m1?.home} / ${m2?.home}）`);
     t.check(!p.bot.inventory.items().some((i) => i.name === "paper"), "两个民兵徽章都被消耗");
 

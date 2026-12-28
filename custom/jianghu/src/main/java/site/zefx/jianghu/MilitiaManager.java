@@ -2275,7 +2275,18 @@ final class MilitiaManager implements Listener {
         e.remove();
     }
 
-    /** 禁用原版 ShowTradesToPlayer：玩家靠近并看向村民时它会清空主手并把主手掉落率改成 0.085 */
+    /**
+     * 去掉会干扰民兵指挥的原版村民脑行为：
+     * ShowTradesToPlayer（靠近看村民会清空主手/改掉落率）、恐慌逃跑 VillagerPanicTrigger / SetWalkTargetAwayFrom
+     * （驻守弓手会被附近僵尸吓离岗位）、闲逛随机走动（STAND 时自己离开驻守点）。
+     */
+    private static final String[] VANILLA_BEHAVIOR_BLOCKLIST = {
+            "ShowTradesToPlayer", "VillagerPanicTrigger", "SetWalkTargetAwayFrom",
+            "VillageBoundRandomStroll", "RandomStroll", "StrollAroundPoi", "StrollToPoi", "StrollToPoiList",
+            "SetWalkTargetFromLookTarget", "SetWalkTargetFromBlockMemory", "GoToPotentialJobSite", "GoToWantedItem",
+            "InteractWith", "TradeWithVillager", "VillagerMakeLove", "SocializeAtBell", "CelebrateVillagersSurvivedRaid"
+    };
+
     private void stripShowTrades(Villager v) {
         try {
             Object handle = v.getClass().getMethod("getHandle").invoke(v);
@@ -2288,14 +2299,27 @@ final class MilitiaManager implements Listener {
                 if (!(byActivity instanceof Map<?, ?> activities)) continue;
                 for (Object behaviors : activities.values()) {
                     if (behaviors instanceof Set<?> set) {
-                        set.removeIf(b -> b != null && b.getClass().getName().contains("ShowTradesToPlayer"));
+                        set.removeIf(b -> {
+                            if (b == null) return false;
+                            String n = b.getClass().getName();
+                            for (String bad : VANILLA_BEHAVIOR_BLOCKLIST) if (n.contains(bad)) return true;
+                            return false;
+                        });
                     }
                 }
+            }
+            // 清掉转换前原版闲逛留下的行走目标，避免 MoveToTargetSink 抢走插件设的寻路
+            for (java.lang.reflect.Method m : brain.getClass().getMethods()) {
+                if (!m.getName().equals("eraseMemory") || m.getParameterCount() != 1) continue;
+                Class<?> mmt = m.getParameterTypes()[0];
+                Object walkTarget = mmt.getField("WALK_TARGET").get(null);
+                m.invoke(brain, walkTarget);
+                break;
             }
         } catch (Throwable t) {
             if (!tradesWarned) {
                 tradesWarned = true;
-                plugin.getLogger().warning("无法移除村民展示交易行为：" + t);
+                plugin.getLogger().warning("无法移除村民原版脑行为：" + t);
             }
         }
     }

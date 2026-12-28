@@ -79,15 +79,36 @@ async function isBlock(t, x, y, z, block) {
 }
 
 async function spread(t, name, x, z) {
-  let lastLine = "";
-  for (const r of [8, 20, 48, 80]) {
-    lastLine = await t.server.cmd(`minecraft:execute in minecraft:overworld run minecraft:spreadplayers ${x} ${z} 0 ${r} false ${name}`, /Spread \d+ entity|Could not spread/i, 8000);
-    if (!/Could not spread/i.test(lastLine)) {
+  const tryAt = async (cx, cz, radii) => {
+    let lastLine = "";
+    for (const r of radii) {
+      const line = await t.server.cmd(`minecraft:execute in minecraft:overworld run minecraft:spreadplayers ${cx} ${cz} 0 ${r} false ${name}`, /Spread \d+ entity|Could not spread/i, 8000);
+      lastLine = line;
+      if (/Could not spread/i.test(line)) continue;
       await t.sleep(400);
       const posLine = await t.server.cmd(`minecraft:data get entity ${name} Pos`, /has the following entity data/i, 5000);
       const m = posLine.match(/\[\s*(-?[\d.]+)d?,\s*(-?[\d.]+)d?,\s*(-?[\d.]+)d?\s*\]/);
-      if (m) return { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) };
-      throw new Error("解析落点 Pos 失败：" + posLine);
+      if (!m) throw new Error("解析落点 Pos 失败：" + posLine);
+      return { line, pos: { x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) } };
+    }
+    return { line: lastLine, pos: null };
+  };
+  let res = await tryAt(x, z, [8, 20, 48, 80]);
+  if (res.pos) return res.pos;
+  let lastLine = res.line;
+  // 目标点可能是海面/未加载区块：围绕目标偏移若干候选中心并临时强加载 3×3 区块再试
+  const shifts = [[0, 0], [64, 0], [-64, 0], [0, 64], [0, -64], [128, 0], [-128, 0], [0, 128], [0, -128], [192, 0], [-192, 0], [0, 192], [0, -192], [128, 128], [-128, 128], [128, -128], [-128, -128]];
+  for (const [dx, dz] of shifts) {
+    const cx = x + dx, cz = z + dz;
+    const fx1 = cx - 16, fz1 = cz - 16, fx2 = cx + 16, fz2 = cz + 16;
+    await t.server.cmd(`minecraft:execute in minecraft:overworld run minecraft:forceload add ${fx1} ${fz1} ${fx2} ${fz2}`).catch(() => {});
+    await t.sleep(600);
+    try {
+      res = await tryAt(cx, cz, [8, 20, 48, 80]);
+      if (res.pos) return res.pos;
+      lastLine = res.line;
+    } finally {
+      await t.server.cmd(`minecraft:execute in minecraft:overworld run minecraft:forceload remove ${fx1} ${fz1} ${fx2} ${fz2}`).catch(() => {});
     }
   }
   throw new Error(`spread 失败（${name} 在 ${x},${z}）：${lastLine}`);
@@ -141,6 +162,16 @@ export default {
     await t.server.cmd("minecraft:time set 1000");
     await t.server.cmd("minecraft:weather clear");
     await t.server.cmd("minecraft:kill @e[type=!player]").catch(() => {});
+
+    t.step("绿宝石不足时买传闻：先查绿宝石，不扣钱也不选址/新建营地");
+    const riPoor0 = await rumorInfo(t);
+    t.eq(await emeraldCount(t, "TestPlayer"), 0, "TestPlayer 初始没有绿宝石");
+    const mPoor0 = p.cmd("jh rumor buy");
+    await p.waitMsg(/绿宝石不够/, 8000, mPoor0);
+    await t.sleep(500);
+    const riPoor1 = await rumorInfo(t);
+    t.eq(riPoor1.tracked, riPoor0.tracked, `绿宝石不够时没有新建营地（tracked ${riPoor0.tracked}→${riPoor1.tracked}）`);
+    t.eq(riPoor1.fresh, riPoor0.fresh, `绿宝石不够时未搜刮营地数不变（fresh ${riPoor0.fresh}→${riPoor1.fresh}）`);
 
     // ---------- 三种小营地显式生成与校验 ----------
     t.step("在主世界自然地皮生成三种小营地（商队驿站 / 猎户歇脚点 / 古哨站残迹），不碰领地/水面/出生点保护");
@@ -224,6 +255,32 @@ export default {
     t.eq(await noteCount(t, "TestPlayer"), 1, "背包出现第 1 张传闻纸条");
     const n0 = (await notesOf(t, "TestPlayer"))[0];
     t.check(n0 && /自出生点往「/.test(n0.lore) && /右键纸条/.test(n0.lore), `纸条 Lore 写有模糊方向线索和查看提示（${n0?.lore?.slice(0, 90)}）`);
+
+    t.step("新纸条只在 PDC 存营地编号，不再存 rumor_note_pos 坐标；Lore 也不含坐标");
+    const pdcLine = await t.server.cmd("uitest rumor notepdc TestPlayer", /uitest rumor notepdc/, 8000);
+    const pdc = kv(sliceAfter(pdcLine, "uitest rumor notepdc"), 0);
+    t.check(/^camp-\d+$/.test(pdc.camp || ""), `纸条 PDC 记录营地编号（camp=${pdc.camp}）`);
+    t.eq(pdc.haspos, "0", "纸条 PDC 没有 rumor_note_pos 坐标字段");
+    t.eq(pdc.lorecoord, "0", "纸条 Lore 不含 x,z 坐标");
+    const invNbt = await t.server.cmd("minecraft:data get entity TestPlayer Inventory", /has the following entity data|Inventory/i, 8000);
+    t.check(/rumor_note_camp/.test(invNbt) && !/rumor_note_pos/.test(invNbt) && !/-?\d+;-?\d+/.test(invNbt),
+      "玩家背包里纸条 NBT 含 rumor_note_camp、无 rumor_note_pos / x;z 坐标");
+
+    t.step("纸条右键可交互方块放行；右键普通方块取消原版并读纸条");
+    const nbx = Math.floor(p.pos.x) + 2, nby = Math.floor(p.pos.y), nbz = Math.floor(p.pos.z);
+    await t.server.cmd(`minecraft:setblock ${nbx} ${nby} ${nbz} minecraft:chest`);
+    await t.sleep(300);
+    const nbChest = await t.server.cmd(`uitest rumor noteblock TestPlayer ${nbx} ${nby} ${nbz}`, /uitest rumor noteblock/, 8000);
+    t.check(/mat=CHEST cancelled=0/.test(nbChest), `纸条右键箱子事件不被取消（${nbChest.trim()}）`);
+    const nbSpurious = await p.waitMsg(/传闻线索/, 600, p.mark()).catch(() => null);
+    t.check(!nbSpurious, "右键箱子没有误触读纸条");
+    await t.server.cmd(`minecraft:setblock ${nbx} ${nby} ${nbz} minecraft:dirt`);
+    await t.sleep(300);
+    const mNB = p.mark();
+    const nbDirt = await t.server.cmd(`uitest rumor noteblock TestPlayer ${nbx} ${nby} ${nbz}`, /uitest rumor noteblock/, 8000);
+    t.check(/mat=DIRT cancelled=1/.test(nbDirt), `纸条右键普通方块取消原版（${nbDirt.trim()}）`);
+    await p.waitMsg(/传闻线索/, 8000, mNB);
+    await t.server.cmd(`minecraft:setblock ${nbx} ${nby} ${nbz} minecraft:air`).catch(() => {});
 
     await t.sleep(1000);
     p.cmd("menu rumor");
@@ -330,6 +387,17 @@ export default {
     t.step("打开营地补给箱触发 InventoryOpenEvent 标记 looted；之后读同一张纸条提示已被人翻过；YAML 原子保存无 .tmp 残留");
     const cChest = tc.chest.split(",").map(Number);
     await spread(t, "Hachimew", cChest[0] + 2, cChest[2] + 2);
+    t.check(tc.barrel && tc.barrel !== "-", `目标营地有食物木桶容器（${tc.barrel}）`);
+    const mBarrel = h.mark();
+    await t.server.cmd(`uitest rumor openbarrel Hachimew ${noteCampId}`, /uitest rumor openbarrel ok=1/, 8000);
+    for (let i = 0; i < 20 && !h.bot.currentWindow; i++) await t.sleep(150);
+    t.check(h.bot.currentWindow != null, "营地食物木桶能正常打开在玩家屏幕上");
+    h.closeWindow();
+    await t.sleep(400);
+    t.eq((await campInfo(t, noteCampId)).looted, 0, "只打开食物木桶不把营地标记为已搜刮（looted 仍为 0）");
+    const barrelLootMsg = await h.waitMsg(/你找到了传闻中的营地补给/, 500, mBarrel).catch(() => null);
+    t.check(!barrelLootMsg, "开木桶没有弹出主奖励箱的搜刮提示");
+
     const mOpen = h.mark();
     await t.server.cmd(`uitest rumor open Hachimew ${noteCampId}`, /uitest rumor open ok=1/, 8000);
     await h.waitMsg(/你找到了传闻中的营地补给/, 8000, mOpen);
@@ -387,7 +455,7 @@ export default {
     while (allKnownPts.some((pt) => Math.hypot(pt.x - cxp, pt.z - czp) < 150) || Math.hypot(cxp - spx, czp - spz) < 180) {
       cxp -= 150;
     }
-    await arena(t, cxp, 150, czp, 10, "grass_block");
+    await arena(t, cxp, 150, czp, 20, "grass_block");
     // 行商页购买后会重开自身窗口，圈地前必须先关掉，否则窗口底部玩家背包格不与 bot.inventory 同步
     p.closeWindow();
     await t.sleep(400);
@@ -402,9 +470,47 @@ export default {
     t.check(/未能生成营地/.test(clLine), `玩家领地内拒绝生成营地（${clLine.trim()}）`);
     t.check(await isBlock(t, cxp, 149, czp, "grass_block") && !(await isBlock(t, cxp, 150, czp, "chest")),
       "领地草地原样保留，没有被铺地基或塞箱子");
+
+    // 偏移领地：营地中心与四角都落在领地外，但 footprint 左边缘和领地右边缘重叠 2 格
+    const offX = cxp + 12, offZ = czp;
+    const offLine = await t.server.cmd(`jh rumor spawnat ${offX} ${offZ} 0`, /已生成传闻营地|未能生成营地/, 8000);
+    t.check(/未能生成营地/.test(offLine), `仅 footprint 边缘与领地重叠（中心/四角都不在领地内）也拒绝生成（${offLine.trim()}）`);
+    t.check(await isBlock(t, cxp, 149, czp, "grass_block") && !(await isBlock(t, offX, 149, offZ, "chest")),
+      "偏移领地测试后草地保持原样，没有铺地基或塞箱子");
+
     await abandonAll(t, p);
+    const offOk = await t.server.cmd(`jh rumor spawnat ${offX} ${offZ} 0`, /已生成传闻营地|未能生成营地/, 8000);
+    t.check(/已生成传闻营地/.test(offOk), `放弃领地后同一偏移坐标可以正常生成营地（对照实验：${offOk.trim()}）`);
     await t.server.cmd("adjustbonusclaimblocks TestPlayer -5000").catch(() => {});
     await t.server.cmd("minecraft:clear TestPlayer minecraft:golden_shovel").catch(() => {});
+
+    // ---------- footprint 里有玩家现成箱子/人工方块：拒绝选址，绝不往玩家容器里塞战利品 ----------
+    t.step("营地 footprint 内有玩家现成箱子/人工方块时拒绝生成，不覆盖、不装填、不标记 looted");
+    let pcx = wx - 440, pcz = wz;
+    while (allKnownPts.some((pt) => Math.hypot(pt.x - pcx, pt.z - pcz) < 150) || Math.hypot(pcx - spx, pcz - spz) < 180
+        || Math.hypot(pcx - offX, pcz - offZ) < 150) {
+      pcx -= 150;
+    }
+    await arena(t, pcx, 150, pcz, 12, "grass_block");
+    // 放在商队驿站种类 0 的主箱位置 (cx-3, baseY, cz-3)：不在 9 个地形采样点里，但在地形 footprint 与旧 ensureContainer 搜索范围内
+    const preChest = `${pcx - 3} 150 ${pcz - 3}`;
+    await t.server.cmd(`minecraft:setblock ${preChest} minecraft:chest`);
+    await t.sleep(300);
+    const riChest0 = await rumorInfo(t);
+    const preLine = await t.server.cmd(`jh rumor spawnat ${pcx} ${pcz} 0`, /已生成传闻营地|未能生成营地/, 8000);
+    t.check(/未能生成营地/.test(preLine), `footprint 内有玩家箱子时拒绝生成营地（${preLine.trim()}）`);
+    const riChest1 = await rumorInfo(t);
+    t.eq(riChest1.tracked, riChest0.tracked, "拒绝后没有新增营地追踪记录");
+    const preNbt = await t.server.cmd(`minecraft:data get block ${preChest} Items`, /no elements|no data|block data|Items|not loaded/i, 8000);
+    t.check(!/emerald|行商手札|diamond|book/i.test(preNbt), `玩家原有箱子仍为空，没有被塞入营地战利品（${preNbt.trim()}）`);
+    t.check(await isBlock(t, pcx - 3, 150, pcz - 3, "chest"), "玩家原有箱子没有被覆盖、替换或拆掉");
+    await t.server.cmd(`minecraft:setblock ${preChest} minecraft:air`);
+    await t.sleep(300);
+    const chestOk = await t.server.cmd(`jh rumor spawnat ${pcx} ${pcz} 0`, /已生成传闻营地|未能生成营地/, 8000);
+    t.check(/已生成传闻营地/.test(chestOk), `移走玩家箱子后同一坐标可以正常生成营地（对照实验：${chestOk.trim()}）`);
+    const chestCampId = (chestOk.match(/已生成传闻营地 (camp-\d+)/) || [])[1];
+    t.check(chestCampId != null && (await lootInfo(t, chestCampId)).emeralds >= 2,
+      `移走玩家箱子后新建的营地宝箱正常装填战利品（${chestCampId}）`);
 
     // ---------- 周期自动批刷与 max-active-camps 上限 ----------
     t.step("周期传闻批刷：开启自动刷新触发一次以上能生成 1～2 处营地，未搜刮数达到上限后不再滥刷");
@@ -426,5 +532,36 @@ export default {
     await t.sleep(300);
     const riExtra = await rumorInfo(t);
     t.check(riExtra.fresh <= 12, `已达上限后再触发周期任务也不会超过上限（${riExtra.fresh} ≤ 12）`);
+
+    // ---------- 低频率清理：超期未搜刮营地、被拆主奖励箱的营地、失效纸条友好提示 ----------
+    t.step("周期清理：未搜刮营地超过 track-days 也过期；被拆主奖励箱的营地记录移除；旧纸条读时给友好提示且不消耗");
+    const expireCamp = spawned.find((c) => c.id !== noteCampId) || spawned[0];
+    const ageLine = await t.server.cmd(`uitest rumor age ${expireCamp.id} 30`, /uitest rumor age/, 8000);
+    t.check(/ok=1/.test(ageLine), `把未搜刮营地 ${expireCamp.id} 的创建时间拨前 30 天（超过 track-days=21）`);
+    const tickAfterAge = await t.server.cmd("uitest rumor tick", /uitest rumor tick/, 15000);
+    t.check(/scheduledRan/.test(tickAfterAge), "周期任务正常执行（清理与自动补充生成互不阻塞）");
+    await t.sleep(300);
+    t.eq(await campInfo(t, expireCamp.id), null, "周期任务清掉了超期的未搜刮营地记录（不再永久占用 active 名额）");
+
+    await t.server.cmd(`uitest rumor age ${noteCampId} 30`, /uitest rumor age/, 8000);
+    const pruneLine = await t.server.cmd("uitest rumor prune", /uitest rumor prune/, 8000);
+    t.check(/changed=1/.test(pruneLine), `清理任务移除超期的已搜刮营地 ${noteCampId}（${pruneLine.trim()}）`);
+    t.eq(await campInfo(t, noteCampId), null, "超期的已搜刮营地记录已从追踪表移除");
+    const notesBeforeStale = await noteCount(t, "Hachimew");
+    const mStale = h.mark();
+    await t.server.cmd("uitest rumor usenote Hachimew", /uitest rumor usenote done/, 8000);
+    const staleMsg = await h.waitMsg(/已经过时/, 8000, mStale);
+    t.check(/已被清理或失效/.test(staleMsg.text), `读失效纸条提示营地记录已清理并引导找行商重买（${staleMsg.text}）`);
+    t.eq(await noteCount(t, "Hachimew"), notesBeforeStale, "失效纸条没被消耗（仍在背包里）");
+
+    const missInfo = chestCampId ? await campInfo(t, chestCampId) : null;
+    t.check(missInfo != null && missInfo.chest !== "-", `对照生成的营地 ${chestCampId} 记录存在，可测主奖励箱被拆清理`);
+    if (missInfo) {
+      await t.server.cmd(`minecraft:setblock ${missInfo.chest.replaceAll(",", " ")} minecraft:air`);
+      await t.sleep(300);
+      const pruneMiss = await t.server.cmd("uitest rumor prune", /uitest rumor prune/, 8000);
+      t.check(/changed=1/.test(pruneMiss), `主奖励箱被拆后清理记录（${pruneMiss.trim()}）`);
+      t.eq(await campInfo(t, chestCampId), null, `主奖励箱被毁的营地 ${chestCampId} 记录已移除，不占 active 名额`);
+    }
   },
 };

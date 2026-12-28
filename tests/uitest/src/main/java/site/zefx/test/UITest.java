@@ -513,20 +513,48 @@ public final class UITest extends JavaPlugin {
                         sender.sendMessage("uitest militia blow done");
                     }
                     case "blowitem" -> {
-                        if (args.length < 3) { sender.sendMessage("用法：/uitest militia blowitem <玩家>"); return true; }
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest militia blowitem <玩家> [off]"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        boolean off = args.length > 3 && (args[3].equalsIgnoreCase("off") || args[3].equals("1"));
+                        org.bukkit.inventory.ItemStack horn = null;
+                        if (off) {
+                            org.bukkit.inventory.ItemStack oh = pl.getInventory().getItemInOffHand();
+                            if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, oh)) horn = oh;
+                        }
+                        if (horn == null) {
+                            if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, pl.getInventory().getItemInMainHand()))
+                                horn = pl.getInventory().getItemInMainHand();
+                            if (horn == null) for (org.bukkit.inventory.ItemStack it : pl.getInventory().getStorageContents()) {
+                                if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, it)) { horn = it; break; }
+                            }
+                        }
+                        if (horn == null) { sender.sendMessage("uitest militia blowitem nohorn"); return true; }
+                        var ev = new org.bukkit.event.player.PlayerInteractEvent(pl, org.bukkit.event.block.Action.RIGHT_CLICK_AIR,
+                                horn, null, org.bukkit.block.BlockFace.SELF, off ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        sender.sendMessage("uitest militia blowitem cancelled=" + (ev.isCancelled() ? 1 : 0) + " slot=" + (off ? "off" : "main"));
+                    }
+                    case "blowblock" -> {
+                        if (args.length < 6) { sender.sendMessage("用法：/uitest militia blowblock <玩家> <x> <y> <z>"); return true; }
                         Player pl = Bukkit.getPlayerExact(args[2]);
                         if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
                         org.bukkit.inventory.ItemStack horn = null;
                         if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, pl.getInventory().getItemInMainHand()))
                             horn = pl.getInventory().getItemInMainHand();
+                        if (horn == null) {
+                            org.bukkit.inventory.ItemStack oh = pl.getInventory().getItemInOffHand();
+                            if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, oh)) horn = oh;
+                        }
                         if (horn == null) for (org.bukkit.inventory.ItemStack it : pl.getInventory().getStorageContents()) {
                             if ((boolean) call(mm, "isHorn", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, it)) { horn = it; break; }
                         }
-                        if (horn == null) { sender.sendMessage("uitest militia blowitem nohorn"); return true; }
-                        var ev = new org.bukkit.event.player.PlayerInteractEvent(pl, org.bukkit.event.block.Action.RIGHT_CLICK_AIR,
-                                horn, null, org.bukkit.block.BlockFace.SELF, org.bukkit.inventory.EquipmentSlot.HAND);
+                        if (horn == null) { sender.sendMessage("uitest militia blowblock nohorn"); return true; }
+                        Block b = pl.getWorld().getBlockAt(Integer.parseInt(args[3]), Integer.parseInt(args[4]), Integer.parseInt(args[5]));
+                        var ev = new org.bukkit.event.player.PlayerInteractEvent(pl, org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK,
+                                horn, b, org.bukkit.block.BlockFace.UP, org.bukkit.inventory.EquipmentSlot.HAND);
                         Bukkit.getPluginManager().callEvent(ev);
-                        sender.sendMessage("uitest militia blowitem cancelled=" + (ev.isCancelled() ? 1 : 0));
+                        sender.sendMessage("uitest militia blowblock mat=" + b.getType().name() + " cancelled=" + (ev.isCancelled() ? 1 : 0));
                     }
                     default -> sender.sendMessage("用法：/uitest militia info|rclick|blow ...");
                 }
@@ -573,6 +601,51 @@ public final class UITest extends JavaPlugin {
                         if (args.length < 3) { sender.sendMessage("用法：/uitest rumor notecamp <玩家>"); return true; }
                         Player pl = Bukkit.getPlayerExact(args[2]);
                         sender.sendMessage("uitest rumor notecamp " + str(rm, "debugHeldNoteCamp", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "notepdc" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest rumor notepdc <玩家>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        sender.sendMessage("uitest rumor notepdc " + str(rm, "debugNotePdc", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "age" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest rumor age <id> <days>"); return true; }
+                        boolean ok = (boolean) call(rm, "debugAgeCamp", new Class<?>[]{String.class, int.class}, args[2], Integer.parseInt(args[3]));
+                        sender.sendMessage("uitest rumor age ok=" + (ok ? 1 : 0));
+                    }
+                    case "prune" -> sender.sendMessage("uitest rumor prune " + str(rm, "debugPrune", new Class<?>[]{}));
+                    case "openbarrel" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest rumor openbarrel <玩家> <id>"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        boolean ok = (boolean) call(rm, "debugOpenBarrel", new Class<?>[]{Player.class, String.class}, pl, args[3]);
+                        sender.sendMessage("uitest rumor openbarrel ok=" + (ok ? 1 : 0));
+                    }
+                    case "noteblock" -> {
+                        if (args.length < 6) { sender.sendMessage("用法：/uitest rumor noteblock <玩家> <x> <y> <z> [off]"); return true; }
+                        Player pl = Bukkit.getPlayerExact(args[2]);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        boolean off = args.length > 6 && (args[6].equalsIgnoreCase("off") || args[6].equals("1"));
+                        org.bukkit.inventory.ItemStack note = null;
+                        if (off) {
+                            org.bukkit.inventory.ItemStack oh = pl.getInventory().getItemInOffHand();
+                            if ((boolean) call(rm, "isNote", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, oh)) note = oh;
+                        } else {
+                            if ((boolean) call(rm, "isNote", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, pl.getInventory().getItemInMainHand()))
+                                note = pl.getInventory().getItemInMainHand();
+                            if (note == null) for (org.bukkit.inventory.ItemStack it : pl.getInventory().getStorageContents()) {
+                                if ((boolean) call(rm, "isNote", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, it)) { note = it; break; }
+                            }
+                            if (note == null) {
+                                org.bukkit.inventory.ItemStack oh = pl.getInventory().getItemInOffHand();
+                                if ((boolean) call(rm, "isNote", new Class<?>[]{org.bukkit.inventory.ItemStack.class}, oh)) note = oh;
+                            }
+                        }
+                        if (note == null) { sender.sendMessage("uitest rumor noteblock nonote"); return true; }
+                        Block b = pl.getWorld().getBlockAt(Integer.parseInt(args[3]), Integer.parseInt(args[4]), Integer.parseInt(args[5]));
+                        var ev = new org.bukkit.event.player.PlayerInteractEvent(pl, org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK,
+                                note, b, org.bukkit.block.BlockFace.UP, off ? org.bukkit.inventory.EquipmentSlot.OFF_HAND : org.bukkit.inventory.EquipmentSlot.HAND);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        sender.sendMessage("uitest rumor noteblock mat=" + b.getType().name() + " cancelled=" + (ev.isCancelled() ? 1 : 0));
                     }
                     default -> sender.sendMessage("用法：/uitest rumor info|camp|loot|open|usenote|tick ...");
                 }

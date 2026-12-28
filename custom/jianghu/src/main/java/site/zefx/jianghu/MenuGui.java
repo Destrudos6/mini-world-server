@@ -569,6 +569,7 @@ final class MenuGui implements Listener {
 
     // ---------- 民兵号令与单兵指令（没有原生 Dialog 时的箱子界面） ----------
     void openMilitiaHub(Player p) {
+        if (plugin.militia != null && !plugin.militia.isEnabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return; }
         Gui g = create("militiahub", 4, "民兵号令");
         List<String> lore = new ArrayList<>();
         int loaded = plugin.militia == null ? 0 : plugin.militia.countOwnedLoaded(p.getUniqueId());
@@ -601,6 +602,7 @@ final class MenuGui implements Listener {
     }
 
     void openMilitia(Player p, java.util.UUID id) {
+        if (plugin.militia != null && !plugin.militia.isEnabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return; }
         if (plugin.militia == null || !plugin.militia.militiaExists(id)) {
             openMilitiaHub(p);
             return;
@@ -637,6 +639,7 @@ final class MenuGui implements Listener {
 
     // ---------- 传闻奇遇（旧客户端箱子界面） ----------
     void openRumors(Player p) {
+        if (plugin.rumors != null && !plugin.rumors.isEnabled()) { JiangHu.msg(p, "&e传闻奇遇当前没有开启。"); return; }
         Gui g = create("rumors", 3, "传闻奇遇");
         if (plugin.rumors != null) {
             String[] info = plugin.rumors.rumorInfoLines(p).toArray(new String[0]);

@@ -108,6 +108,10 @@ final class MilitiaManager implements Listener {
         long nextLegAt;
         long lastRallyCatchup;
         long rallyAwaySince;
+        long rallyStuckSince;
+        long rallySampleAt;
+        double rallyLastX;
+        double rallyLastZ;
     }
 
     private final JiangHu plugin;
@@ -195,7 +199,7 @@ final class MilitiaManager implements Listener {
     public void onPrepareCraft(PrepareItemCraftEvent e) {
         Recipe r = e.getRecipe();
         if (r instanceof org.bukkit.Keyed k && recipeKey.equals(k.getKey())) {
-            e.getInventory().setResult(plugin.moonItems.create("militia_badge", 1));
+            e.getInventory().setResult(enabled() ? plugin.moonItems.create("militia_badge", 1) : null);
         }
     }
 
@@ -288,18 +292,33 @@ final class MilitiaManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOW)
     public void onHornUse(PlayerInteractEvent e) {
-        if (!enabled() || e.getHand() != EquipmentSlot.HAND || !isHorn(e.getItem())) return;
-        if (e.getAction() != Action.RIGHT_CLICK_AIR && e.getAction() != Action.RIGHT_CLICK_BLOCK) return;
+        if (!enabled()) return;
+        Action action = e.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
+        if (!isHorn(e.getItem())) return;
+        // 主手也是号角时交给主手那次事件，避免主副手各触发一次
+        if (e.getHand() == EquipmentSlot.OFF_HAND && isHorn(e.getPlayer().getInventory().getItemInMainHand())) return;
+        // 右键箱子/按钮等可交互方块放行，不拦方块自己的交互也不吹号
+        if (action == Action.RIGHT_CLICK_BLOCK && isInteractiveBlock(e.getClickedBlock())) return;
         // 取消原版山羊角的长按吹奏/冷却，改用我们自己的一次广播号令
         e.setCancelled(true);
-        Player p = e.getPlayer();
-        blowHorn(p);
+        blowHorn(e.getPlayer());
+    }
+
+    private static boolean isInteractiveBlock(org.bukkit.block.Block b) {
+        if (b == null) return false;
+        Material m = b.getType();
+        return m.isInteractable()
+                || b.getState() instanceof org.bukkit.block.Container
+                || org.bukkit.Tag.SIGNS.isTagged(m) || org.bukkit.Tag.BEDS.isTagged(m);
     }
 
     @EventHandler(priority = EventPriority.LOW)
     public void onHornPrepareCraft(PrepareItemCraftEvent e) {
         Recipe r = e.getRecipe();
-        if (r instanceof org.bukkit.Keyed k && hornRecipeKey.equals(k.getKey())) e.getInventory().setResult(createHorn(1));
+        if (r instanceof org.bukkit.Keyed k && hornRecipeKey.equals(k.getKey())) {
+            e.getInventory().setResult(enabled() ? createHorn(1) : null);
+        }
     }
 
     /** 吹一次号：若名下有集结中的民兵则全体归位；否则召集周围 rally-radius 内的民兵向自己靠拢 */
@@ -1374,18 +1393,37 @@ final class MilitiaManager implements Listener {
         }
     }
 
-    /** 集结跟随：围绕主人按 slot 黄金角散开成一圈，不挤在一起；被墙/山挡住 32 格以上才安全追位传送 */
+    /** 集结跟随：围绕主人按 slot 黄金角散开成一圈，不挤在一起；只有真的被挡住走不动才安全追位传送，且不超过 rally-max-distance */
     private void followOwner(Villager v, State st, Player owner, long now) {
         if (!owner.getWorld().equals(v.getWorld())) return;
         double angle = Math.toRadians((st.slot % 64) * 137.508);
         double rad = 2.4 + (st.slot % 4) * 0.6;
         Location goal = groundNear(owner.getLocation().clone().add(Math.cos(angle) * rad, 0, Math.sin(angle) * rad));
-        double dOwnerSq = v.getLocation().distanceSquared(owner.getLocation());
-        if (dOwnerSq > 32 * 32 && now - st.lastRallyCatchup >= 3500) {
+        Location vl = v.getLocation();
+        double dOwnerSq = vl.distanceSquared(owner.getLocation());
+        double maxD = Math.max(32, cfg("rally-max-distance", 120));
+        boolean withinMax = dOwnerSq <= maxD * maxD;
+        // 没进展检测：每 1.5 秒采样一次位置，连续没挪动 1 格以上超过 3 秒算卡住（正常赶路不传送）
+        if (st.rallySampleAt == 0) {
+            st.rallySampleAt = now;
+            st.rallyLastX = vl.getX();
+            st.rallyLastZ = vl.getZ();
+            st.rallyStuckSince = 0;
+        } else if (now - st.rallySampleAt >= 1500) {
+            boolean moved = Math.hypot(vl.getX() - st.rallyLastX, vl.getZ() - st.rallyLastZ) >= 1.0;
+            if (moved) st.rallyStuckSince = 0;
+            else if (st.rallyStuckSince == 0) st.rallyStuckSince = now;
+            st.rallySampleAt = now;
+            st.rallyLastX = vl.getX();
+            st.rallyLastZ = vl.getZ();
+        }
+        boolean stuck = st.patrolFails >= 3 || (st.rallyStuckSince > 0 && now - st.rallyStuckSince >= 3000);
+        if (withinMax && vl.distanceSquared(goal) > 3 * 3 && stuck && now - st.lastRallyCatchup >= 3500) {
             st.lastRallyCatchup = now;
             if (safeCatchupTeleport(v, goal)) {
                 st.patrolTarget = null;
                 st.patrolFails = 0;
+                st.rallyStuckSince = 0;
                 st.nextPath = now + 800;
                 return;
             }
@@ -1418,7 +1456,7 @@ final class MilitiaManager implements Listener {
         }
     }
 
-    /** 召集/回防跨地形卡住时的兜底：在目标点附近找一块能站的地再传过去，绝不传进墙或岩浆 */
+    /** 召集/回防跨地形卡住时的兜底：在目标点附近找一块能站的地再传过去，绝不传进墙、岩浆或玩家领地（查询失败也保守跳过） */
     private boolean safeCatchupTeleport(Villager v, Location near) {
         if (near == null || near.getWorld() == null || !near.getWorld().equals(v.getWorld())) return false;
         for (int i = 0; i < 8; i++) {
@@ -1426,6 +1464,7 @@ final class MilitiaManager implements Listener {
             double r = i == 0 ? 0 : 2.0;
             Location c = groundNear(near.clone().add(Math.cos(a) * r, 0, Math.sin(a) * r));
             if (c == null || c.getWorld() == null) continue;
+            if (!Boolean.FALSE.equals(plugin.moonItems.claimState(c))) continue;
             if (isSafeStand(c) && v.teleport(c)) {
                 Mannequin m = resolveVisual(v.getUniqueId());
                 if (m != null) m.teleport(c);
@@ -1610,6 +1649,8 @@ final class MilitiaManager implements Listener {
         st.patrolFails = 0;
         st.nextPath = 0;
         st.rallyAwaySince = 0;
+        st.rallyStuckSince = 0;
+        st.rallySampleAt = 0;
         saveOrder(v, st);
         refreshName(v, st);
     }
@@ -1624,6 +1665,8 @@ final class MilitiaManager implements Listener {
         st.nextLegAt = 0;
         st.nextPath = 0;
         st.rallyAwaySince = 0;
+        st.rallyStuckSince = 0;
+        st.rallySampleAt = 0;
         stopIfPathing(v);
         clearTarget(v, st);
         saveOrder(v, st);
@@ -1644,6 +1687,7 @@ final class MilitiaManager implements Listener {
     }
 
     void menuEndRally(Player p) {
+        if (!enabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return; }
         int n = endRallyFor(p);
         if (n > 0) playHornSound(p, 0.85f);
         JiangHu.msg(p, n > 0 ? "&a已让 " + n + " 名集结中的民兵返回各自原来的岗位和命令。" : "&e当前没有处于集结跟随状态的民兵。");
@@ -1651,6 +1695,7 @@ final class MilitiaManager implements Listener {
 
     /** 全体远程集结（菜单/备用命令）：当前世界里所有你的民兵都向你靠拢，不限 64 格 */
     int rallyRemote(Player p) {
+        if (!enabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return 0; }
         int n = 0, otherDim = 0;
         for (State st : new ArrayList<>(states.values())) {
             if (!p.getUniqueId().equals(ownerOf(st))) continue;
@@ -1706,6 +1751,7 @@ final class MilitiaManager implements Listener {
 
     // ---------- 右键指挥与菜单/命令数据 ----------
     private void handleMilitiaInteract(Player p, Villager v, ItemStack held, boolean sneaking) {
+        if (!enabled()) return;
         long now = System.currentTimeMillis();
         Long last = clickDebounce.get(p.getUniqueId());
         if (last != null && now - last < 350) return; // PlayerInteractAtEntityEvent 与主副手重复派发只算一次
@@ -1751,12 +1797,14 @@ final class MilitiaManager implements Listener {
     }
 
     void openMilitiaUi(Player p, UUID id) {
+        if (!enabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return; }
         if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p))
             plugin.dialogMenus().openMilitia(p, id);
         else plugin.menuGui.openMilitia(p, id);
     }
 
     void openHubUi(Player p) {
+        if (!enabled()) { JiangHu.msg(p, "&e民兵系统当前没有开启"); return; }
         if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p))
             plugin.dialogMenus().openMilitiaHub(p);
         else plugin.menuGui.openMilitiaHub(p);
@@ -1852,7 +1900,38 @@ final class MilitiaManager implements Listener {
         return militiaOrderInternal(p == null ? null : p.getName(), id, action, null, true);
     }
 
+    private static boolean knownOrderAction(String action) {
+        return switch (action) {
+            case "stand_here", "stand_at_player", "standat", "patrol_here", "patrolat", "guard", "set_home",
+                 "follow", "rally", "unrally", "unrally_one" -> true;
+            default -> false;
+        };
+    }
+
+    /** 集结跟随的前置检查：主人必须在线、下令者必须是主人本人、必须和民兵同世界（避免提示「已集结」后立刻被归位） */
+    private String followBlockReason(Player actor, Villager v, State st) {
+        UUID ownerId = ownerOf(st);
+        Player owner = ownerId == null ? null : Bukkit.getPlayer(ownerId);
+        if (owner == null || !owner.isOnline()) {
+            return "这只民兵的主人现在不在线，没法集结跟随；等他上线后再下令吧（可以先用驻守 / 巡逻 / 常态守卫）";
+        }
+        if (actor != null && !actor.getUniqueId().equals(ownerId)) {
+            return "只有民兵的主人本人可以下令集结跟随（管理员可以用驻守 / 巡逻 / 常态守卫）";
+        }
+        if (v.getWorld() == null || owner.getWorld() == null || !v.getWorld().equals(owner.getWorld())) {
+            return "民兵和主人现在不在同一个世界，没法集结跟随";
+        }
+        return null;
+    }
+
     private String militiaOrderInternal(String playerName, UUID id, String action, double[] coords, boolean needOwnerCheck) {
+        if (!enabled()) {
+            if (playerName != null) {
+                Player pp = Bukkit.getPlayerExact(playerName);
+                if (pp != null) JiangHu.msg(pp, "&e民兵系统当前没有开启");
+            }
+            return null;
+        }
         Entity en = id == null ? null : Bukkit.getEntity(id);
         if (!(en instanceof Villager v) || !v.isValid() || v.isDead() || !isMilitia(v)) {
             if (playerName != null) {
@@ -1866,7 +1945,18 @@ final class MilitiaManager implements Listener {
             JiangHu.msg(actor, "&c只有主人才可以指挥这只民兵");
             return null;
         }
+        if (!knownOrderAction(action)) {
+            if (actor != null) JiangHu.msg(actor, "&c不认识的命令模式：&f" + action + "&c（可用：guard 常态守卫 / stand 驻守 / stand_here 就地驻守 / patrol 巡逻 / follow 集结跟随 / unrally 归位）");
+            return null;
+        }
         State st = stateOf(v);
+        if (action.equals("follow") || action.equals("rally")) {
+            String reason = followBlockReason(actor, v, st);
+            if (reason != null) {
+                if (actor != null) JiangHu.msg(actor, "&e" + reason);
+                return null;
+            }
+        }
         String msg = applyOrderAction(actor, v, st, action, coords);
         if (msg != null) {
             saveOrder(v, st);
@@ -1960,9 +2050,7 @@ final class MilitiaManager implements Listener {
             }
             case "follow", "rally" -> {
                 enterRally(actor, v, st, false);
-                Player owner = ownerPlayer(st);
-                return owner != null ? "已集结跟随：他会向你（主人）身边靠拢并护卫，主人退出游戏会自动归位"
-                        : "已切到集结跟随，主人上线后向他靠拢";
+                return "已集结跟随：他会向你（主人）身边靠拢并护卫，主人退出游戏会自动归位";
             }
             case "unrally", "unrally_one" -> {
                 if (st.mode == OrderMode.RALLY) restoreFromRally(v, st);
@@ -2011,6 +2099,7 @@ final class MilitiaManager implements Listener {
 
     /** /jh militia ...（args[0] 是 militia；支持控制台与玩家） */
     boolean command(CommandSender sender, String[] args) {
+        if (!enabled()) { JiangHu.msg(sender, "&e民兵系统当前没有开启"); return true; }
         String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
         switch (sub) {
             case "", "menu", "菜单" -> {
@@ -2081,7 +2170,7 @@ final class MilitiaManager implements Listener {
                         };
                     }
                     String msg = militiaOrderInternal(actor != null ? actor.getName() : null, v.getUniqueId(), action, coords, !(sender instanceof Player));
-                    if (msg == null) sender.sendMessage("这个命令格式不对或缺少玩家位置：" + String.join(" ", args));
+                    if (msg == null) sender.sendMessage("命令没有执行成功（可能命令模式不对、缺少玩家位置、目标主人离线或不在同一世界）：" + String.join(" ", args));
                     else if (!(sender instanceof Player)) sender.sendMessage("[民兵指令] " + msg);
                     return true;
                 }
@@ -2089,12 +2178,13 @@ final class MilitiaManager implements Listener {
                     sender.sendMessage("控制台请指定目标选择器：/jh militia order <选择器> <模式> [坐标]");
                     return true;
                 }
-                String act = switch (args[2].toLowerCase(Locale.ROOT)) {
+                String raw = args[2].toLowerCase(Locale.ROOT);
+                String act = switch (raw) {
                     case "stand", "驻守" -> "stand_at_player";
                     case "guard", "守卫", "常态" -> "guard";
                     case "follow", "rally", "跟随", "集结" -> "follow";
                     case "unrally", "归位" -> "unrally";
-                    default -> act2(sub);
+                    default -> act2(raw);
                 };
                 Villager near = nearestOwned(p, 12);
                 if (near == null) { JiangHu.msg(p, "&e12 格内找不到你的民兵（对准民兵右键可以直接指挥他）"); return true; }
@@ -2114,6 +2204,10 @@ final class MilitiaManager implements Listener {
             case "stand_here", "就地驻守" -> "stand_here";
             default -> s;
         };
+    }
+
+    boolean isEnabled() {
+        return enabled();
     }
 
     private static boolean isUuid(String s) {

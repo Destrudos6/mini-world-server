@@ -397,6 +397,64 @@ export default {
     t.check(/militia_order_mode/.test(bukkitValues) && /militia_post/.test(bukkitValues),
       "指令模式与驻守点已写入村民实体持久化数据（BukkitValues），区块重载后仍然保留");
 
+    // ---------- 玩家命令 stand_here / patrol、未知模式、管理员 follow 拒绝 ----------
+    t.step("玩家命令 /jh militia order stand_here 与 patrol 生效；未知模式给中文提示；管理员不能对别人的民兵下令 follow");
+    const m1Cmd = await mInfo(t, "mo1");
+    await t.server.cmd(`minecraft:tp TestPlayer ${m1Cmd.x + 6} ${m1Cmd.y} ${m1Cmd.z}`, /Teleported TestPlayer/, 5000);
+    await t.sleep(500);
+    const mSH = p.cmd("jh militia order stand_here");
+    await p.waitMsg(/已驻守：民兵留在当前位置/, 8000, mSH);
+    await t.sleep(300);
+    const afterSH = await mInfo(t, "mo1");
+    t.check(afterSH.mode === "STAND" && afterSH.post != null, `玩家命令 stand_here 生效（mode=${afterSH.mode} post=${afterSH.post?.x},${afterSH.post?.y},${afterSH.post?.z}）`);
+    const mPat = p.cmd("jh militia order patrol");
+    await p.waitMsg(/已设为两点巡逻/, 8000, mPat);
+    await t.sleep(300);
+    const afterPat = await mInfo(t, "mo1");
+    t.check(afterPat.mode === "PATROL" && afterPat.patB != null,
+      `玩家命令 patrol 生效（mode=${afterPat.mode} patB=${afterPat.patB?.x},${afterPat.patB?.y},${afterPat.patB?.z}）`);
+    const cmdPlayerBlock = { x: Math.floor(m1Cmd.x + 6) + 0.5, z: Math.floor(m1Cmd.z) + 0.5 };
+    t.check(afterPat.patB != null && Math.abs(afterPat.patB.x - cmdPlayerBlock.x) <= 1.5 && Math.abs(afterPat.patB.z - cmdPlayerBlock.z) <= 1.5,
+      "玩家命令 patrol 的终点 B 落在玩家脚下附近");
+    const mBad = p.cmd("jh militia order teleport_all");
+    await p.waitMsg(/不认识的命令模式/, 8000, mBad);
+    t.eq((await mInfo(t, "mo1")).mode, "PATROL", "未知命令模式明确提示且不改动当前模式");
+    await p.cmd("jh militia order guard");
+    await waitFor(t, 5000, 200, async () => (await mInfo(t, "mo1")).mode === "GUARD" ? true : null, "玩家命令 guard 恢复常态守卫");
+
+    await adminOn(t, h);
+    hAdmin = true;
+    await tp(t, h, m1Cmd.x + 2, m1Cmd.y, m1Cmd.z);
+    const mAdminFollow = h.cmd("jh militia order @e[tag=mo1,limit=1] follow");
+    await h.waitMsg(/只有民兵的主人本人可以下令集结跟随/, 8000, mAdminFollow);
+    await t.sleep(300);
+    t.eq((await mInfo(t, "mo1")).mode, "GUARD", "管理员（非主人）对别人的民兵下令 follow 被拒绝且不进入 RALLY");
+    await adminOff(t, h);
+    hAdmin = false;
+
+    // ---------- 号角：副手响应、右键可交互方块放行、普通方块取消并执行 ----------
+    t.step("号角：副手也能吹响；右键箱子放行不吹号；右键普通方块取消原版并执行归位");
+    const hbx = ax + 2, hby = ay, hbz = az + 2;
+    await t.server.cmd(`minecraft:setblock ${hbx} ${hby} ${hbz} minecraft:chest`);
+    await t.sleep(300);
+    const bOff = await t.server.cmd("uitest militia blowitem TestPlayer off", /uitest militia blowitem/, 8000);
+    t.check(/cancelled=1 slot=off/.test(bOff), `副手号角右键空气也能触发号令并取消原版（${bOff.trim()}）`);
+    await p.waitMsg(/集结号吹响：3 名附近的民兵向你靠拢/, 8000);
+    await t.sleep(400);
+    for (const tg of ["mo1", "mo2", "mo3"]) t.eq((await mInfo(t, tg)).mode, "RALLY", `${tg} 被副手号角集结进入 RALLY`);
+    await t.sleep(900);
+    const bChest = await t.server.cmd(`uitest militia blowblock TestPlayer ${hbx} ${hby} ${hbz}`, /uitest militia blowblock/, 8000);
+    t.check(/mat=CHEST cancelled=0/.test(bChest), `号角右键箱子（可交互方块）事件放行不取消（${bChest.trim()}）`);
+    await t.sleep(300);
+    for (const tg of ["mo1", "mo2", "mo3"]) t.eq((await mInfo(t, tg)).mode, "RALLY", `右键箱子没有误吹归位号（${tg} 仍 RALLY）`);
+    await t.server.cmd(`minecraft:setblock ${hbx} ${hby} ${hbz} minecraft:dirt`);
+    await t.sleep(300);
+    const bDirt = await t.server.cmd(`uitest militia blowblock TestPlayer ${hbx} ${hby} ${hbz}`, /uitest militia blowblock/, 8000);
+    t.check(/mat=DIRT cancelled=1/.test(bDirt), `号角右键普通方块取消原版并执行号令（${bDirt.trim()}）`);
+    await p.waitMsg(/归位号吹响：3 名民兵返回各自原来的岗位/, 8000);
+    await t.sleep(400);
+    await waitFor(t, 5000, 200, async () => (await mInfo(t, "mo1")).mode === "GUARD" && (await mInfo(t, "mo2")).mode === "PATROL" && (await mInfo(t, "mo3")).mode === "GUARD" ? true : null, "普通方块吹号后三人归位恢复原模式");
+
     // 清理测试生物与场地状态，避免影响共享服后续剧本
     for (const tg of ["mo1", "mo2", "mo3"]) {
       await t.server.cmd(`minecraft:damage @e[tag=${tg},limit=1] 1000 minecraft:generic`).catch(() => {});

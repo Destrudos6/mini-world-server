@@ -1854,7 +1854,9 @@ public final class JiangHu extends JavaPlugin implements Listener {
             return;
         }
         String cmd = c[0].trim();
-        if (canonicalLabel(cmd).equals("abandonallclaims")) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
+        String[] parts = cmd.split("\\s+");
+        if (canonicalLabel(cmd).equals("abandonallclaims")
+                && (parts.length < 2 || !parts[1].equalsIgnoreCase("confirm"))) cmd += " confirm"; // 已经确认过了，GriefPrevention 还要再带 confirm
         if (paidGate(p, cmd) && tpGate(p, cmd)) p.performCommand(cmd);
     }
 

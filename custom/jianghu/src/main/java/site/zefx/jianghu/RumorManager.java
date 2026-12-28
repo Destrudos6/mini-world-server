@@ -30,6 +30,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
@@ -80,6 +81,14 @@ final class RumorManager implements Listener {
             Material.GRASS_BLOCK, Material.DIRT, Material.COARSE_DIRT, Material.ROOTED_DIRT,
             Material.PODZOL, Material.MYCELIUM, Material.SAND, Material.RED_SAND,
             Material.GRAVEL, Material.STONE, Material.DIRT_PATH, Material.MOSS_BLOCK, Material.SNOW_BLOCK);
+
+    /** 选营地时拒绝 footprint 内已有的人工方块（容器用 BlockState instanceof Container 另行判断） */
+    private static final Set<Material> ARTIFICIAL_BLOCKS = Set.of(
+            Material.CRAFTING_TABLE, Material.FLETCHING_TABLE, Material.SMITHING_TABLE, Material.CARTOGRAPHY_TABLE,
+            Material.LOOM, Material.STONECUTTER, Material.GRINDSTONE, Material.ANVIL, Material.CHIPPED_ANVIL,
+            Material.DAMAGED_ANVIL, Material.BELL, Material.LODESTONE, Material.ENCHANTING_TABLE,
+            Material.BREWING_STAND, Material.CAULDRON, Material.WATER_CAULDRON, Material.LAVA_CAULDRON,
+            Material.POWDER_SNOW_CAULDRON, Material.CHEST, Material.TRAPPED_CHEST, Material.BARREL);
 
     private static final String[][] BOOK_POOL = {
             {"mending", "1"}, {"frost_walker", "2"}, {"depth_strider", "3"}, {"respiration", "3"},
@@ -282,6 +291,8 @@ final class RumorManager implements Listener {
     private void tickWithMode(boolean allowNewChunks) {
         if (!isEnabled()) return;
         long now = System.currentTimeMillis();
+        // 低频清理独立于自动生成是否成功/是否到点：超期记录、被拆掉的箱子、过期限购计数都顺手剪掉
+        if (pruneOldRecords(now)) save();
         if (now < nextSpawnAt) return;
         if (!plugin.getConfig().getBoolean("rumors.auto-spawn-enabled", true)) {
             nextSpawnAt = now + 10 * 60_000L;
@@ -295,7 +306,7 @@ final class RumorManager implements Listener {
         autoSpawnBatch(allowNewChunks);
     }
 
-    /** 周期批量生成 1～2 处（受 max-active-camps 上限约束）；allowNewChunks=false 时优先只用已生成区块，不触发地形生成 */
+    /** 周期批量生成 1～2 处（受 max-active-camps 上限约束）；allowNewChunks=false 时只选已加载区块 */
     int autoSpawnBatch(boolean allowNewChunks) {
         long now = System.currentTimeMillis();
         World w = overworld();
@@ -316,34 +327,61 @@ final class RumorManager implements Listener {
         for (int i = 0; i < want; i++) {
             Location anchor = randomOverworldPlayerLoc(w);
             Camp c = spawnCamp(anchor, null, null, null, false, false);
-            // 若玩家周围附近全还没生成过区块（比如新服），允许一次性少量生成区块兜底
+            // allowNewChunks=true 仅用于测试/兜底：每次 spawnCamp 最多同步加载 1 个区块（随机点会先对齐到单区块 footprint）
             if (c == null && allowNewChunks) c = spawnCamp(anchor, null, null, null, true, false);
             if (c != null) spawned++;
         }
         long interval = Math.max(1, cfgInt("auto-spawn-interval-hours", 36)) * 3600_000L;
         if (spawned == 0 && !allowNewChunks) {
-            // 已生成区块里没挑到自然地皮时，允许一次性少量生成区块补一次
+            // 已加载区块里没挑到自然地皮时，允许有界兜底一次（每次 spawnCamp 最多加载 1 个区块），下轮再试
             for (int i = spawned; i < want; i++) {
                 Camp c = spawnCamp(randomOverworldPlayerLoc(w), null, null, null, true, false);
                 if (c != null) spawned++;
             }
         }
         nextSpawnAt = spawned > 0 ? now + interval : now + 30 * 60_000L;
-        pruneOldRecords(now);
         save();
         return spawned;
     }
 
-    private void pruneOldRecords(long now) {
+    /** 返回是否有记录被删（调用方负责 save） */
+    private boolean pruneOldRecords(long now) {
         long maxAge = Math.max(1, cfgInt("track-days", 21)) * 86_400_000L;
         List<String> drop = new ArrayList<>();
         for (Camp c : camps.values()) {
-            if (c.looted && now - c.createdAt > maxAge) drop.add(c.id);
+            if (now - c.createdAt > maxAge) drop.add(c.id);
+            else if (chestMissing(c)) drop.add(c.id);
         }
+        boolean changed = false;
         for (String id : drop) {
             Camp c = camps.remove(id);
-            if (c != null) for (String pos : c.containers) containerIndex.remove(c.world + ";" + pos);
+            if (c == null) continue;
+            changed = true;
+            for (String pos : c.containers) containerIndex.remove(c.world + ";" + pos);
+            if (!c.chest.isEmpty()) containerIndex.remove(c.world + ";" + c.chest);
         }
+        String today = today();
+        if (buyers.entrySet().removeIf(e -> !today.equals(e.getValue().day))) changed = true;
+        return changed;
+    }
+
+    /** 主奖励箱被拆/回档丢失时清掉记录；只在区块已加载时检查，绝不为了检查去同步加载区块 */
+    private boolean chestMissing(Camp c) {
+        if (c.chest == null || c.chest.isEmpty()) return false;
+        World w = Bukkit.getWorld(c.world);
+        if (w == null) return true;
+        String[] sp = c.chest.split(",");
+        if (sp.length != 3) return true;
+        int x, y, z;
+        try {
+            x = Integer.parseInt(sp[0]);
+            y = Integer.parseInt(sp[1]);
+            z = Integer.parseInt(sp[2]);
+        } catch (NumberFormatException e) {
+            return true;
+        }
+        if (!w.isChunkLoaded(x >> 4, z >> 4)) return false;
+        return !(w.getBlockAt(x, y, z).getState() instanceof Container);
     }
 
     private int freshCount() {
@@ -370,6 +408,7 @@ final class RumorManager implements Listener {
 
     // ---------- 购买纸条与读取线索 ----------
     void openRumorsUi(Player p) {
+        if (!isEnabled()) { JiangHu.msg(p, "&e传闻奇遇当前没有开启。"); return; }
         if (plugin.dialogMenus() != null && plugin.dialogMenus().supported(p)) plugin.dialogMenus().openRumors(p);
         else plugin.menuGui.openRumors(p);
     }
@@ -426,8 +465,19 @@ final class RumorManager implements Listener {
             JiangHu.msg(p, "&e今天你已经打听够了（每天最多 " + limit + " 张传闻纸条），明天再来行商这儿看看吧——绿宝石没扣。");
             return false;
         }
+        // 先查绿宝石再做任何选址/生成：不够就绝不新建营地、不扣东西
+        int price = priceEmeralds();
+        int have = countItem(p, Material.EMERALD);
+        if (have < price) {
+            JiangHu.msg(p, "&c绿宝石不够：一张传闻纸条要 " + price + " 颗绿宝石，你背包里只有 " + have + " 颗（没扣你东西）。");
+            return false;
+        }
         Set<String> heldCamps = new HashSet<>();
-        for (ItemStack it : p.getInventory().getStorageContents()) {
+        List<ItemStack> held = new ArrayList<>();
+        for (ItemStack it : p.getInventory().getStorageContents()) if (it != null) held.add(it);
+        ItemStack off = p.getInventory().getItemInOffHand();
+        if (off != null) held.add(off);
+        for (ItemStack it : held) {
             if (!isNote(it)) continue;
             String cid = it.getItemMeta().getPersistentDataContainer().get(noteCampKey, PersistentDataType.STRING);
             if (cid != null) heldCamps.add(cid);
@@ -439,14 +489,14 @@ final class RumorManager implements Listener {
         Camp target = null;
         if (fresh.isEmpty()) {
             // 服务器还没有任何营地（如新服或全被翻完）时，为这位客人现场在野外找一处合适的营地
-            Location anchor = p.getWorld().getEnvironment() == World.Environment.NORMAL ? p.getLocation() : null;
-            target = spawnCamp(anchor, null, null, null, true, false);
+            boolean inOverworld = p.getWorld().getEnvironment() == World.Environment.NORMAL;
+            Location anchor = inOverworld ? p.getLocation() : null; // 非主世界用主世界出生点（spawnCamp 内 base=null 即取主世界出生点）
+            target = spawnCamp(anchor, null, null, null, false, false);
+            if (target == null) target = spawnCamp(anchor, null, null, null, true, false);
             if (target == null) {
-                // 玩家脚下附近找不到自然点，回到主世界随机位置再找一轮
-                target = spawnCamp(null, null, null, null, true, false);
-            }
-            if (target == null) {
-                JiangHu.msg(p, "&e外头这会儿风声很紧，行商还没打听出新的落脚点，过半小时再来看看——绿宝石没扣。");
+                JiangHu.msg(p, inOverworld
+                        ? "&e你附近已加载的野外还没找到能落脚的地方——往野外走走再试，或者过会儿再来，绿宝石没扣。"
+                        : "&e你现在不在主世界，主世界那边还没找到新的落脚点，回主世界走走或过会儿再来——绿宝石没扣。");
                 return false;
             }
         } else {
@@ -467,18 +517,13 @@ final class RumorManager implements Listener {
             }
             target = candidates.get(random.nextInt(candidates.size()));
         }
-        int price = priceEmeralds();
-        int have = countItem(p, Material.EMERALD);
-        if (have < price) {
-            JiangHu.msg(p, "&c绿宝石不够：一张传闻纸条要 " + price + " 颗绿宝石，你背包里只有 " + have + " 颗（没扣你东西）。");
-            return false;
-        }
         takeEmerald(p, price);
         giveOrDrop(p, createNote(target));
         buyers.put(p.getUniqueId(), new BuyRecord(today(), used + 1));
         save();
         p.getWorld().playSound(p.getLocation(), Sound.ENTITY_VILLAGER_YES, 0.8f, 1.2f);
-        JiangHu.msg(p, "&6传闻纸条已到手！&e" + staticHintFrom(target, p.getWorld().getSpawnLocation()));
+        World over = overworld();
+        JiangHu.msg(p, "&6传闻纸条已到手！&e" + staticHintFrom(target, over != null ? over.getSpawnLocation() : null));
         JiangHu.msg(p, "&7把纸条拿在手上或放背包里，右键它就能看从你当前位置出发怎么走过去（可反复查看，不消耗）。");
         return true;
     }
@@ -497,7 +542,7 @@ final class RumorManager implements Listener {
         m.addItemFlags(ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
         m.getPersistentDataContainer().set(noteKey, PersistentDataType.BYTE, (byte) 1);
         m.getPersistentDataContainer().set(noteCampKey, PersistentDataType.STRING, c.id);
-        m.getPersistentDataContainer().set(notePosKey, PersistentDataType.STRING, c.x + ";" + c.z);
+        // 只存营地 id（不存精确坐标）：坐标由服务端按 id 实时查 camps，客户端读组件拿不到 x;z
         m.getPersistentDataContainer().set(noteWorldKey, PersistentDataType.STRING, c.world);
         m.lore(List.of(
                 Component.text(staticHintFrom(c, overworld() != null ? overworld().getSpawnLocation() : null), NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
@@ -564,23 +609,36 @@ final class RumorManager implements Listener {
     }
 
     private void readNote(Player p, ItemStack note) {
-        String campId = note.getItemMeta().getPersistentDataContainer().get(noteCampKey, PersistentDataType.STRING);
-        String pos = note.getItemMeta().getPersistentDataContainer().get(notePosKey, PersistentDataType.STRING);
-        String worldName = note.getItemMeta().getPersistentDataContainer().get(noteWorldKey, PersistentDataType.STRING);
-        if (pos == null || !pos.contains(";")) { JiangHu.msg(p, "&e这张纸条上的字迹已经看不清了。"); return; }
+        ItemMeta meta = note.getItemMeta();
+        if (meta == null) { JiangHu.msg(p, "&e这张纸条上的字迹已经看不清了。"); return; }
+        String campId = meta.getPersistentDataContainer().get(noteCampKey, PersistentDataType.STRING);
+        String legacyPos = meta.getPersistentDataContainer().get(notePosKey, PersistentDataType.STRING);
+        String worldName = meta.getPersistentDataContainer().get(noteWorldKey, PersistentDataType.STRING);
+        Camp c = campId != null ? camps.get(campId) : null;
+        double tx, tz;
+        boolean legacy = false;
+        if (c != null) {
+            tx = c.x;
+            tz = c.z;
+        } else if (legacyPos != null && legacyPos.contains(";")) {
+            // 兼容老纸条：旧版 PDC 里直接存过 x;z
+            String[] sp = legacyPos.split(";");
+            try {
+                tx = Double.parseDouble(sp[0]);
+                tz = Double.parseDouble(sp[1]);
+            } catch (NumberFormatException e) {
+                JiangHu.msg(p, "&e纸条上的坐标数字看不清了。");
+                return;
+            }
+            legacy = true;
+        } else {
+            JiangHu.msg(p, "&e这张传闻纸条已经过时：对应的营地记录已被清理或失效了，去找行商再打听一张新的吧（这张纸条没消耗）。");
+            return;
+        }
         World targetW = worldName != null ? Bukkit.getWorld(worldName) : overworld();
         if (targetW == null) targetW = overworld();
         if (targetW == null || !p.getWorld().getName().equals(targetW.getName())) {
             JiangHu.msg(p, "&e传闻指向主世界的野外营地——你现在不在主世界，回主世界后再看纸条找路吧。");
-            return;
-        }
-        String[] sp = pos.split(";");
-        double tx, tz;
-        try {
-            tx = Double.parseDouble(sp[0]);
-            tz = Double.parseDouble(sp[1]);
-        } catch (NumberFormatException e) {
-            JiangHu.msg(p, "&e纸条上的坐标数字看不清了。");
             return;
         }
         double dx = tx - p.getLocation().getX(), dz = tz - p.getLocation().getZ();
@@ -607,9 +665,8 @@ final class RumorManager implements Listener {
         String distDesc = d < 64 ? "已经非常近了！周围约 64 格内找找帐篷、货车、营火或残石墙"
                 : "大约 " + ((int) Math.floor(d / 50.0) * 50) + "～" + ((int) Math.floor(d / 50.0) * 50 + 50) + " 格";
         String extra = "";
-        Camp c = campId != null ? camps.get(campId) : null;
         if (c != null && c.looted) extra = " &e（听说这处营地的补给已经被人翻过了，不过遗迹和风景还在）";
-        else if (c == null) extra = " &7（这是一张有些年头的旧纸条，按当时记下的位置推算，遗迹或许还在）";
+        else if (c == null && legacy) extra = " &7（这是一张有些年头的旧纸条，按当时记下的位置推算，遗迹或许还在）";
 
         JiangHu.msg(p, "&6传闻线索 &7(" + (campId == null ? "?" : campId) + ") &f：往 &b" + dir + " &f走，距离" + distDesc + "。&e" + turnText + "&r" + extra);
         p.sendActionBar(Component.text("传闻方向：" + dir + " · " + (d < 64 ? "<64格" : ((int) Math.floor(d / 50.0) * 50) + "-" + ((int) Math.floor(d / 50.0) * 50 + 50) + "格") + " · " + turnShort, NamedTextColor.GOLD));
@@ -639,14 +696,24 @@ final class RumorManager implements Listener {
         if (e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_AIR && e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK) return;
         ItemStack it = e.getItem();
         if (!isNote(it)) return;
+        // 主手也是纸条时交给主手那次事件，避免双触发
+        if (e.getHand() == EquipmentSlot.OFF_HAND && isNote(e.getPlayer().getInventory().getItemInMainHand())) return;
+        // 右键箱子/按钮等可交互方块放行，让方块自己的交互生效；只有空气或普通方块才读纸条
+        if (e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK && isInteractiveBlock(e.getClickedBlock())) return;
         e.setCancelled(true);
-        if (e.getHand() == EquipmentSlot.HAND) readNote(e.getPlayer(), it);
+        readNote(e.getPlayer(), it);
+    }
+
+    private static boolean isInteractiveBlock(Block b) {
+        if (b == null) return false;
+        Material m = b.getType();
+        return m.isInteractable() || b.getState() instanceof Container || Tag.SIGNS.isTagged(m) || Tag.BEDS.isTagged(m);
     }
 
     // ---------- 营地选址与原版方块建造 ----------
     /** 生成一处营地；forcedX/Z 不为空时只尝试该坐标点（仍严格遵守领地/水面/地形选址保护规则） */
     Camp spawnCamp(Location anchor, Integer kindOrNull, Integer forcedX, Integer forcedZ, boolean allowNewChunks, boolean ignoreSpacing) {
-        if (!isEnabled() && !allowNewChunks) return null;
+        if (!isEnabled()) return null;
         World w = overworld();
         if (w == null) return null;
         int kind = kindOrNull != null ? Math.max(0, Math.min(2, kindOrNull)) : random.nextInt(3);
@@ -654,6 +721,9 @@ final class RumorManager implements Listener {
         int minD = Math.max(24, cfgInt("min-distance", 450));
         int maxD = Math.max(minD + 10, cfgInt("max-distance", 1050));
         int attempts = forcedX != null ? 1 : Math.max(4, cfgInt("site-attempts", 32));
+        // allowNewChunks=true 时的同步区块加载预算：随机点对齐到单区块 footprint 最多加载 1 个区块；
+        // 指定坐标（spawnat）footprint 最多跨 4 个区块，只对第一个通过其他选址检查的候选一次性加载
+        int[] chunkLoadBudget = {forcedX != null ? 4 : 1};
         for (int i = 0; i < attempts; i++) {
             int cx, cz;
             if (forcedX != null) {
@@ -663,10 +733,10 @@ final class RumorManager implements Listener {
                 Location a = base != null ? base : w.getSpawnLocation();
                 double angle = random.nextDouble() * Math.PI * 2.0;
                 double dist = minD + random.nextDouble() * (maxD - minD);
-                cx = (int) Math.floor(a.getX() + Math.cos(angle) * dist);
-                cz = (int) Math.floor(a.getZ() + Math.sin(angle) * dist);
+                cx = alignToSingleChunk((int) Math.floor(a.getX() + Math.cos(angle) * dist));
+                cz = alignToSingleChunk((int) Math.floor(a.getZ() + Math.sin(angle) * dist));
             }
-            int baseY = checkSite(w, cx, cz, allowNewChunks, ignoreSpacing);
+            int baseY = checkSite(w, cx, cz, allowNewChunks, ignoreSpacing, chunkLoadBudget);
             if (baseY < 0) continue;
             Camp c = buildCamp(w, cx, baseY, cz, kind);
             if (c != null) {
@@ -678,19 +748,29 @@ final class RumorManager implements Listener {
         return null;
     }
 
+    /** 把中心对齐到 16 格区块内偏移 7 或 8 的位置，使 ±7 的 footprint 完整落在同一个区块里（偏移不超过 7 格） */
+    private static int alignToSingleChunk(int v) {
+        int r = Math.floorMod(v, 16);
+        if (r == 7 || r == 8) return v;
+        return r < 7 ? v + (7 - r) : v - (r - 8);
+    }
+
     /** 返回营地脚底部高度 baseY（地面方块顶面 +1），不合格返回 -1 */
-    private int checkSite(World w, int cx, int cz, boolean allowNewChunks, boolean ignoreSpacing) {
+    private int checkSite(World w, int cx, int cz, boolean allowNewChunks, boolean ignoreSpacing, int[] chunkLoadBudget) {
+        int spawnY = w.getSpawnLocation().getBlockY();
         WorldBorder wb = w.getWorldBorder();
-        Location cLoc = new Location(w, cx + 0.5, w.getSpawnLocation().getY(), cz + 0.5);
+        Location cLoc = new Location(w, cx + 0.5, spawnY, cz + 0.5);
         if (!wb.isInside(cLoc)) return -1;
         Location bc = wb.getCenter();
         double half = wb.getSize() / 2.0 - 24.0;
         if (Math.abs(cx - bc.getX()) > half || Math.abs(cz - bc.getZ()) > half) return -1;
 
-        // 领地保护：中心加四角全部不能在玩家领地内
-        int[][] claimPts = {{0, 0}, {-8, -7}, {8, -7}, {-8, 7}, {8, 7}};
-        for (int[] pt : claimPts) {
-            if (plugin.moonItems.inAnyClaim(new Location(w, cx + pt[0] + 0.5, w.getSpawnLocation().getY(), cz + pt[1] + 0.5))) return -1;
+        // 领地保护：整个 footprint 外扩 1 格、按 2 格网格逐点查（不再只查中心+四角），查询失败保守按领地内拒绝
+        for (int dx = -8; dx <= 8; dx += 2) {
+            for (int dz = -8; dz <= 8; dz += 2) {
+                Boolean claimed = plugin.moonItems.claimState(new Location(w, cx + dx + 0.5, spawnY, cz + dz + 0.5));
+                if (claimed == null || claimed) return -1;
+            }
         }
         int villageSafe = Math.max(32, cfgInt("village-safe-radius", 96));
         if (plugin.villages != null) {
@@ -713,12 +793,20 @@ final class RumorManager implements Listener {
             }
         }
 
-        // 区块检查：自动刷时不生成新区块（防卡顿），仅检查 16×16 覆盖建筑 footprint 的四个区块是否已存在
-        int[][] corners = {{-7, -7}, {7, -7}, {-7, 7}, {7, 7}, {0, 0}};
-        for (int[] pt : corners) {
-            int ccx = (cx + pt[0]) >> 4, ccz = (cz + pt[1]) >> 4;
-            if (!allowNewChunks && !w.isChunkGenerated(ccx, ccz)) return -1;
-            if (allowNewChunks && !w.isChunkLoaded(ccx, ccz)) w.getChunkAt(ccx, ccz);
+        // 区块检查：覆盖 15×15 footprint 的区块必须已加载（allowNewChunks=false 时绝不加载/生成区块）；
+        // allowNewChunks=true 时只按预算同步加载极少量区块，且后续 getHighestBlockAt/getBlockAt 只对已加载区块操作
+        int minCx = (cx - 7) >> 4, maxCx = (cx + 7) >> 4;
+        int minCz = (cz - 7) >> 4, maxCz = (cz + 7) >> 4;
+        int missing = 0;
+        for (int ccx = minCx; ccx <= maxCx; ccx++)
+            for (int ccz = minCz; ccz <= maxCz; ccz++)
+                if (!w.isChunkLoaded(ccx, ccz)) missing++;
+        if (missing > 0) {
+            if (!allowNewChunks || chunkLoadBudget[0] < missing) return -1;
+            chunkLoadBudget[0] -= missing;
+            for (int ccx = minCx; ccx <= maxCx; ccx++)
+                for (int ccz = minCz; ccz <= maxCz; ccz++)
+                    if (!w.isChunkLoaded(ccx, ccz)) w.getChunkAt(ccx, ccz);
         }
 
         // 地形采样：9 个采样点都必须是纯自然地面，无水体/岩浆/冰面/树干，高差不超过 max-slope
@@ -750,7 +838,36 @@ final class RumorManager implements Listener {
         // 实际中心脚下 y=baseY 若因四邻略高被埋了超过 maxSlope 也排除；且中心点本身不能有水/岩浆
         Block feet = w.getBlockAt(cx, baseY, cz);
         if (feet.getType() == Material.LAVA || feet.getType() == Material.WATER) return -1;
+        // footprint 内已有容器/箱子/木桶/工作台等人工方块时拒绝，避免覆盖或复用玩家建筑/箱子
+        if (hasArtificialBlock(w, cx, baseY, cz)) return -1;
         return baseY;
+    }
+
+    private static boolean isArtificialBlock(Block b) {
+        Material m = b.getType();
+        if (m.isAir() || m == Material.WATER || m == Material.LAVA || NATURAL_GROUND.contains(m)) return false;
+        if (Tag.LOGS.isTagged(m) || Tag.LEAVES.isTagged(m)) return false;
+        if (ARTIFICIAL_BLOCKS.contains(m)) return true;
+        if (Tag.BEDS.isTagged(m) || Tag.SIGNS.isTagged(m) || Tag.DOORS.isTagged(m) || Tag.TRAPDOORS.isTagged(m)
+                || Tag.FENCE_GATES.isTagged(m) || Tag.FENCES.isTagged(m) || Tag.BUTTONS.isTagged(m)
+                || Tag.PRESSURE_PLATES.isTagged(m) || Tag.BANNERS.isTagged(m) || Tag.CANDLES.isTagged(m)
+                || Tag.CAMPFIRES.isTagged(m)) return true;
+        String n = m.name();
+        if (n.endsWith("_PLANKS") || n.endsWith("_WOOL") || n.endsWith("_GLASS") || n.endsWith("_GLASS_PANE")
+                || n.endsWith("_BRICKS") || n.endsWith("_TILES") || n.endsWith("TERRACOTTA") || n.endsWith("_CONCRETE")
+                || n.endsWith("_SHULKER_BOX")) return true;
+        return b.getState() instanceof Container;
+    }
+
+    private static boolean hasArtificialBlock(World w, int cx, int baseY, int cz) {
+        for (int dx = -7; dx <= 7; dx++) {
+            for (int dz = -7; dz <= 7; dz++) {
+                for (int dy = -1; dy <= 3; dy++) {
+                    if (isArtificialBlock(w.getBlockAt(cx + dx, baseY + dy, cz + dz))) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private Camp buildCamp(World w, int cx, int baseY, int cz, int kind) {
@@ -920,7 +1037,7 @@ final class RumorManager implements Listener {
         }
     }
 
-    /** 先尝试直接放容器；若原位已有实心方块，在附近 3 格内找干净落脚处放，保证奖励箱一定生成 */
+    /** 只在空地放置本次新建的容器；绝不复用世界里已有的箱子/木桶 */
     private Block ensureContainer(World w, int x, int y, int z, Material m) {
         for (int r = 0; r <= 3; r++) {
             for (int dx = -r; dx <= r; dx++) {
@@ -930,43 +1047,65 @@ final class RumorManager implements Listener {
                     Block cur = w.getBlockAt(px, py, pz);
                     Block above = w.getBlockAt(px, py + 1, pz);
                     Block below = w.getBlockAt(px, py - 1, pz);
-                    if (above.getType() == m) return above;
-                    if (cur.getType() == m) return cur;
                     boolean placeable = cur.getType().isAir() || Tag.REPLACEABLE.isTagged(cur.getType());
-                    if (placeable && above.getType().isAir() && below.getType().isSolid()
-                            && below.getType() != Material.LAVA && cur.getType() != Material.WATER) {
-                        cur.setBlockData(m.createBlockData(), false);
-                        if (w.getBlockAt(px, py, pz).getType() == m) return w.getBlockAt(px, py, pz);
-                    }
+                    if (!placeable || !above.getType().isAir()) continue;
+                    if (!below.getType().isSolid() || below.getType() == Material.LAVA) continue;
+                    cur.setBlockData(m.createBlockData(), false);
+                    Block placed = w.getBlockAt(px, py, pz);
+                    if (placed.getType() == m && placed.getState() instanceof Container cont
+                            && isEmptyInventory(cont.getInventory())) return placed;
                 }
             }
         }
         return null;
     }
 
+    private static boolean isEmptyInventory(Inventory inv) {
+        for (ItemStack it : inv.getContents()) if (it != null && !it.getType().isAir()) return false;
+        return true;
+    }
+
     private void fillLoot(Camp c, Container chest, Container barrel) {
         Random r = random;
         if (chest != null) {
-            org.bukkit.inventory.Inventory inv = chest.getInventory();
+            List<ItemStack> items = new ArrayList<>();
             ItemStack book = makeEnchantBook(BOOK_POOL[r.nextInt(BOOK_POOL.length)]);
-            if (book != null) inv.addItem(book);
-            inv.addItem(new ItemStack(Material.EMERALD, 2 + r.nextInt(4)));
-            inv.addItem(new ItemStack(Material.DIAMOND, 1 + r.nextInt(3)));
-            inv.addItem(new ItemStack(Material.GOLDEN_APPLE, 1));
-            inv.addItem(new ItemStack(Material.IRON_INGOT, 4 + r.nextInt(5)));
-            if (r.nextInt(100) < 55) inv.addItem(new ItemStack(Material.SADDLE, 1));
-            if (r.nextInt(100) < 45) inv.addItem(new ItemStack(Material.COMPASS, 1));
+            if (book != null) items.add(book);
+            items.add(new ItemStack(Material.EMERALD, 2 + r.nextInt(4)));
+            items.add(new ItemStack(Material.DIAMOND, 1 + r.nextInt(3)));
+            items.add(new ItemStack(Material.GOLDEN_APPLE, 1));
+            items.add(new ItemStack(Material.IRON_INGOT, 4 + r.nextInt(5)));
+            if (r.nextInt(100) < 55) items.add(new ItemStack(Material.SADDLE, 1));
+            if (r.nextInt(100) < 45) items.add(new ItemStack(Material.COMPASS, 1));
             int pageIdx = Math.floorMod(c.seq - 1, 5);
-            inv.addItem(makeStoryPage(pageIdx));
-            ItemStack bell = namedItem(Material.BELL, "商队铜铃", NamedTextColor.AQUA,
-                    List.of("来自远方商队的纪念铜铃 · 收藏品", "挂在家里听个响，回想起翻山越岭找到这里的这一路"));
-            inv.addItem(bell);
+            items.add(makeStoryPage(pageIdx));
+            items.add(namedItem(Material.BELL, "商队铜铃", NamedTextColor.AQUA,
+                    List.of("来自远方商队的纪念铜铃 · 收藏品", "挂在家里听个响，回想起翻山越岭找到这里的这一路")));
+            fillInto(chest, items, "营地 " + c.id + " 主奖励箱");
         }
         if (barrel != null) {
-            barrel.getInventory().addItem(new ItemStack(Material.BREAD, 2 + r.nextInt(3)));
-            barrel.getInventory().addItem(new ItemStack(Material.COOKED_BEEF, 1 + r.nextInt(2)));
-            barrel.getInventory().addItem(new ItemStack(Material.APPLE, 1 + r.nextInt(2)));
-            if (r.nextInt(100) < 50) barrel.getInventory().addItem(new ItemStack(Material.EMERALD, 1));
+            List<ItemStack> items = new ArrayList<>();
+            items.add(new ItemStack(Material.BREAD, 2 + r.nextInt(3)));
+            items.add(new ItemStack(Material.COOKED_BEEF, 1 + r.nextInt(2)));
+            items.add(new ItemStack(Material.APPLE, 1 + r.nextInt(2)));
+            if (r.nextInt(100) < 50) items.add(new ItemStack(Material.EMERALD, 1));
+            fillInto(barrel, items, "营地 " + c.id + " 食物木桶");
+        }
+    }
+
+    /** 只往空容器里放战利品；放不进去记日志，绝不默默丢奖励或覆盖玩家已有物品 */
+    private void fillInto(Container cont, List<ItemStack> items, String label) {
+        Inventory inv = cont.getInventory();
+        if (!isEmptyInventory(inv)) {
+            plugin.getLogger().warning(label + " 不是空容器，跳过装填（不会往已有容器里塞战利品）");
+            return;
+        }
+        for (ItemStack it : items) {
+            if (it == null || it.getType().isAir()) continue;
+            var leftover = inv.addItem(it);
+            if (!leftover.isEmpty()) {
+                plugin.getLogger().warning(label + " 空间不足，有战利品没放进去（" + leftover.size() + " 组）");
+            }
         }
     }
 
@@ -1014,6 +1153,8 @@ final class RumorManager implements Listener {
         if (campId == null) return;
         Camp c = camps.get(campId);
         if (c == null || c.looted) return;
+        // 只有打开主奖励箱才算搜刮过营地；打开食物木桶不标 looted
+        if (c.chest.isEmpty() || !key.equals(c.world + ";" + c.chest)) return;
         c.looted = true;
         c.lootedBy = e.getPlayer().getName();
         save();
@@ -1050,6 +1191,7 @@ final class RumorManager implements Listener {
             }
             case "spawn" -> {
                 if (!canAdmin(sender)) { JiangHu.msg(sender, "&c只有管理员（或控制台）能手动生成传闻营地"); return true; }
+                if (!isEnabled()) { JiangHu.msg(sender, "&e传闻奇遇当前没有开启。"); return true; }
                 int count = 1;
                 if (args.length > 2) try { count = Math.max(1, Math.min(5, Integer.parseInt(args[2]))); } catch (NumberFormatException ignored) {}
                 int okCount = 0;
@@ -1067,6 +1209,7 @@ final class RumorManager implements Listener {
             }
             case "spawnat" -> {
                 if (!canAdmin(sender)) { JiangHu.msg(sender, "&c只有管理员（或控制台）能指定坐标生成传闻营地"); return true; }
+                if (!isEnabled()) { JiangHu.msg(sender, "&e传闻奇遇当前没有开启。"); return true; }
                 if (args.length < 4) { sender.sendMessage("用法：/jh rumor spawnat <x> <z> [0|1|2]"); return true; }
                 try {
                     int x = Integer.parseInt(args[2]);
@@ -1118,8 +1261,66 @@ final class RumorManager implements Listener {
     String debugCamp(String id) {
         Camp c = id == null ? null : camps.get(id);
         if (c == null) return "none";
+        String barrel = "-";
+        for (String pos : c.containers) if (!pos.equals(c.chest)) { barrel = pos; break; }
         return "id=" + c.id + " kind=" + c.kind + " world=" + c.world + " x=" + c.x + " y=" + c.y + " z=" + c.z
-                + " looted=" + (c.looted ? 1 : 0) + " containers=" + c.containers.size() + " chest=" + (c.chest.isEmpty() ? "-" : c.chest);
+                + " looted=" + (c.looted ? 1 : 0) + " containers=" + c.containers.size()
+                + " chest=" + (c.chest.isEmpty() ? "-" : c.chest) + " barrel=" + barrel;
+    }
+
+    /** 纸条 PDC 探针：新纸条只存营地编号，不应带 rumor_note_pos 坐标 */
+    String debugNotePdc(Player p) {
+        if (p == null) return "none";
+        ItemStack note = null;
+        ItemStack main = p.getInventory().getItemInMainHand();
+        if (isNote(main)) note = main;
+        if (note == null) for (ItemStack it : p.getInventory().getStorageContents()) if (isNote(it)) { note = it; break; }
+        if (note == null) note = isNote(p.getInventory().getItemInOffHand()) ? p.getInventory().getItemInOffHand() : null;
+        if (note == null) return "none";
+        ItemMeta m = note.getItemMeta();
+        if (m == null) return "none";
+        String camp = m.getPersistentDataContainer().get(noteCampKey, PersistentDataType.STRING);
+        byte hasPos = m.getPersistentDataContainer().has(notePosKey, PersistentDataType.STRING) ? (byte) 1 : (byte) 0;
+        StringBuilder lore = new StringBuilder();
+        if (m.lore() != null) {
+            for (Component line : m.lore()) lore.append(net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line)).append('\n');
+        }
+        byte loreCoord = (byte) (lore.toString().matches("(?s).*-?\\d+\\s*[,;]\\s*-?\\d+.*") ? 1 : 0);
+        return "camp=" + (camp == null ? "-" : camp) + " haspos=" + hasPos + " lorecoord=" + loreCoord;
+    }
+
+    /** 把营地创建时间往前挪若干天（测试过期清理） */
+    boolean debugAgeCamp(String id, int days) {
+        Camp c = id == null ? null : camps.get(id);
+        if (c == null) return false;
+        c.createdAt = System.currentTimeMillis() - days * 86_400_000L;
+        save();
+        return true;
+    }
+
+    /** 只跑一次记录清理（不触发自动生成） */
+    String debugPrune() {
+        boolean changed = pruneOldRecords(System.currentTimeMillis());
+        if (changed) save();
+        return "pruned changed=" + (changed ? 1 : 0) + " tracked=" + camps.size();
+    }
+
+    boolean debugOpenBarrel(Player p, String id) {
+        Camp c = id == null ? null : camps.get(id);
+        if (c == null) return false;
+        World w = Bukkit.getWorld(c.world);
+        if (w == null) return false;
+        for (String pos : c.containers) {
+            if (pos.equals(c.chest)) continue;
+            String[] sp = pos.split(",");
+            if (sp.length != 3) continue;
+            Block b = w.getBlockAt(Integer.parseInt(sp[0]), Integer.parseInt(sp[1]), Integer.parseInt(sp[2]));
+            if (b.getState() instanceof Container cont) {
+                p.openInventory(cont.getInventory());
+                return true;
+            }
+        }
+        return false;
     }
 
     String debugLoot(String id) {

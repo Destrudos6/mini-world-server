@@ -72,6 +72,41 @@ militia:
   ranged-cooldown-ticks: 24    # 弓箭手两次射击间隔
   alarm-radius: 30.0           # 发现敌人时提示附近玩家的半径
   alarm-cooldown-seconds: 8
+  # 号令号角与民兵指挥模式（右键民兵开菜单，潜行右键快捷驻守，吹号角集结/归位）
+  horn-emerald-price: 2
+  horn-cooldown-seconds: 2.0
+  stand-engage-radius: 7.0
+  patrol-leash-radius: 12.0
+  patrol-dwell-seconds: 3
+  rally-radius: 64.0
+  rally-target-radius: 16.0
+  rally-max-distance: 120.0
+  rally-follow-speed: 1.2
+
+# ---------------- 传闻奇遇（主世界小营地 + 绿宝石传闻纸条） ----------------
+rumors:
+  # 总开关
+  enabled: true
+  # 是否按周期自动在主世界野外生成小营地（关掉后仍可手动指令生成，买纸条时无新营地也会现场找一处）
+  auto-spawn-enabled: true
+  # 每张传闻纸条价格（绿宝石）与每人每天限购张数
+  price-emeralds: 2
+  daily-buy-limit: 4
+  # 自动/指令在玩家周围找营地的距离环带（格）
+  min-distance: 450
+  max-distance: 1050
+  # 每批 1～2 处的刷新间隔（小时）、开服首次刷新延迟（分钟）、全服未搜刮营地上限
+  auto-spawn-interval-hours: 36
+  first-spawn-delay-minutes: 15
+  max-active-camps: 4
+  # 选址尝试次数与选址保护参数
+  site-attempts: 32
+  min-camp-spacing: 180
+  village-safe-radius: 96
+  spawn-safe-radius: 96
+  max-slope: 3
+  # 已被搜刮的营地记录保留天数（只清 yml 记录，从不删世界里的方块）
+  track-days: 21
 
 # ---------------- 月相道具 ----------------
 # 月相之夜打死怪掉道具的概率（按击杀者算，还会乘上专注等级的掉宝加成）

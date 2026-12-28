@@ -418,9 +418,12 @@ final class MoonItems implements Listener {
     private java.lang.reflect.Method gpClaimAt;
     private Object gpStore;
     private boolean gpTried;
+    private boolean gpFailed;
+    private boolean gpWarned;
 
-    /** 这个位置在不在任何领地里 */
-    boolean inAnyClaim(Location l) {
+    /** 是否在任何领地里；查询失败（反射异常/无 GriefPrevention）返回 null，调用方可保守视为被占用 */
+    Boolean claimState(Location l) {
+        if (gpFailed) return null;
         try {
             if (!gpTried) {
                 gpTried = true;
@@ -429,11 +432,21 @@ final class MoonItems implements Listener {
                 gpStore = gp.getField("dataStore").get(gp.getField("instance").get(null));
                 gpClaimAt = gpStore.getClass().getMethod("getClaimAt", Location.class, boolean.class, claim);
             }
-            if (gpStore == null) return false;
+            if (gpStore == null) return null;
             return gpClaimAt.invoke(gpStore, l, true, null) != null;
         } catch (Throwable t) {
-            return false;
+            gpFailed = true;
+            if (!gpWarned) {
+                gpWarned = true;
+                plugin.getLogger().warning("领地查询失败（GriefPrevention 反射异常，选址等将保守按领地内处理）：" + t);
+            }
+            return null;
         }
+    }
+
+    /** 这个位置在不在任何领地里（查询失败时返回 false；需要保守判定的场景用 claimState） */
+    boolean inAnyClaim(Location l) {
+        return Boolean.TRUE.equals(claimState(l));
     }
 
     // ---------- 掉落 ----------

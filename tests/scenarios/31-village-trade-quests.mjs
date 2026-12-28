@@ -820,11 +820,14 @@ export default {
     // ---------- 10. 攻击村长/守卫惩罚与冷却 ----------
     t.step("攻击村长/守卫：非管理员 -15 声望、30 秒冷却内不重复扣、村长和守卫不掉血；管理员不受罚");
     await setRep(t, "Hachimew", VID, 100);
-    const golemSel = `@e[type=minecraft:iron_golem,x=${X},y=${Y},z=${Z},distance=..20,limit=1]`;
-    // 前面建完奇观后守卫可能被方块卡住/站在建筑边，先挪到中央广场空地免得环境伤害干扰“打守卫不掉血”断言
-    await t.server.cmd(`minecraft:tp ${golemSel} ${X + 0.5} ${Y + 1} ${Z + 0.5}`, /Teleported|No entity|No entities/, 6000).catch(() => {});
-    await sleep(600);
-    const golemHp0 = await entityNumber(t, golemSel, "Health");
+    // 村庄范围较大，守卫可能巡逻走远或刚被村务定时任务补刷：放宽搜索半径轮询等它出现，再挪到中央广场空地
+    const golemSel = `@e[type=minecraft:iron_golem,x=${X},y=${Y},z=${Z},distance=..60,limit=1]`;
+    let golemHp0 = NaN;
+    for (let i = 0; i < 30 && !(golemHp0 > 0); i++) {
+      await t.server.cmd(`minecraft:tp ${golemSel} ${X + 0.5} ${Y + 1} ${Z + 0.5}`, /Teleported|No entity|No entities/, 6000).catch(() => {});
+      await sleep(500);
+      golemHp0 = await entityNumber(t, golemSel, "Health");
+    }
     t.check(golemHp0 > 0, `守卫铁傀儡存在且满血（${golemHp0}）`);
     let hm = h.mark();
     await t.server.cmd(`minecraft:damage ${golemSel} 1 minecraft:player_attack by Hachimew`);

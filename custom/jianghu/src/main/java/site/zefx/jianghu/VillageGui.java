@@ -739,6 +739,13 @@ final class VillageGui implements Listener {
             if (g.amount > 1) it.setAmount(Math.min(g.material.getMaxStackSize(), g.amount));
             set(h, slot++, it, e -> manager.trades.buyHawker(p, g.id));
         }
+        if (manager.plugin.rumors != null) {
+            set(h, 48, MenuGui.item(Material.PAPER, "传闻纸条（绿宝石×" + manager.plugin.rumors.priceEmeralds() + "）", NamedTextColor.GOLD,
+                    "固定出售：不占特产库存，花绿宝石买",
+                    "写着一处主世界小营地的模糊方位和距离区间",
+                    "右键纸条可随时查看从你当前位置出发怎么找"),
+                    e -> { manager.plugin.rumors.buyNote(p); });
+        }
         set(h, 49, MenuGui.item(Material.ARROW, "返回", NamedTextColor.WHITE), e -> manager.openHome(p));
         bottom(h);
         p.openInventory(h.inv);

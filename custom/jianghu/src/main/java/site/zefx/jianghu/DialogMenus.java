@@ -176,6 +176,9 @@ final class DialogMenus {
         if (plugin.worldEvents != null) {
             buttons.add(button("世界事件", "当前事件和四个事件规则", NamedTextColor.GOLD, () -> chest(p, plugin.menuGui::openEvents)));
         }
+        if (plugin.rumors != null) {
+            buttons.add(button("传闻奇遇", "绿宝石向行商买传闻纸条，按模糊线索去主世界找营地", NamedTextColor.GOLD, () -> plugin.rumors.openRumorsUi(p)));
+        }
         if (plugin.villages != null) {
             buttons.add(button("文化村庄", "文化档案、村庄、捐赠和传送", NamedTextColor.GOLD, () -> plugin.villages.openHome(p)));
         }
@@ -188,6 +191,9 @@ final class DialogMenus {
         buttons.add(button("传送与回城", "回城、返回上一个位置、接受/拒绝传送", NamedTextColor.WHITE, () -> openTravel(p)));
         buttons.add(button("飞行与外观", "飞行速度、飞行券、粒子尾迹、称号", NamedTextColor.WHITE, () -> openStyle(p)));
         buttons.add(button("随身工具", "背包、工作台、末影箱、铁砧、修理、吃喝、动作", NamedTextColor.WHITE, () -> openTools(p)));
+        if (plugin.militia != null) {
+            buttons.add(button("民兵号令", "民兵驻守、两点巡逻、集结跟随与号令号角", NamedTextColor.GOLD, () -> plugin.militia.openHubUi(p)));
+        }
         buttons.add(button("消息与设置", "技能、看信、写信、网页密码", NamedTextColor.WHITE, () -> openMisc(p)));
         if (plugin.twilight != null) {
             buttons.add(button("暮色世界", "查看暮色世界说明", NamedTextColor.GOLD, () -> plugin.twilight.sendGuide(p)));
@@ -207,6 +213,89 @@ final class DialogMenus {
             }
         }
         show(p, "迷你世界菜单", body, buttons);
+    }
+
+    // ---------- 传闻奇遇（传闻纸条购买与使用说明） ----------
+    void openRumors(Player p) {
+        List<DialogBody> body = new ArrayList<>();
+        if (plugin.rumors == null) {
+            body.add(line("传闻奇遇当前没有启用。"));
+        } else {
+            for (String s : plugin.rumors.rumorInfoLines(p)) body.add(line(s));
+        }
+        List<ActionButton> buttons = new ArrayList<>();
+        if (plugin.rumors != null && plugin.rumors.isEnabled()) {
+            int price = plugin.rumors.priceEmeralds();
+            buttons.add(button("购买传闻纸条（" + price + " 绿宝石）",
+                    "绿宝石自动从背包扣除；买的是行商打听到的模糊线索，不会直接给精确坐标",
+                    NamedTextColor.GREEN, () -> {
+                        plugin.rumors.buyNote(p);
+                        later(p, () -> openRumors(p));
+                    }));
+            buttons.add(button("阅读背包里的传闻纸条",
+                    "在聊天栏和行动栏显示：从你当前位置出发的大方向、距离区间和你该往左/右怎么转（关掉菜单看）",
+                    NamedTextColor.AQUA, () -> plugin.rumors.readFirstNote(p)));
+        }
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "传闻奇遇", body, buttons);
+    }
+
+    // ---------- 民兵号令与单兵指挥 ----------
+    void openMilitiaHub(Player p) {
+        List<DialogBody> body = new ArrayList<>();
+        List<ActionButton> buttons = new ArrayList<>();
+        if (plugin.militia == null) {
+            body.add(line("民兵系统没有启用。"));
+        } else {
+            int loaded = plugin.militia.countOwnedLoaded(p.getUniqueId());
+            int rallying = plugin.militia.countRallyingOwned(p.getUniqueId());
+            body.add(line("你的民兵（已加载区块内）" + loaded + " 名 · 集结跟随中 " + rallying + " 名 · 背包号角 " + plugin.militia.countLoadedHorns(p) + " 把"));
+            body.add(line("吹号集结范围：周围 " + (int) plugin.militia.rallyRadius() + " 格内你的民兵；远程集结不限当前世界距离。"));
+            body.add(line("配方：皮革×2 + 铁锭×1 + 绿宝石×1；也可以直接花绿宝石买。"));
+            body.add(line("快捷下令：右键你的民兵单开面板；潜行右键直接驻守到你脚下（再潜行右键取消）。"));
+            List<java.util.UUID> near = plugin.militia.nearbyOwnedMilitia(p, 6);
+            if (near.isEmpty()) body.add(line("附近已加载区块内暂时没有你的民兵（已加载总数 " + loaded + " 名）。"));
+            buttons.add(button("全体远程集结", "当前世界里你所有已加载的民兵都向你靠拢护卫，不限距离", NamedTextColor.GOLD,
+                    () -> { plugin.militia.rallyRemote(p); later(p, () -> openMilitiaHub(p)); }));
+            buttons.add(button("吹响归位号（结束集结）", "所有正在集结跟随你的民兵各归各位，恢复吹号前驻守/巡逻/常态守卫", NamedTextColor.AQUA,
+                    () -> { plugin.militia.menuEndRally(p); later(p, () -> openMilitiaHub(p)); }));
+            int hp = plugin.militia.hornEmeraldPrice();
+            buttons.add(button("购买号令号角（" + hp + " 绿宝石）", "绿宝石不够时也可按配方自己合成", NamedTextColor.GREEN,
+                    () -> { plugin.militia.buyHorn(p); later(p, () -> openMilitiaHub(p)); }));
+            for (java.util.UUID id : near) {
+                String summary = plugin.militia.militiaSummaryLine(p, id);
+                buttons.add(button(summary, "点这里单独给这名民兵下命令", NamedTextColor.WHITE, () -> openMilitia(p, id)));
+            }
+        }
+        buttons.add(button("返回主菜单", null, NamedTextColor.GRAY, () -> openMain(p)));
+        show(p, "民兵号令", body, buttons);
+    }
+
+    void openMilitia(Player p, java.util.UUID id) {
+        if (plugin.militia == null || !plugin.militia.militiaExists(id)) {
+            JiangHu.msg(p, "&e这只民兵现在不在已加载区块里");
+            openMilitiaHub(p);
+            return;
+        }
+        List<DialogBody> body = new ArrayList<>();
+        for (String s : plugin.militia.militiaInfoLines(p, id)) body.add(line(s));
+        List<ActionButton> buttons = new ArrayList<>();
+        buttons.add(button("驻守在他当前位置", "钉在他现在站的位置不动：弓箭手站墙上/塔楼远程放箭，近战只守岗位周边", NamedTextColor.GREEN,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "stand_here", () -> openMilitia(p, id))));
+        buttons.add(button("驻守到我脚下", "驻守点设成你现在站的位置，他自己走回这个岗位守住", NamedTextColor.GREEN,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "stand_at_player", () -> openMilitia(p, id))));
+        buttons.add(button("巡逻：从他这到你脚下", "民兵当前位置为 A、你脚下为 B（至少隔 4 格），两点之间往返巡逻，遇敌迎击后回到路线", NamedTextColor.AQUA,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "patrol_here", () -> openMilitia(p, id))));
+        buttons.add(button("跟随我（集结护卫）", "只集结这一名民兵在你身边环形散开跟随护卫", NamedTextColor.GOLD,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "follow", () -> openMilitia(p, id))));
+        buttons.add(button("结束集结 / 归位", "结束跟随集结，恢复吹号前的驻守/巡逻/常态守卫岗位", NamedTextColor.WHITE,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "unrally", () -> openMilitia(p, id))));
+        buttons.add(button("恢复常态守卫", "回到默认行为：围绕据点（钟/床/家）分散巡逻，发现怪物自动迎击", NamedTextColor.WHITE,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "guard", () -> openMilitia(p, id))));
+        buttons.add(button("把据点设在我脚下", "把这里设成他的新「家/据点」，恢复常态守卫围绕这里巡逻（以后搬家有用）", NamedTextColor.YELLOW,
+                () -> plugin.militia.menuOrderAndRefresh(p, id, "set_home", () -> openMilitia(p, id))));
+        buttons.add(button("返回民兵列表", null, NamedTextColor.GRAY, () -> openMilitiaHub(p)));
+        show(p, "民兵指令", body, buttons);
     }
 
     // ---------- 今日复活 ----------

@@ -179,9 +179,10 @@ export default {
     const [spx, spz] = ri0.spawn.split(",").map(Number);
     t.trace(`主世界出生点：${spx}, ${spz}；初始传闻状态：${JSON.stringify(ri0)}`);
 
-    // 生成一圈圈离出生点 ≥165 格、彼此间距 ≥112 格的候选点（测试 override min-camp-spacing 为 90，留足余量）
+    // 生成多圈离出生点 ≥165 格、彼此间距 ≥112 格的候选点（测试 override min-camp-spacing 为 90，留足余量）。
+    // 世界种子不同，出生点附近可能是大片海洋/山地；候选点要够多且被拒的点不再重复试，避免偶然找不到三块自然地皮。
     const grid = [];
-    for (const [rad, n, phase] of [[220, 10, 0], [315, 10, 18], [410, 12, 7]]) {
+    for (const [rad, n, phase] of [[190, 12, 4], [260, 14, 9], [340, 16, 0], [430, 20, 13], [530, 24, 7], [640, 28, 11], [750, 32, 5]]) {
       for (let i = 0; i < n; i++) {
         const a = ((i * 360) / n + phase) * Math.PI / 180;
         const gx = Math.round(spx + Math.cos(a) * rad);
@@ -191,16 +192,20 @@ export default {
         grid.push({ x: gx, z: gz });
       }
     }
-    t.check(grid.length >= 12, `准备了 ${grid.length} 个互不干扰的自然点候选`);
+    t.check(grid.length >= 40, `准备了 ${grid.length} 个互不干扰的自然点候选`);
 
+    const bad = new Set();
     const spawned = [];
     for (const kind of [0, 1, 2]) {
       let got = null;
-      for (const g of grid) {
+      for (let gi = 0; gi < grid.length; gi++) {
+        const g = grid[gi];
+        if (bad.has(gi)) continue;
         if (spawned.some((s) => Math.hypot(s.x - g.x, s.z - g.z) < 112)) continue;
         const line = await t.server.cmd(`jh rumor spawnat ${g.x} ${g.z} ${kind}`, /已生成传闻营地|未能生成营地/, 8000);
         const m = line.match(/已生成传闻营地 (camp-\d+)/);
         if (m) { got = { id: m[1], kind, x: g.x, z: g.z }; break; }
+        if (/未能生成营地/.test(line)) bad.add(gi);
       }
       t.check(got != null, `种类 ${kind} 的营地成功在自然地皮生成（不被选址规则误拦到完全找不到）`);
       spawned.push(got);

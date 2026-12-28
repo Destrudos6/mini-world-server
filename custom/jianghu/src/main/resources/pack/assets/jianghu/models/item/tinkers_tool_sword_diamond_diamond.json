@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:item/handheld",
+ "textures": {
+  "layer0": "jianghu:item/tinkers_tool_sword_handle_diamond",
+  "layer1": "jianghu:item/tinkers_tool_sword_head_diamond",
+  "layer2": "jianghu:item/tinkers_tool_sword_binding"
+ }
+}

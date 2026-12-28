@@ -155,7 +155,7 @@ export default {
     p.cmd("menu");
     await p.waitWindow(/^菜单$/);
     const mainNames = p.slots().map((x) => `${x.name} ${x.lore}`).join("\n");
-    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家", "新手指南"])
+    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家", "新手指南", "匠造台"])
       t.check(mainNames.includes(want), `主菜单有「${want}」`);
     t.check(/今日复活：剩 \d+ 次 · 番茄 \d+ 个/.test(mainNames), `主菜单有今日复活摘要（${mainNames.split("\n").filter((x) => /复活/.test(x)).join("、")}）`);
     p.closeWindow();

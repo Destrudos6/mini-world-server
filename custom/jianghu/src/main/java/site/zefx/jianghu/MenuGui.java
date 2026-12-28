@@ -261,6 +261,10 @@ final class MenuGui implements Listener {
             set(g, 44, item(Material.DIAMOND_BOOTS, "跑酷世界", NamedTextColor.GOLD, "单人计时、练习、竞速", "点一下打开跑酷菜单"),
                     e -> { p.closeInventory(); plugin.parkour.openMenu(p); });
         }
+        if (plugin.toolForge != null) {
+            set(g, 45, item(Material.SMITHING_TABLE, "匠造台", NamedTextColor.GOLD,
+                    "用材料做部件，拼出自己属性的镐、剑、斧、锹", "点一下打开匠造台"), e -> plugin.toolForge.openHome(p));
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());

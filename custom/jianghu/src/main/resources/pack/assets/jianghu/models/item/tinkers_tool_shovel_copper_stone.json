@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:item/handheld",
+ "textures": {
+  "layer0": "jianghu:item/tinkers_tool_shovel_handle_stone",
+  "layer1": "jianghu:item/tinkers_tool_shovel_head_copper",
+  "layer2": "jianghu:item/tinkers_tool_shovel_binding"
+ }
+}

@@ -25,7 +25,10 @@ import zipfile
 
 from PIL import Image
 
+import tinkers_looks
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PREFIX = "jianghu:"  # custom_model_data 字符串前缀，也是资源命名空间
 JAVA = os.path.join(ROOT, "custom/jianghu/src/main/java/site/zefx/jianghu/MoonItems.java")
 OUT = os.path.join(ROOT, "custom/jianghu/src/main/resources/pack")
 TF_COMMIT = "2479136accd8d7e486ca9849123b9ab32c1a26ac"  # 1.21.x 分支，带 ASSET_LICENSE（CC BY-NC-SA 4.0）
@@ -459,6 +462,9 @@ def main():
         base = d["model"] or d["mat"]
         cases.setdefault(base, []).append((iid, model))
 
+    # 匠造台（Tinkers 风格）部件和工具：自绘贴图 + 分层模型
+    tinkers = tinkers_looks.generate(PREFIX, tex_dir, mdl_dir, cases)
+
     # 覆盖原版物品定义：我们的道具走自己的模型，其余原样
     for base, lst in sorted(cases.items()):
         vanilla = json.loads(cz.read(f"assets/minecraft/items/{base}.json"))
@@ -516,6 +522,11 @@ def main():
     lines.append("【记分板 HUD 字体图标 → 贴图】assets/jianghu/font/hud.json")
     for fname, _, desc in HUD_ICONS:
         lines.append(f"  {fname}.png: 本仓库自绘像素图（{desc}） —— CC0（可随意使用）")
+    lines.append("")
+    lines.append("【匠造台部件与工具图标 → 贴图】")
+    lines.append(f"  tinkers_part_*（{tinkers['parts']} 个部件图标）与 tinkers_tool_*"
+                 f"（{tinkers['tool_textures']} 张分层贴图、{tinkers['tool_models']} 个工具模型）："
+                 "本仓库自绘像素图（scripts/tinkers_looks.py） —— CC0（可随意使用）")
     open(os.path.join(OUT, "credits.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
     # 文件清单（插件从 jar 里按清单读）
@@ -526,7 +537,8 @@ def main():
             if p != "files.txt":
                 files.append(p.replace(os.sep, "/"))
     open(os.path.join(OUT, "files.txt"), "w").write("\n".join(sorted(files)) + "\n")
-    print(f"{len(defs)} 件道具，换了外观 {sum(1 for v in LOOKS.values() if v)} 件，覆盖原版物品定义 {len(cases)} 个，文件 {len(files)} 个")
+    print(f"{len(defs)} 件道具，换了外观 {sum(1 for v in LOOKS.values() if v)} 件，覆盖原版物品定义 {len(cases)} 个，文件 {len(files)} 个"
+          f"（含匠造台部件 {tinkers['parts']} 个、工具模型 {tinkers['tool_models']} 个）")
 
 
 if __name__ == "__main__":

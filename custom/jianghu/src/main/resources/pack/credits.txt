@@ -85,3 +85,6 @@
   hud_thirst_empty.png: 本仓库自绘像素图（口渴空） —— CC0（可随意使用）
   hud_sanity_full.png: 本仓库自绘像素图（理智满） —— CC0（可随意使用）
   hud_sanity_empty.png: 本仓库自绘像素图（理智空） —— CC0（可随意使用）
+
+【匠造台部件与工具图标 → 贴图】
+  tinkers_part_*（42 个部件图标）与 tinkers_tool_*（60 张分层贴图、196 个工具模型）：本仓库自绘像素图（scripts/tinkers_looks.py） —— CC0（可随意使用）

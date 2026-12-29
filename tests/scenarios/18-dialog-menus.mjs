@@ -448,6 +448,7 @@ export default {
     t.check(p.findSlot(/^我的领地（0 块）$/), "放箱子后领地数仍是 0");
     t.check(!p.findSlot(/^1\. 主世界$/), "没有凭空多出领地");
     p.closeWindow();
+    await sleep(300); // docs/06 第 152 条：close_window 后等一下再发 /menu，避免迟到关闭包把新界面关掉
 
     // ---------- 消息与设置 / 传送页 ----------
     t.step("消息与设置页有技能、看信、写信、网页密码");

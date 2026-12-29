@@ -31,12 +31,12 @@
 
 ### start.sh（面板里的启动脚本）
 
-1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`，依次尝试直连、`https://ghfast.top/`、`https://gh-proxy.com/` 前缀。curl 带 `--max-time 300 --retry-max-time 600` 总超时（wget 分支只有 `-T` 读写不活动超时，没有总超时）。
+1. 下载 `https://github.com/Destrudos6/mini-world-server/archive/refs/heads/main.tar.gz`。有 curl 时先对 直连、`https://gh-proxy.com/`、`https://ghfast.top/` 三个前缀各发 256KB Range 请求并发测速（每源最多 6 秒，与 `deploy.sh` 的 `probe_all` 同理），按速度从快到慢依次尝试，测不出或失败再按 直连 → gh-proxy.com → ghfast.top 兜底；没有 curl 的 wget 分支直接用这个固定顺序。curl 带 `--max-time 120 --retry-max-time 180 --speed-limit 20480 --speed-time 25`（连续 25 秒低于 20 KB/s 断开换源；wget 分支只有 `-T` 读写不活动超时，没有总超时）。
 2. 解压到 `.deploy/src`（先解到 `.deploy/src.new` 再替换）。
 3. 都失败时用上次的 `.deploy/src`；也没有就退出。
 4. `exec sh .deploy/src/deploy.sh .deploy/src`。
 
-> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴（2026-12-21 加下载总超时改过 `start.sh`，需要用户重新粘贴一次才生效）。所以尽量只改 `deploy.sh`。
+> 改了 `start.sh` 不会自动生效：面板里粘贴的是一份拷贝，要让用户重新复制粘贴（2026-12-21 加下载总超时、2026-12-29 加测速选源与慢流断开都改过 `start.sh`，每次都要用户重新粘贴一次才生效）。所以尽量只改 `deploy.sh`。
 
 ### deploy.sh（每次开服都跑）
 

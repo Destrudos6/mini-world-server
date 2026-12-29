@@ -11,7 +11,7 @@
 3. **连不上 Minecraft Services / GitHub / 插件更新检查超时**
    国内网络常态：`discovery.minecraftservices.com` 连不上（会重试，玩家能进就没事）；SkinsRestorer 更新检查超时；Essentials 更新检查已用补丁关掉；MCGUI、BetterModel 的更新检查/遥测在仓库配置里关掉了。新加的插件也尽量关掉联网检查。
 4. **插件下载失败**
-   Modrinth 等原站在面板上偶尔连不上（12-18 第一次开服 magnetic、simplebackpack 就失败了）→ Actions 每次把非 GitHub 的 jar 备份到 Release `plugins-mirror`，`deploy.sh` 原站失败时改下备份（GitHub 地址先用 256KB 测速 直连 / gh-proxy.com / ghfast.top 再选最快的源，测不出或失败按 直连 → gh-proxy.com → ghfast.top 兜底；12-29 ghfast.top 连不上、导致卡在第一个源最多 15 分钟）。都失败就保留旧版，没有旧版就这次不装。
+   Modrinth 等原站在面板上偶尔连不上（12-18 第一次开服 magnetic、simplebackpack 就失败了）→ Actions 每次把非 GitHub 的 jar 备份到 Release `plugins-mirror`，`deploy.sh` 原站失败时改下备份（GitHub 地址先用 256KB 测速 直连 / gh-proxy.com / ghfast.top 再选最快的源，测不出或失败按 直连 → gh-proxy.com → ghfast.top 兜底；12-29 ghfast.top 连不上、导致卡在第一个源最多 15 分钟）。都失败就保留旧版，没有旧版就这次不装。`start.sh` 拉仓库归档（GitHub 地址）同理：12-29 之前没同步测速选源、写死 直连 → ghfast.top → gh-proxy.com 且没有慢流断开，面板日志会一直停在「[启动] 拉取仓库 直连...」，现已补上同款测速选源与 `--speed-limit 20480 --speed-time 25`（改的是面板里粘贴的脚本，要用户重新粘贴一次才生效）。
 5. **新插件要重启两次**
    第一次装插件、插件生成默认配置；`patches.txt` 只改已存在的文件，所以第二次重启补丁才生效。新世界的 `properties.txt` 同理。
 6. **`resolve.py` 查询失败会沿用旧 lock 行（2026-12-20 已修）**

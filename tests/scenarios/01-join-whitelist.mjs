@@ -171,9 +171,10 @@ export default {
     t.step("部署脚本：curl 带总超时与慢流断开（轻量静态检查）");
     const startSh = readText(path.join(t.ctx.root, "start.sh"));
     const deploySh = readText(path.join(t.ctx.root, "deploy.sh"));
-    t.check(/^\s*curl\b[^\n]*--max-time\s+300\b[^\n]*--retry-max-time\s+600\b/m.test(startSh), "start.sh 的 curl 带 --max-time 300 --retry-max-time 600");
+    t.check(/^\s*curl\b[^\n]*--max-time\s+120\b[^\n]*--retry-max-time\s+180\b[^\n]*--speed-limit\s+20480\b[^\n]*--speed-time\s+25\b/m.test(startSh), "start.sh 的 curl 带 --max-time 120、--retry-max-time 180 与慢流超时（--speed-limit 20480 --speed-time 25）");
     t.check(/^\s*curl\b[^\n]*--max-time\s+900\b[^\n]*--retry-max-time\s+360\b[^\n]*--speed-limit\s+20480\b[^\n]*--speed-time\s+25\b/m.test(deploySh), "deploy.sh 的 curl 带 --max-time 900、--retry-max-time 360 与慢流超时（--speed-limit 20480 --speed-time 25）");
     t.check(/--range\s+0-262143/.test(deploySh) && /for p in "" "https:\/\/gh-proxy\.com\/" "https:\/\/ghfast\.top\/"/.test(deploySh), "deploy.sh 下载 GitHub 文件前先对 直连 / gh-proxy.com / ghfast.top 测速并按快慢选源，测不出按固定顺序兜底");
+    t.check(/--range\s+0-262143/.test(startSh) && /for p in "" "https:\/\/gh-proxy\.com\/" "https:\/\/ghfast\.top\/"/.test(startSh), "start.sh 拉仓库归档前也先对 直连 / gh-proxy.com / ghfast.top 测速并按快慢选源，测不出按固定顺序兜底");
     t.check(!deploySh.split("\n").some((l) => !/^\s*#/.test(l) && /\bawk\s+-v\b/.test(l)), "deploy.sh 不再用 awk -v 传值（只用 ENVIRON）");
     const syn1 = await run("sh", ["-n", path.join(t.ctx.root, "start.sh")]);
     const syn2 = await run("sh", ["-n", path.join(t.ctx.root, "deploy.sh")]);

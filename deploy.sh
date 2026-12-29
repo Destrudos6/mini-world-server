@@ -15,9 +15,6 @@ MC_VERSION=26.3; RESERVE=2500; AUTO_UPDATE=1
 . "$SRC/server.conf"
 
 # ---------- 下载工具 ----------
-# GitHub 地址在国内可能连不上，依次尝试这些加速前缀
-GH_PREFIXES=" https://ghfast.top/ https://gh-proxy.com/"
-
 fetch() {  # fetch URL 输出文件
   if command -v curl >/dev/null 2>&1; then
     # 连续 25s 低于 20KB/s 视为慢流卡死立即断开换源；单源重试总预算 6 分钟（保留 --max-time 900 给大文件单次下载兜底）
@@ -27,12 +24,50 @@ fetch() {  # fetch URL 输出文件
     wget -q -t 3 -T 30 -U "$UA" -O "$2" "$1"
   fi
 }
-download() {  # download URL 输出文件（github.com 地址会自动走加速）
+probe() {  # probe URL：最多 6 秒只读前 256KB 测速，输出 "http_code 字节/秒"
+  curl -sL --connect-timeout 4 --max-time 6 --range 0-262143 -A "$UA" -o /dev/null -w '%{http_code} %{speed_download}' "$1" 2>/dev/null || :
+}
+probe_all() {  # probe_all URL：并发测 直连 / gh-proxy / ghfast，按速度从快到慢输出前缀（同速或测不出的按这个顺序兜底）
+  pdir="$STATE/probe.$$"
+  rm -rf "$pdir" && mkdir -p "$pdir"
+  n=0
+  for p in "" "https://gh-proxy.com/" "https://ghfast.top/"; do
+    n=$((n+1))
+    printf '%s' "$p" > "$pdir/$n.base"
+    ( r=$(probe "${p}$1" 2>/dev/null || :)
+      code=${r%% *}; sp=${r#* }
+      case "$code" in 200|206) ;; *) sp=0 ;; esac
+      case "$sp" in ''|.*|*[!0-9.]*) sp=0 ;; esac
+      printf '%s' "${sp%%.*}" > "$pdir/$n.speed" ) &
+  done
+  wait
+  n=0
+  : > "$pdir/list"
+  for p in "" "https://gh-proxy.com/" "https://ghfast.top/"; do
+    n=$((n+1))
+    printf '%s %s\n' "$(cat "$pdir/$n.speed" 2>/dev/null || echo 0)" "$n" >> "$pdir/list"
+  done
+  sort -k1,1nr -k2,2n "$pdir/list" > "$pdir/sorted" 2>/dev/null || cp "$pdir/list" "$pdir/sorted"
+  while read -r sp n; do
+    cat "$pdir/$n.base" 2>/dev/null
+    printf '\n'
+  done < "$pdir/sorted"
+  rm -rf "$pdir"
+}
+download() {  # download URL 输出文件（github.com 地址会先测速选源）
   case "$1" in
     https://github.com/*)
-      for p in $GH_PREFIXES ""; do
+      # 每个源最多测 6 秒（256KB），最快的先下；测不出来或下载失败再按 直连 → gh-proxy → ghfast 依次兜底
+      if command -v curl >/dev/null 2>&1; then
+        bases=$(probe_all "$1")
+      else
+        bases=$(printf '%s\n' "" "https://gh-proxy.com/" "https://ghfast.top/")
+      fi
+      while IFS= read -r p; do
         fetch "${p}$1" "$2" && [ -s "$2" ] && return 0
-      done
+      done <<EOF2
+$bases
+EOF2
       return 1 ;;
     *)
       fetch "$1" "$2" && [ -s "$2" ] && return 0

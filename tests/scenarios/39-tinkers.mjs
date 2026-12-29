@@ -402,13 +402,13 @@ export default {
     items = await inv(t);
     const woodPick = findItem(items, /^木镐$/);
     t.check(!!woodPick && woodPick.mat === "WOODEN_PICKAXE", `背包里有木镐（木镐底座，实际 ${woodPick && woodPick.mat}）`);
-    t.check(/部件：木镐头 · 木手柄 · 下界合金绑定结/.test(woodPick.lore) && /耐久 435 · 挖掘速度 3\.8/.test(woodPick.lore)
+    t.check(/部件：木镐头 · 木手柄 · 下界合金绑定结/.test(woodPick.lore) && /耐久 552 · 挖掘速度 3\.8/.test(woodPick.lore)
       && /强化：防火/.test(woodPick.lore) && !/加固/.test(woodPick.lore),
       `木镐 lore 正确且有防火（${woodPick.lore}）`);
     h = await hand(t);
     t.check(h.tool === "pickaxe" && h.head === "wood" && h.handle === "wood" && h.binding === "netherite",
       `木镐 PDC 材料正确（${h.raw}）`);
-    t.eq(Number(h.durability), 435, "木镐耐久 435（30 + 15 + 390，无加固）");
+    t.eq(Number(h.durability), 552, "木镐耐久 552（30 + 15 + 507.5，无加固）");
     t.check(near(h.attack, 3.75, 1e-3) && near(h.speed, 1.2, 1e-3) && near(h.dig, 3.75, 1e-3),
       `木镐攻击/攻速/挖掘速度 3.75/1.2/3.75（${h.raw}）`);
     t.eq(Number(h.reinforced), 0, "木镐没有加固");

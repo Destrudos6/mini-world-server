@@ -80,7 +80,7 @@ final class ToolForge implements Listener {
         mat("iron", "铁", "铁", "铁锭", "铁锭", Material.IRON_INGOT, 125, 3.0, 3.0, 3, 1.0, 1.0, 1.0, "reinforced", 0xE6E6E6);
         mat("gold", "金", "金", "金锭", "金锭", Material.GOLD_INGOT, 40, 4.0, 3.0, 2, 0.5, 1.45, 1.0, null, 0xF5C43A);
         mat("diamond", "钻石", "钻石", "钻石", "钻石", Material.DIAMOND, 780, 4.0, 3.5, 4, 1.0, 1.0, 1.0, null, 0x33EBCB);
-        mat("netherite", "下界合金", "下界合金", "下界合金锭", "下界合金锭", Material.NETHERITE_INGOT, 780, 4.5, 4.0, 4, 1.0, 1.0, 1.0, "fireproof", 0x7A6E78);
+        mat("netherite", "下界合金", "下界合金", "下界合金锭", "下界合金锭", Material.NETHERITE_INGOT, 1015, 4.5, 4.0, 4, 1.0, 1.0, 1.0, "fireproof", 0x7A6E78);
         part("pickaxe_head", "镐头", 3);
         part("sword_blade", "剑刃", 2);
         part("axe_head", "斧头", 3);

@@ -331,6 +331,13 @@ custom:jianghu            本仓库 custom/<模块名>/
   6. **注意**：links.txt 里删掉一行**不会**删除已经导入的地图或草稿；删除已导入地图用管理员菜单（「导入地图：名字」→「删除地图」，二次确认）或 `/parkour mapdelete <地图id>`（先删地图文件，成功后再清方块、原点、内存地图、成绩和标记；删文件失败则什么都不动；有人正在玩时不让删），对应链接状态会变成「地图已删除（id），可点一下重新导入」，可点链接或 `mapretry` 重新导入。内置 20 张地图不能编辑/删除。危险方块（命令方块、TNT、刷怪笼等）和液体/含水方块会被清成空气并在状态/草稿里给出数量警告；箱子等只保留方块状态，里面的东西丢弃。改 links.txt 和导入都不用重启；重启后草稿、原点、链接状态和导入地图都还在（草稿方块和进度不丢）。**黑石方块修复后要重摆**：2026-12-23 之前若已在服务器上摆过 `amethyst_corners`/`blackstone_gauntlet`/`night_fortress` 这 3 张图，旧图里误写的 `blackstone_bricks` 当时被跳过没放出来；重启新版后 `parkour-placed.yml` 仍认为它们摆好了，需要停服删掉 `parkour/` 世界，或删掉 `parkour-placed.yml` 里这 3 张图对应的行，再重启让它们重新摆放（只删 `parkour/` 世界会保留原记录和原点；删行后原点可能按空网格重新分配）。**只导入自己做的或已获授权的跑酷地图**，导入的文件只存在服务器数据目录，不要提交到公开仓库。
 - **清个人成绩**：PB 和通关次数在 `plugins/MiniWorld/parkour.yml`（`players.<uuid>.maps.<地图id>.best`/`finishes`）；停服删掉对应记录或整个文件即可（文件不存在按空数据）。`parkour-placed.yml` 只记摆放原点，跟成绩无关。`players.<uuid>.return.loc/mode` 是在跑酷里下线时记的原位置，成功离开或被重新送回后会自动清掉。
 
+
+## 10.9 匠造台（工具锻造）
+
+- 规则、材料表、公式和界面见 docs/02 第 27 节。**改材料数值/部件消耗/工具倍率/特性**：改 `custom/jianghu/src/main/java/site/zefx/jianghu/ToolForge.java` 顶部的静态定义（`mat(...)` 七种材料：耐久/挖掘/攻击/采集等级/三倍率/特性；`part(...)` 六种部件和消耗；`tool(...)` 四种工具的倍率与攻击速度），改完推送、等 Actions 编译，重启 1 次。现有工具物品把数值写进数据组件，改数值只影响之后新做的工具。
+- **改图标/加材料或部件外观**：图标全部在 `scripts/tinkers_looks.py` 里自绘（7 材料色板、部件图案和工具三层贴图），改完重跑 `python3 scripts/gen_item_looks.py <暮色森林 1.21.x 仓库> <26.3 client.jar>` 重新生成 `custom/jianghu/src/main/resources/pack/`（脚本会顺带生成 `files.txt` 与 `credits.txt` 的匠造台署名），不要手改 `pack/` 里的 JSON/PNG。新增材料/部件/工具 id 时还要同步改 `scripts/tinkers_looks.py` 和 `ToolForge.java` 的 id 与 `MoonItems.look` 名称（`tinkers_part_<part>_<mat>`、`tinkers_tool_<tool>_<head>_<handle>`）。
+- **测试**：`tests/scenarios/39-tinkers.mjs` 覆盖材料和部件制作、缺材料提示、组装流程（取消/重新选/缺部件）、四类工具数值与 lore、主菜单入口和 `/zao`；`10-resource-pack.mjs` 检查 42 个部件图标、7 把示例镐、7 把斧、原有剑和新剑、三层贴图、`files.txt`/`credits.txt`；full 的 `12-client-screens.mjs` 新增 `c049-tinkers-items` 背包截图和 `c05b/c05c/c05d` 三个匠造台界面截图。
+
 ---
 
 ## 11. 重启、换种子、删世界

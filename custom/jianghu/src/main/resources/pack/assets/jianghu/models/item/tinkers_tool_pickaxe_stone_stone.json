@@ -1,0 +1,8 @@
+{
+ "parent": "minecraft:item/handheld",
+ "textures": {
+  "layer0": "jianghu:item/tinkers_tool_pickaxe_handle_stone",
+  "layer1": "jianghu:item/tinkers_tool_pickaxe_head_stone",
+  "layer2": "jianghu:item/tinkers_tool_pickaxe_binding"
+ }
+}

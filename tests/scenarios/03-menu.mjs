@@ -1,5 +1,6 @@
 // 菜单：没装资源包的玩家用箱子菜单。打开、翻页、点按钮、未解锁的按钮提示「Lv.X 解锁」。
 import { resetPlayer, setLevel } from "./_lib.mjs";
+import { sleep } from "../harness/util.mjs";
 
 export default {
   title: "菜单能打开、按钮能点",
@@ -56,21 +57,25 @@ export default {
     await p.click(/^2\. 设第一个家$/);
     await p.waitWindow(/^我的家$/);
     p.closeWindow();
+    await sleep(300); // 等 close_window 先被服务端处理完再发命令，避免迟到的关窗把新界面关掉
     p.cmd("menu guide");
     await p.waitWindow(/^新手指南$/);
     await p.click(/^3\. 看等级奖励$/);
     await p.waitWindow(/^等级奖励$/);
     p.closeWindow();
+    await sleep(300); // 等 close_window 先被服务端处理完再发命令，避免迟到的关窗把新界面关掉
     p.cmd("menu guide");
     await p.waitWindow(/^新手指南$/);
     await p.click(/^4\. 圈地并信任朋友$/);
     await p.waitWindow(/^我的领地$/);
     p.closeWindow();
+    await sleep(300); // 等 close_window 先被服务端处理完再发命令，避免迟到的关窗把新界面关掉
     p.cmd("menu guide");
     await p.waitWindow(/^新手指南$/);
     await p.click(/^6\. 世界事件$/);
     await p.waitWindow(/^世界事件$/);
     p.closeWindow();
+    await sleep(300); // 等 close_window 先被服务端处理完再发命令，避免迟到的关窗把新界面关掉
     p.cmd("menu guide");
     await p.waitWindow(/^新手指南$/);
     const twMark = p.mark();

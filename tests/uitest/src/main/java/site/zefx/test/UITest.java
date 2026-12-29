@@ -65,7 +65,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide> | vitals <status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal> <玩家> ...");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide> | vitals <status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal> <玩家> ... | tinkers hand|open|givepart|givetool ...");
     }
 
     @Override
@@ -549,6 +549,58 @@ public final class UITest extends JavaPlugin {
                 }
             } catch (Throwable ex) {
                 sender.sendMessage("uitest vitals 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("tinkers")) {
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) { sender.sendMessage("MiniWorld 未加载"); return true; }
+                var tf = jh.getClass().getDeclaredField("toolForge");
+                tf.setAccessible(true);
+                Object forge = tf.get(jh);
+                if (forge == null) { sender.sendMessage("ToolForge 未初始化"); return true; }
+                String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (sub) {
+                    case "hand" -> {
+                        Player pl = null;
+                        if (args.length > 2) pl = Bukkit.getPlayerExact(args[2]);
+                        else if (sender instanceof Player sp) pl = sp;
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        sender.sendMessage("uitest tinkers hand " + str(forge, "debugHand", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "open" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest tinkers open <home|parts|materials|assemble> [玩家]"); return true; }
+                        Player pl = null;
+                        if (args.length > 3) pl = Bukkit.getPlayerExact(args[3]);
+                        else if (sender instanceof Player sp) pl = sp;
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(forge, "debugOpen", new Class<?>[]{Player.class, String.class}, pl, args[2]);
+                        sender.sendMessage("uitest tinkers open " + args[2] + " player=" + pl.getName());
+                    }
+                    case "givepart" -> {
+                        if (args.length < 4) { sender.sendMessage("用法：/uitest tinkers givepart <part> <mat> [玩家]"); return true; }
+                        Player pl = null;
+                        if (args.length > 4) pl = Bukkit.getPlayerExact(args[4]);
+                        else if (sender instanceof Player sp) pl = sp;
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(forge, "debugGivePart", new Class<?>[]{Player.class, String.class, String.class}, pl, args[2], args[3]);
+                        sender.sendMessage("uitest tinkers givepart " + args[2] + " " + args[3] + " player=" + pl.getName());
+                    }
+                    case "givetool" -> {
+                        if (args.length < 6) { sender.sendMessage("用法：/uitest tinkers givetool <tool> <head> <handle> <binding> [玩家]"); return true; }
+                        Player pl = null;
+                        if (args.length > 6) pl = Bukkit.getPlayerExact(args[6]);
+                        else if (sender instanceof Player sp) pl = sp;
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(forge, "debugGiveTool", new Class<?>[]{Player.class, String.class, String.class, String.class, String.class},
+                                pl, args[2], args[3], args[4], args[5]);
+                        sender.sendMessage("uitest tinkers givetool " + args[2] + " " + args[3] + "/" + args[4] + "/" + args[5] + " player=" + pl.getName());
+                    }
+                    default -> sender.sendMessage("用法：/uitest tinkers hand [玩家] | open <home|parts|materials|assemble> [玩家] | givepart <part> <mat> [玩家] | givetool <tool> <head> <handle> <binding> [玩家]");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest tinkers 失败：" + ex);
             }
             return true;
         }

@@ -22,6 +22,9 @@ commands:
   parkour:
     description: 跑酷世界菜单与游戏
     aliases: [pk]
+  zao:
+    description: 打开匠造台
+    aliases: [匠造]
 permissions:
   jianghu.use:
     default: true

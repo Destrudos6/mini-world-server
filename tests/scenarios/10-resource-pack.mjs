@@ -112,6 +112,50 @@ export default {
     for (const f of ["assets/jianghu/font/hud.json", ...wantNames.map((n) => `assets/jianghu/textures/font/${n}.png`)])
       t.check(manifest.includes(f), `pack/files.txt 收录了 ${f}`);
 
+    t.step("匠造台资源包：42 个部件图标、工具分层模型、物品定义和清单/署名");
+    const texPath = (v) => {
+      const str = String(v || "");
+      const i = str.indexOf(":");
+      return i < 0 ? "" : `assets/${str.slice(0, i)}/textures/${str.slice(i + 1)}.png`;
+    };
+    const casesOf = (path) => {
+      const f = files.get(path);
+      if (!f) return [];
+      try { return (JSON.parse(f.toString("utf8")).model?.cases || []).map((c) => String(c.when || "")); } catch { return []; }
+    };
+    const phantomCases = casesOf("assets/minecraft/items/phantom_membrane.json");
+    const partCases = phantomCases.filter((w) => /tinkers_part_/.test(w));
+    t.eq(partCases.length, 42, "phantom_membrane 物品定义有 42 个匠造台部件 case（6 部件 × 7 材料）");
+    for (const id of ["tinkers_part_pickaxe_head_wood", "tinkers_part_sword_blade_diamond", "tinkers_part_axe_head_gold",
+      "tinkers_part_shovel_head_copper", "tinkers_part_handle_iron", "tinkers_part_binding_netherite"])
+      t.check(phantomCases.some((w) => w.endsWith(id)), `phantom_membrane 有 case jianghu:${id}`);
+    t.check(files.has("assets/jianghu/models/item/tinkers_part_pickaxe_head_iron.json"), "包里有 tinkers_part_pickaxe_head_iron 模型");
+    t.check(files.has("assets/jianghu/textures/item/tinkers_part_binding_netherite.png"), "包里有 tinkers_part_binding_netherite 贴图");
+    const pickCases = casesOf("assets/minecraft/items/iron_pickaxe.json");
+    t.eq(pickCases.filter((w) => w.includes("tinkers_tool_pickaxe_iron_")).length, 7, "iron_pickaxe 物品定义有 7 个铁头镐 case（7 种手柄材料）");
+    t.check(pickCases.some((w) => w.endsWith("tinkers_tool_pickaxe_iron_wood")), "iron_pickaxe 有铁头木柄镐 case");
+    const swordCases = casesOf("assets/minecraft/items/diamond_sword.json");
+    t.check(swordCases.some((w) => w.endsWith("slow_sword")), "diamond_sword 原有的 slow_sword case 还在");
+    t.eq(swordCases.filter((w) => w.includes("tinkers_tool_sword_diamond_")).length, 7, "diamond_sword 有 7 个钻石头剑 case");
+    const axeCases = casesOf("assets/minecraft/items/copper_axe.json");
+    t.eq(axeCases.filter((w) => w.includes("tinkers_tool_axe_copper_")).length, 7, "copper_axe 有 7 个铜头斧 case");
+    const toolModelPath = "assets/jianghu/models/item/tinkers_tool_pickaxe_iron_wood.json";
+    const toolModel = files.get(toolModelPath);
+    t.check(!!toolModel, `包里有工具模型 ${toolModelPath}`);
+    let layers = {};
+    try { layers = JSON.parse(toolModel.toString("utf8")).textures || {}; } catch {}
+    for (const layer of ["layer0", "layer1", "layer2"]) {
+      const png = texPath(layers[layer]);
+      t.check(!!png && files.has(png), `工具模型 ${layer} 指向的贴图在包里（${png}）`);
+    }
+    t.check(credits.includes("匠造") && /tinkers_part_.*CC0/.test(credits), "credits.txt 写明了匠造台自绘图标和 CC0");
+    for (const f of ["assets/minecraft/items/phantom_membrane.json", "assets/minecraft/items/iron_pickaxe.json",
+      "assets/minecraft/items/diamond_sword.json", "assets/minecraft/items/copper_axe.json",
+      "assets/jianghu/models/item/tinkers_part_pickaxe_head_iron.json", toolModelPath,
+      "assets/jianghu/textures/item/tinkers_tool_pickaxe_handle_wood.png",
+      "assets/jianghu/textures/item/tinkers_tool_pickaxe_head_iron.png"])
+      t.check(manifest.includes(f), `pack/files.txt 收录了 ${f}`);
+
     t.step("拒绝资源包的玩家也能正常进服、收到说明");
     const h = await t.bot("Hachimew", { acceptPack: false });
     await h.waitMsg(/没下载外观包也能正常玩/, 8000);

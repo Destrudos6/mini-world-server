@@ -166,6 +166,33 @@ export default {
     await c.key("Escape", 500);
     await S.cmd(`clear ${NAME}`);
 
+    t.step("拍匠造台部件和工具图标");
+    await S.cmd(`clear ${NAME}`);
+    for (const cmd of [
+      "uitest tinkers givepart pickaxe_head iron",
+      "uitest tinkers givepart sword_blade diamond",
+      "uitest tinkers givepart axe_head gold",
+      "uitest tinkers givepart shovel_head copper",
+      "uitest tinkers givepart handle wood",
+      "uitest tinkers givepart handle stone",
+      "uitest tinkers givepart binding netherite",
+      "uitest tinkers givepart binding iron",
+      "uitest tinkers givetool pickaxe iron wood iron",
+      "uitest tinkers givetool sword diamond gold iron",
+      "uitest tinkers givetool axe gold iron iron",
+      "uitest tinkers givetool shovel copper diamond wood",
+      "uitest tinkers givetool pickaxe netherite wood netherite",
+      "uitest tinkers givetool sword stone wood wood",
+      "uitest tinkers givetool pickaxe wood gold wood",
+    ]) await c.chat(cmd, 250);
+    await t.sleep(1500);
+    await c.key("e", 1500);
+    await c.xdo("mousemove", "1270", "710"); // 鼠标移到角落，免得挡住格子、弹出说明
+    await t.sleep(600);
+    await shot("c049-tinkers-items", "背包里 15 件匠造台物品：8 件部件（幻翼膜底、自绘部件图标：铁镐头、钻石剑刃、金斧头、铜锹头、木手柄、石手柄、下界合金绑定结、铁绑定结，颜色区分材料）和 7 把工具（铁头木柄镐、钻石头金柄剑、金头铁柄斧、铜头钻石柄锹、下界合金头木柄镐、石头木柄剑、木头金柄镐，各自有不同的工具造型和材料配色，带木柄和绑带），不是紫黑缺贴图，也不是同一张原版图标", { region: [0.3, 0.15, 0.7, 0.85], regionName: "背包界面" });
+    await c.key("Escape", 500);
+    await S.cmd(`clear ${NAME}`);
+
     t.step("拍村民民兵外观：铁甲+铁剑、钻石甲+弓（隐形村民+玩家模型 Mannequin 显示六格装备和铭牌）");
     const MX = 340, MY = 140, MZ = 340;
     await arena(t, MX, MY, MZ, 8, "grass_block", 8);
@@ -239,6 +266,16 @@ export default {
     t.step("打开原生 Dialog 主菜单截图");
     await c.chat("menu", 2500);
     await shot("c05-menu", "Paper 原生 Dialog 主菜单：标题「迷你世界菜单」、状态说明（含连续天数和「连续加成：金币 ×1.0（再连续 N 天到 ×1.1）」、等级升级进度与「下一级 Lv.X 名称·奖励（差H小时）」或满级提示、「今日复活：剩 5 次 · 番茄 0 个」和「在线 N 人 · 专注中 M 人」摘要行）和整齐的中文按钮（专注/网页、新手指南、今日复活、商店、等级奖励、精灵伙伴、我的家、我的领地、在线玩家、传送与回城、飞行与外观、随身工具、消息与设置等）", { region: CENTER, regionName: "原生菜单" });
+    await c.key("Escape", 500);
+    t.step("箱子界面：匠造台主页、做部件网格、组装工具");
+    await c.chat("zao", 2000);
+    await shot("c05b-tinkers-home", "箱子界面「匠造台」：3 个入口按钮——做部件（锻造台图标）、组装工具（工作台图标）、材料图鉴（书图标）和返回主菜单（箭头），其余是灰色玻璃板补底，中文正常", { region: CENTER, regionName: "匠造台界面" });
+    await c.key("Escape", 500);
+    await c.chat("uitest tinkers open parts", 1800);
+    await shot("c05c-tinkers-parts", "箱子界面「匠造 · 做部件」：6 行 × 7 列彩色部件图标，每行形状不同（镐头/剑刃/斧头/锹头/手柄/绑定结），每列材料颜色不同（木棕、石灰、铜橙、铁白、金黄、钻青、下界合金深灰），第 0 列是纸标签，右下是返回；不是紫黑方块，也不是一排排同样的纸", { region: [0.15, 0.05, 0.85, 0.95], regionName: "做部件网格" });
+    await c.key("Escape", 500);
+    await c.chat("uitest tinkers open assemble", 1800);
+    await shot("c05d-tinkers-assemble", "箱子界面「匠造 · 组装工具」：中间一排 4 个带木柄的工具图标（镐、剑、斧、锹），右下是返回；工具图标各自样子正常，不是紫黑方块", { region: CENTER, regionName: "组装工具界面" });
     await c.key("Escape", 500);
     t.step("原生 Dialog 子页：我的家、我的领地、在线玩家、今日复活、新手指南");
     const dialogPages = [

@@ -792,3 +792,37 @@ EssentialsSpawn 在 `respawn-at-home=false` 时会把所有人的重生点改到
   | 锹 | `shovel` | 锹头 | 0.75 | 1.0 | 挖掘工具，重写 TOOL 速度 |
 - **界面**：箱子界面用自建 `InventoryHolder`；`InventoryClickEvent`/`InventoryDragEvent` 全部取消；灰色玻璃板补底；文字灰色、非斜体，中文朴素；数值 `%.1f`（3.75 显示 3.8）。
 - **数据与代码**：没有新存档文件，工具/部件的信息全在物品 PDC 和数据组件里，重启不丢。材料表、部件消耗、工具倍率在 `ToolForge.java` 顶部（`MATS`/`PARTS`/`TOOLS`）；入口在 `DialogMenus.openMain`（匠造台按钮）、`MenuGui.open`（槽 45）和 `JiangHu` 命令 `zao`；测试探针 `/uitest tinkers hand|open|givepart|givetool`。测试剧本 `39-tinkers`；资源包 `10-resource-pack`；full 截图 `12-client-screens`（`c049-tinkers-items`、`c05b-tinkers-home`、`c05c-tinkers-parts`、`c05d-tinkers-assemble`）；主菜单按钮 `18-dialog-menus`。改图标要同步 `scripts/tinkers_looks.py` 并重跑 `scripts/gen_item_looks.py`（见 docs/04 第 10.9 节）。
+
+## 28. 村公所（收集包、出货箱、每日求助）
+
+- **入口**：命令 `/cun`（别名 `/村公所`）；主菜单「村公所」（原生 Dialog 主菜单按钮，绿色，提示「收集包、出货箱和村长的每日求助」，点击转 `VillageHall.openHome`；旧客户端/机器人箱子主菜单槽 46，讲台图标）。
+- **主页**（3 行箱子，标题「村公所」）：槽 4 红色郁金香显示「村长的好感：X / 10（称谓）」；槽 11 箱子「收集包」（lore 含「已完成 X/5 包」）；槽 13 箱子「出货箱」（lore 含「今日已收购 X / 10 金币」）；槽 15 纸「每日求助」；槽 22 箭头「返回主菜单」。全部用原版物品图标和中文文字，不新增资源包文件。
+- **收集包**（每人独立进度，列表页槽 11~15 五包，详情页槽 10~13 四项需求）：
+  | id | 名称 | 图标 | 需求（每项单独提交） | 奖励 |
+  |---|---|---|---|---|
+  | `farmer` | 农夫包 | WHEAT | 小麦 ×16、胡萝卜 ×16、马铃薯 ×16、南瓜 ×8 | 20 金币 |
+  | `fisher` | 渔夫包 | COD | 鳕鱼 ×4、鲑鱼 ×4、河豚 ×2、热带鱼 ×2 | 25 金币 |
+  | `miner` | 矿工包 | IRON_PICKAXE | 煤炭 ×16、铁锭 ×8、金锭 ×4、红石 ×16 | 25 金币 |
+  | `forager` | 采集包 | APPLE | 橡木原木 ×16、苹果 ×8、甜浆果 ×16、红蘑菇 ×4 | 15 金币 |
+  | `cook` | 厨师包 | CAKE | 面包 ×4、曲奇 ×8、烤马铃薯 ×4、南瓜派 ×2 | 25 金币 |
+  - 每项提交只按 Material 数背包里的材料（不认来源/PDC）：不够提示还差多少不扣东西；够了扣掉整项数量，记 `done`（键如 `farmer:wheat`）并刷新进度。4 项全部提交后该包完成（之后不能再交），好感 +1，发奖励金币，全服广播 `[村公所] 玩家名 完成了收集包「农夫包」`。
+  - 已完成包再点需求只提示「这个收集包已经完成了」。
+- **出货箱**（6 行箱子，标题「出货箱」）：槽 4 今日收购（今日已收购 X / 10 金币，每天 0 点刷新），20 项收购依次放在槽 10~16、19~25、28~34（剩一格灰玻璃），槽 49 返回。**每日上限 `SELL_DAILY_CAP = 10` 金币**，北京时间 0 点重置（`VillageManager.todayEpochDay()`）。
+  | 材料 | 每份数量 | 每份金币 | 材料 | 每份数量 | 每份金币 |
+  |---|---|---|---|---|---|
+  | 小麦 | 16 | 1 | 鳕鱼 | 4 | 1 |
+  | 胡萝卜 | 16 | 1 | 鲑鱼 | 4 | 1 |
+  | 马铃薯 | 16 | 1 | 热带鱼 | 2 | 1 |
+  | 甜菜根 | 16 | 1 | 河豚 | 2 | 1 |
+  | 南瓜 | 8 | 1 | 面包 | 4 | 1 |
+  | 西瓜（西瓜片） | 8 | 1 | 曲奇 | 8 | 1 |
+  | 苹果 | 8 | 1 | 烤马铃薯 | 4 | 1 |
+  | 甜浆果 | 16 | 1 | 南瓜派 | 2 | 2 |
+  | 鸡蛋 | 8 | 1 | 蛋糕 | 1 | 2 |
+  | 金胡萝卜 | 1 | 2 | 红蘑菇 | 4 | 1 |
+  - 左键卖 1 份；Shift 点击卖 `min(背包够的份数, 剩余额度能买的份数)` 份；材料不够或额度不够给中文提示不扣东西。成功扣材料、`soldToday += 金币`、提示卖出数量和今日进度。
+- **每日求助**（3 行箱子，标题「每日求助」）：池 8 项，按 `Math.floorMod(todayEpochDay(), 8)` 取当天项（全服一致，无随机状态）：小麦 8/2、胡萝卜 8/2、苹果 4/2、甜浆果 8/2、烤马铃薯 4/3、面包 4/3、鳕鱼 4/3、曲奇 4/3（材料/数量/金币）。每天每人一次，提交后 `helpDone=true`、好感 +1、发奖励金币；当天再点提示「今天已经帮过村长了，明天 0 点再来」。
+- **好感**：0~10 上限；0「陌生」、1~2「面熟」、3~5「朋友」、6~8「好友」、9~10「挚友」。收集包完成和每日求助都调用 `addHeart(p, data, 1)`。好感满 10（`heart10` 未领）一次性回礼：50 金币 + 1 个金苹果（背包满掉脚下），提示「村长的好感满了（10 颗心）！收到回礼：50 金币和一个金苹果」。
+- **数据文件**：`plugins/MiniWorld/villagehall.yml`（按玩家 UUID：`name`、`hearts`、`bundles`、`done`、`day`、`soldToday`、`helpDone`、`heart10`），读取容错（读不到/写坏按默认值），同目录 `.tmp` 原子替换；每次访问按北京时间 `todayEpochDay()` 跨天重置 `soldToday=0`/`helpDone=false`/`day=today`。**不使用 PDC**。
+- **金币**：所有发币（收集包、出货箱、每日求助、10 心回礼）只调用 `plugin.villages.trades.grantCoins(...)`（持久化 pending + rid 幂等 + 异步回主线程），本地状态同步立即写盘；不自行发 HTTP。
+- **代码**：`custom/jianghu/src/main/java/site/zefx/jianghu/VillageHall.java`（数值表在顶部常量/`BUNDLES`/`SELL_TABLE`/`HELP_POOL`），`JiangHu.villageHall`；物品中文名在 `VillageGui.label(Material)`。测试：`tests/scenarios/40-stardew.mjs`；调试命令 `/uitest stardew info|open|help|hearts|reset`。

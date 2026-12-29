@@ -155,7 +155,7 @@ export default {
     p.cmd("menu");
     await p.waitWindow(/^菜单$/);
     const mainNames = p.slots().map((x) => `${x.name} ${x.lore}`).join("\n");
-    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家", "新手指南", "匠造台"])
+    for (const want of ["回家 / 我的家", "我的领地", "在线玩家", "消息与设置", "设为家", "新手指南", "匠造台", "村公所"])
       t.check(mainNames.includes(want), `主菜单有「${want}」`);
     t.check(/今日复活：剩 \d+ 次 · 番茄 \d+ 个/.test(mainNames), `主菜单有今日复活摘要（${mainNames.split("\n").filter((x) => /复活/.test(x)).join("、")}）`);
     p.closeWindow();
@@ -448,6 +448,7 @@ export default {
     t.check(p.findSlot(/^我的领地（0 块）$/), "放箱子后领地数仍是 0");
     t.check(!p.findSlot(/^1\. 主世界$/), "没有凭空多出领地");
     p.closeWindow();
+    await sleep(300); // docs/06 第 152 条：close_window 后等一下再发 /menu，避免迟到关闭包把新界面关掉
 
     // ---------- 消息与设置 / 传送页 ----------
     t.step("消息与设置页有技能、看信、写信、网页密码");

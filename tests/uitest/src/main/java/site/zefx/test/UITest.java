@@ -65,7 +65,7 @@ public final class UITest extends JavaPlugin {
     }
 
     private static void usage(CommandSender sender) {
-        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide> | vitals <status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal> <玩家> ... | tinkers hand|open|givepart|givetool ...");
+        sender.sendMessage("用法：/uitest spawn <世界> <生物> <x> <y> <z> | exhaust <玩家> <数值> | weather [世界] | plaguecheck [世界] | mobinfo <选择器> | mobflags <选择器> | militiavisual <选择器|UUID> | itemcount <x> <y> <z> <半径> <物品> | dialog <main|homes|claims|players|travel|style|tools|misc|revive|guide> | vitals <status|set|reset|hunger|sethunger|bottle|nocache|damage|regain|checking|internal> <玩家> ... | tinkers hand|open|givepart|givetool ... | stardew info|open|help|hearts|reset ...");
     }
 
     @Override
@@ -601,6 +601,68 @@ public final class UITest extends JavaPlugin {
                 }
             } catch (Throwable ex) {
                 sender.sendMessage("uitest tinkers 失败：" + ex);
+            }
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("stardew")) {
+            try {
+                var jh = Bukkit.getPluginManager().getPlugin("MiniWorld");
+                if (jh == null) { sender.sendMessage("MiniWorld 未加载"); return true; }
+                var vh = jh.getClass().getDeclaredField("villageHall");
+                vh.setAccessible(true);
+                Object hall = vh.get(jh);
+                if (hall == null) { sender.sendMessage("VillageHall 未初始化"); return true; }
+                String sub = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+                switch (sub) {
+                    case "info" -> {
+                        Player pl = args.length > 2 ? Bukkit.getPlayerExact(args[2])
+                                : (sender instanceof Player sp ? sp : null);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        sender.sendMessage("uitest stardew info " + str(hall, "debugInfo", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "open" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest stardew open <home|bundles|ship|help|bundle> [bundleId] [玩家]"); return true; }
+                        String page = args[2].toLowerCase(Locale.ROOT);
+                        String bundleId = null;
+                        String plName = null;
+                        if (page.equals("bundle")) {
+                            if (args.length < 4) { sender.sendMessage("用法：/uitest stardew open bundle <bundleId> [玩家]"); return true; }
+                            bundleId = args[3].toLowerCase(Locale.ROOT);
+                            if (args.length > 4) plName = args[4];
+                        } else if (args.length > 3) {
+                            plName = args[3];
+                        }
+                        Player pl = plName != null ? Bukkit.getPlayerExact(plName)
+                                : (sender instanceof Player sp ? sp : null);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        call(hall, "debugOpen", new Class<?>[]{Player.class, String.class, String.class}, pl, page, bundleId);
+                        sender.sendMessage("uitest stardew open " + page + (bundleId == null ? "" : " " + bundleId) + " player=" + pl.getName());
+                    }
+                    case "help" -> {
+                        Player pl = args.length > 2 ? Bukkit.getPlayerExact(args[2])
+                                : (sender instanceof Player sp ? sp : null);
+                        sender.sendMessage("uitest stardew help " + str(hall, "debugHelp", new Class<?>[]{Player.class}, pl));
+                    }
+                    case "hearts" -> {
+                        if (args.length < 3) { sender.sendMessage("用法：/uitest stardew hearts <0..10> [玩家]"); return true; }
+                        Player pl = args.length > 3 ? Bukkit.getPlayerExact(args[3])
+                                : (sender instanceof Player sp ? sp : null);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        int n = Integer.parseInt(args[2]);
+                        sender.sendMessage("uitest stardew hearts player=" + pl.getName() + " "
+                                + str(hall, "debugHearts", new Class<?>[]{Player.class, int.class}, pl, n));
+                    }
+                    case "reset" -> {
+                        Player pl = args.length > 2 ? Bukkit.getPlayerExact(args[2])
+                                : (sender instanceof Player sp ? sp : null);
+                        if (pl == null) { sender.sendMessage("玩家不在线"); return true; }
+                        sender.sendMessage("uitest stardew reset player=" + pl.getName() + " "
+                                + str(hall, "debugReset", new Class<?>[]{Player.class}, pl));
+                    }
+                    default -> sender.sendMessage("用法：/uitest stardew info [玩家] | open <home|bundles|ship|help|bundle> [bundleId] [玩家] | help [玩家] | hearts <0..10> [玩家] | reset [玩家]");
+                }
+            } catch (Throwable ex) {
+                sender.sendMessage("uitest stardew 失败：" + ex);
             }
             return true;
         }

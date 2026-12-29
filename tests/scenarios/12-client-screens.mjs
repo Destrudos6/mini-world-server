@@ -277,6 +277,12 @@ export default {
     await c.chat("uitest tinkers open assemble", 1800);
     await shot("c05d-tinkers-assemble", "箱子界面「匠造 · 组装工具」：中间一排 4 个带木柄的工具图标（镐、剑、斧、锹），右下是返回；工具图标各自样子正常，不是紫黑方块", { region: CENTER, regionName: "组装工具界面" });
     await c.key("Escape", 500);
+    await c.chat("cun", 1500);
+    await shot("c05e-villagehall", "箱子界面「村公所」：收集包（箱子图标）、出货箱（箱子图标）、每日求助（纸图标）、村长的好感（红色郁金香，「村长的好感：X / 10（陌生）」）和返回主菜单（箭头），其余灰色玻璃板补底，中文正常", { region: CENTER, regionName: "村公所界面" });
+    await c.key("Escape", 500);
+    await c.chat("uitest stardew open ship", 1800);
+    await shot("c05f-villagehall-ship", "箱子界面「出货箱」：槽 4「今日收购」写今日已收购 X / 10 金币，下方三排农产品、渔获和料理图标加中文名（小麦、胡萝卜、马铃薯、甜菜根、南瓜、西瓜、苹果、甜浆果、鸡蛋、鳕鱼、鲑鱼、热带鱼、河豚、面包、曲奇、烤马铃薯、南瓜派、蛋糕、金胡萝卜、红蘑菇），格子整齐、无紫黑缺贴图", { region: [0.15, 0.05, 0.85, 0.95], regionName: "出货箱界面" });
+    await c.key("Escape", 500);
     t.step("原生 Dialog 子页：我的家、我的领地、在线玩家、今日复活、新手指南");
     const dialogPages = [
       ["homes", "c06-homes", "原生 Dialog「我的家」页：写着家的数量上限（管理员 OP 为不限）和已设 0 个，按钮有「在脚下新建家：home」「返回主菜单」"],

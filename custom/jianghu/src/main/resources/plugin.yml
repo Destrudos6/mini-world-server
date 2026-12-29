@@ -25,6 +25,9 @@ commands:
   zao:
     description: 打开匠造台
     aliases: [匠造]
+  cun:
+    description: 打开村公所
+    aliases: [村公所]
 permissions:
   jianghu.use:
     default: true

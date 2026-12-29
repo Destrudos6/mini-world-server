@@ -180,6 +180,7 @@ public final class JiangHu extends JavaPlugin implements Listener {
     VillageManager villages;
     ParkourManager parkour;
     ToolForge toolForge;
+    VillageHall villageHall;
 
     /** 打开菜单：现代客户端走原生 Dialog；商品/精灵等密集列表仍用原版箱子界面。 */
     void openMenu(Player p, String page) {
@@ -297,6 +298,8 @@ public final class JiangHu extends JavaPlugin implements Listener {
         villages.enable();
         toolForge = new ToolForge(this);
         Bukkit.getPluginManager().registerEvents(toolForge, this);
+        villageHall = new VillageHall(this);
+        Bukkit.getPluginManager().registerEvents(villageHall, this);
         if (fresh) {
             api.post("/api/server/register", Map.of()).thenAccept(r -> runMain(() -> {
                 if (r.has("ok")) getLogger().info("已向网页注册服务器");
@@ -2368,6 +2371,10 @@ public final class JiangHu extends JavaPlugin implements Listener {
             }
             case "zao" -> {
                 if (toolForge != null) toolForge.openHome(p);
+                return true;
+            }
+            case "cun" -> {
+                if (villageHall != null) villageHall.openHome(p);
                 return true;
             }
             default -> {

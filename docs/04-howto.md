@@ -338,6 +338,13 @@ custom:jianghu            本仓库 custom/<模块名>/
 - **改图标/加材料或部件外观**：图标全部在 `scripts/tinkers_looks.py` 里自绘（7 材料色板、部件图案和工具三层贴图），改完重跑 `python3 scripts/gen_item_looks.py <暮色森林 1.21.x 仓库> <26.3 client.jar>` 重新生成 `custom/jianghu/src/main/resources/pack/`（脚本会顺带生成 `files.txt` 与 `credits.txt` 的匠造台署名），不要手改 `pack/` 里的 JSON/PNG。新增材料/部件/工具 id 时还要同步改 `scripts/tinkers_looks.py` 和 `ToolForge.java` 的 id 与 `MoonItems.look` 名称（`tinkers_part_<part>_<mat>`、`tinkers_tool_<tool>_<head>_<handle>`）。
 - **测试**：`tests/scenarios/39-tinkers.mjs` 覆盖材料和部件制作、缺材料提示、组装流程（取消/重新选/缺部件）、四类工具数值与 lore、主菜单入口和 `/zao`；`10-resource-pack.mjs` 检查 42 个部件图标、7 把示例镐、7 把斧、原有剑和新剑、三层贴图、`files.txt`/`credits.txt`；full 的 `12-client-screens.mjs` 新增 `c049-tinkers-items` 背包截图和 `c05b/c05c/c05d` 三个匠造台界面截图。
 
+## 10.10 村公所
+
+- 规则、数值表、界面和数据格式见 docs/02 第 28 节。
+- **改收购表 / 收集包 / 每日池 / 每日上限 / 好感回礼**：改 `custom/jianghu/src/main/java/site/zefx/jianghu/VillageHall.java` 顶部常量（`SELL_DAILY_CAP`、`HEART_MAX`、`HEART10_COINS`）和 `BUNDLES`、`SELL_TABLE`、`HELP_POOL`；新增材料要在 `VillageGui.label(Material)` 补中文名，保证界面不出现英文物品名。改完本地编译、跑测试、推送、重启服务器 1 次。
+- **玩家数据**：`plugins/MiniWorld/villagehall.yml`（原子写）。要清某个人的进度就停服删掉对应 UUID 段，或在测试服用 `/uitest stardew reset <玩家>`。
+- **测试**：`tests/scenarios/40-stardew.mjs` 覆盖入口、收集包、出货箱（含 Shift 和每日上限）、每日求助与 10 心回礼；改动菜单或主菜单时一起跑 `18-dialog-menus.mjs`。命令：`sh scripts/test/run.sh quick 40-stardew 18-dialog-menus`。
+
 ---
 
 ## 11. 重启、换种子、删世界

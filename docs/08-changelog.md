@@ -208,6 +208,14 @@
 
 | 待提交（匠造台） | 2026-12-28 | 新增「匠造台」（分支 `feat/mini-tinkers`，仿匠魂 Tinkers' Construct 的简化工具锻造）：`ToolForge`（`JiangHu.toolForge`，注册监听）；7 种材料（木/石/铜/铁/金/钻石/下界合金）、6 种部件（镐头 3 / 剑刃 2 / 斧头 3 / 锹头 1 / 手柄 1 / 绑定结 1）、4 种工具（镐 `atk×0.75 spd1.2` / 剑 `1.0 spd1.6` / 斧 `1.25 spd0.9` / 锹 `0.75 spd1.0`）；耐久、挖掘速度、攻击伤害按三件部件加权与倍率平均计算（铁镐 = 252），攻击速度取工具固定值，强化取三件不重复特性（铁→加固 I 耐久 ×1.25、下界合金→防火）；部件底座幻翼膜、工具底座按头材料取原版工具，用 Paper 数据组件写 `MAX_DAMAGE`/`ATTRIBUTE_MODIFIERS`/`TOOL`/`fireproof` 并隐藏属性提示；箱子界面（主页/做部件/材料图鉴/选工具→选头→选柄→选绑定结→确认组装）；入口主菜单「匠造台」（Dialog + 箱子槽 45）与 `/zao`（别名 `/匠造`）；资源包新增 42 张部件图标和 4 类工具 × 7 头 × 7 柄 = 196 个三层工具模型（`scripts/tinkers_looks.py` + `gen_item_looks.py`，CC0 自绘）；新增剧本 `39-tinkers`，更新 `10-resource-pack`、`12-client-screens`（full 新增 `c049-tinkers-items`、`c05b/c05c/c05d` 匠造台截图）、`18-dialog-menus` 与 `/uitest tinkers hand|open|givepart|givetool`；本地 quick（39-tinkers、10-resource-pack、18-dialog-menus、03-menu）通过，CI full 通过（4 张新截图逐张看过，无缺贴图）；下界合金耐久由 780 调到 1015（全下界合金耐久 2030 ≈ 原版 2031）。 |
 | 待提交（部署测速选源） | 2026-12-29 | `deploy.sh` 下载 GitHub 文件前先对 直连 / gh-proxy.com / ghfast.top 各发 256KB Range 请求并发测速（`--connect-timeout 4 --max-time 6`，每源最多等 6 秒），按速度从快到慢依次下载，测不出或失败时按 直连 → gh-proxy.com → ghfast.top 兜底（替换原来写死的 ghfast.top 优先顺序；12-29 ghfast.top 已经连不上，导致下载新插件 `jianghu.jar` 时卡住最长 15 分钟）；wget 分支保持原顺序；01 剧本补静态断言，docs/01、docs/06 同步；本地临时目录用真实插件地址实测：测速+下载+校验安装约 3.4 秒 |
+## 2026-12-29
+
+新增「村公所」（星露谷风格）：收集包、出货箱、每日求助和村长的好感。
+
+| 提交 | 时间（北京时间） | 说明 |
+|---|---|---|
+| 待提交（村公所） | 2026-12-29 | 新增 `VillageHall`（分支 `feat/stardew-v1`，`JiangHu.villageHall`，注册监听，`/cun` 别名 `/村公所`，主菜单原生 Dialog 按钮和箱子槽 46 讲台入口）：5 个收集包（农夫 20 / 渔夫 25 / 矿工 25 / 采集 15 / 厨师 25 金币，4 项材料逐项提交，完成广播 + 好感 +1）、出货箱 20 项收购（左键 1 份/Shift 全部，每日 10 金币上限，北京时间 0 点重置）、每日求助 8 项池按 `todayEpochDay % 8` 取当天项（好感 +1 + 2/3 金币）、好感 0~10 五档称谓和 10 心回礼（50 金币 + 金苹果）；数据存 `villagehall.yml`（原子写、容错读、无 PDC），发金币统一走 `VillageTrades.grantCoins`；`VillageGui.label` 补 23 个材料中文名；`/uitest stardew info|open|help|hearts|reset`；测试 `40-stardew`（已过 quick）和 `18-dialog-menus` 主菜单加「村公所」；`12-client-screens` 加 `c05e-villagehall`/`c05f-villagehall-ship` 两张 full 截图（full 待 CI 跑）。不新增资源包文件。 |
+
 ## 怎么更新这个文件
 
 每次推送功能性提交后，在对应日期下加一行：`| 提交号 | 时间 | 一句话 |`。一天的大方向写在表格上面一句话里。

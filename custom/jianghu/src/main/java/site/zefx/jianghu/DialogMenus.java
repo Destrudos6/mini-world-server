@@ -188,6 +188,9 @@ final class DialogMenus {
         if (plugin.toolForge != null) {
             buttons.add(button("匠造台", "用材料做部件，拼出自己属性的镐、剑、斧、锹", NamedTextColor.GOLD, () -> chest(p, plugin.toolForge::openHome)));
         }
+        if (plugin.villageHall != null) {
+            buttons.add(button("村公所", "收集包、出货箱和村长的每日求助", NamedTextColor.GREEN, () -> chest(p, plugin.villageHall::openHome)));
+        }
         buttons.add(button("我的家", "回家、新建家、改名、删除（可多个）", NamedTextColor.GREEN, () -> openHomes(p)));
         buttons.add(button("我的领地", "查看全部领地、信任、改名、放弃领地", NamedTextColor.GOLD, () -> openClaims(p)));
         buttons.add(button("在线玩家", "传送、叫人过来、私聊、信任", NamedTextColor.WHITE, () -> openPlayers(p)));

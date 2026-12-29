@@ -265,6 +265,10 @@ final class MenuGui implements Listener {
             set(g, 45, item(Material.SMITHING_TABLE, "匠造台", NamedTextColor.GOLD,
                     "用材料做部件，拼出自己属性的镐、剑、斧、锹", "点一下打开匠造台"), e -> plugin.toolForge.openHome(p));
         }
+        if (plugin.villageHall != null) {
+            set(g, 46, item(Material.LECTERN, "村公所", NamedTextColor.GREEN,
+                    "收集包、出货箱、每日求助", "点一下打开村公所"), e -> plugin.villageHall.openHome(p));
+        }
 
         // 最后一排
         set(g, 49, item(Material.BARRIER, "关闭", NamedTextColor.WHITE), e -> p.closeInventory());

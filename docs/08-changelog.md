@@ -215,6 +215,7 @@
 | 提交 | 时间（北京时间） | 说明 |
 |---|---|---|
 | 待提交（村公所） | 2026-12-29 | 新增 `VillageHall`（分支 `feat/stardew-v1`，`JiangHu.villageHall`，注册监听，`/cun` 别名 `/村公所`，主菜单原生 Dialog 按钮和箱子槽 46 讲台入口）：5 个收集包（农夫 20 / 渔夫 25 / 矿工 25 / 采集 15 / 厨师 25 金币，4 项材料逐项提交，完成广播 + 好感 +1）、出货箱 20 项收购（左键 1 份/Shift 全部，每日 10 金币上限，北京时间 0 点重置）、每日求助 8 项池按 `todayEpochDay % 8` 取当天项（好感 +1 + 2/3 金币）、好感 0~10 五档称谓和 10 心回礼（50 金币 + 金苹果）；数据存 `villagehall.yml`（原子写、容错读、无 PDC），发金币统一走 `VillageTrades.grantCoins`；`VillageGui.label` 补 23 个材料中文名；`/uitest stardew info|open|help|hearts|reset`；测试 `40-stardew`（已过 quick）和 `18-dialog-menus` 主菜单加「村公所」；`12-client-screens` 加 `c05e-villagehall`/`c05f-villagehall-ship` 两张 full 截图（full 待 CI 跑）。不新增资源包文件。 |
+| 待提交（启动脚本测速选源） | 2026-12-29 | `start.sh` 拉仓库归档前也像 `deploy.sh` 一样先对 直连 / gh-proxy.com / ghfast.top 各发 256KB Range 请求并发测速（`--connect-timeout 4 --max-time 6`，每源最多 6 秒），按速度从快到慢依次下载，测不出或失败按 直连 → gh-proxy.com → ghfast.top 兜底（原来写死 直连 → ghfast.top → gh-proxy.com 串行：12-29 ghfast.top 已连不上、直连卡慢流时要白等好几分钟才轮到 gh-proxy，面板日志停在「[启动] 拉取仓库 直连...」；wget 分支保持固定顺序）；curl 超时收紧为 `--max-time 120 --retry-max-time 180` 并加慢流断开 `--speed-limit 20480 --speed-time 25`；01 剧本静态断言同步，docs/01、docs/06 同步；改的是 `start.sh`，面板里粘贴的脚本需要用户重新粘贴一次才生效 |
 
 ## 怎么更新这个文件
 
